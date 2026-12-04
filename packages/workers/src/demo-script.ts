@@ -1,3 +1,4 @@
+import { LEAD_SCORING_MARKER } from '@crm/agent-core';
 import type { ChatRequest, Message } from '@crm/llm';
 
 /**
@@ -5,6 +6,7 @@ import type { ChatRequest, Message } from '@crm/llm';
  * và gọi tool thật (search_products, handoff_to_human) để thấy luồng agent chạy đầu-cuối.
  */
 export function salesDemoScript(req: ChatRequest): Message {
+  if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(LEAD_SCORING_MARKER)) return leadScoringDemo(req);
   const last = req.messages[req.messages.length - 1];
   if (last?.role === 'tool') {
     const out = safeParse(last.content);
@@ -26,3 +28,13 @@ export function salesDemoScript(req: ChatRequest): Message {
 const reply = (content: string): Message => ({ role: 'assistant', content });
 const call = (name: string, args: Record<string, unknown>): Message => ({ role: 'assistant', content: '', toolCalls: [{ id: `call_${name}_${Date.now()}`, name, arguments: args }] });
 function safeParse(s: string): unknown { try { return JSON.parse(s); } catch { return s; } }
+
+/** A2 giả lập: khách hỏi giá, số lượng, giao hàng thì cộng điểm; nói để sau, đắt thì trừ. */
+function leadScoringDemo(req: ChatRequest): Message {
+  const text = (req.messages.find((m) => m.role === 'user')?.content ?? '').toLowerCase();
+  const buy = (text.match(/giá|bao nhiêu|số lượng|ship|giao|địa chỉ|chuyển khoản|lấy \d|mua|đặt/g) ?? []).length;
+  const cold = (text.match(/để sau|tham khảo|đắt|chưa cần|thôi/g) ?? []).length;
+  const delta = Math.max(-20, Math.min(20, buy * 5 - cold * 8));
+  const reason = delta > 0 ? 'Khách hỏi cụ thể về giá, số lượng hoặc giao hàng' : delta < 0 ? 'Khách còn do dự hoặc chỉ tham khảo' : 'Chưa đủ thông tin để đánh giá thêm';
+  return reply(JSON.stringify({ delta, reason }));
+}

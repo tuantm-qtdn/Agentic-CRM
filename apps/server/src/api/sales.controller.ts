@@ -3,7 +3,7 @@ import { hasPermission, type Principal } from '@crm/auth';
 import { withTenant, type Db } from '@crm/db';
 import {
   BoardFilter, CreateDealInput, createDeal, DealItemsInput, deletePipeline, getDeal, listPipelines, LoseDealInput, loseDeal, MoveDealInput, moveDealStage,
-  orderFromDeal, PipelineInput, pipelineBoard, reopenDeal, savePipeline, setDealItems, UpdateDealInput, updateDeal, winDeal,
+  orderFromDeal, PipelineInput, salesReport, SalesReportQuery, pipelineBoard, reopenDeal, savePipeline, setDealItems, UpdateDealInput, updateDeal, winDeal,
   AssignLeadInput, AssignmentRuleInput, assignLead, CaptureLeadInput, captureLead, ConvertLeadInput, convertLeadToDeal, CreateOrderInput, deleteAssignmentRule, DomainError,
   getLead, getSalesSettings, LeadFilter, LeadStatusInput, leadCounts, listAssignmentRules, listLeads, listReasons, ListQuery, markLeadContacted, quickOrderFromLead,
   ReasonInput, saveAssignmentRule, saveReason, salesPickers, SalesSettingsPatch, setLeadStatus, submitWebForm, updateLead, UpdateLeadInput, updateSalesSettings, WebFormSubmission,
@@ -151,6 +151,13 @@ export class SalesController extends TenantController {
   dealOrder(@Auth() p: Principal, @Param('id') id: string) {
     if (!hasPermission(p, 'deal:write')) throw new ForbiddenException('Không có quyền sửa cơ hội');
     return this.tx(p, (tx) => orderFromDeal(tx, p.tenantId, uuid.parse(id), actorOf(p), { access: accessOf(p), branchId: p.branchId }));
+  }
+
+  // ---- Báo cáo (LP-10) ----
+  @Get('sales/report') @RequirePermission('report:read')
+  @ApiDoc({ summary: 'Báo cáo bán hàng: phễu lead → chuyển → thắng, tỷ lệ thắng theo nguồn và người, lý do thua, dự báo theo tháng, thời gian ở từng giai đoạn', query: SalesReportQuery })
+  report(@Auth() p: Principal, @Query() query: Record<string, string>) {
+    return this.tx(p, (tx) => salesReport(tx, SalesReportQuery.parse(query), accessOf(p)));
   }
 
   @Get('sales/pickers') @RequirePermission('lead:read')

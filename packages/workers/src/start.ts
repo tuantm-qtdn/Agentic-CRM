@@ -4,6 +4,7 @@ import type { EventBus } from '@crm/kafka';
 import { chatGatewayFromEnv } from '@crm/llm';
 import type { Logger } from '@crm/observability';
 import { startSalesAgent } from './agent';
+import { startLeadScoringAgent } from './lead-agent';
 import { salesDemoScript } from './demo-script';
 import { startOutboxRelay } from './relay';
 import { startScheduler } from './scheduler';
@@ -18,7 +19,7 @@ export async function startRoles(roles: Role[], base: { db: Db; bus: EventBus; l
   const d: WorkerDeps = { ...base, integrations: createDefaultRegistry(), llm: chatGatewayFromEnv(process.env, { mockScript: salesDemoScript }) };
   const stops: (() => Promise<void>)[] = [];
   if (roles.includes('sender')) await startSender(d);
-  if (roles.includes('agent')) await startSalesAgent(d);
+  if (roles.includes('agent')) { await startSalesAgent(d); await startLeadScoringAgent(d); }
   if (roles.includes('workflow')) { await startWorkflowTriggers(d); stops.push(startWorkflowRunner(d).stop); }
   if (roles.includes('relay')) stops.push(startOutboxRelay(d).stop);
   if (roles.includes('scheduler')) stops.push(startScheduler(d.db, d.log).stop);

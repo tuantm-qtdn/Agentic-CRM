@@ -7,7 +7,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'company.create': 'Tạo công ty', 'company.update': 'Sửa công ty', 'company.delete': 'Xóa công ty',
   'segment.create': 'Tạo phân khúc', 'segment.update': 'Sửa phân khúc', 'segment.delete': 'Xóa phân khúc',
   'tenant.update': 'Sửa thông tin cửa hàng',
-  'lead.create': 'Tạo lead', 'lead.update': 'Sửa lead', 'lead.status': 'Đổi trạng thái lead', 'lead.assign': 'Giao lại lead', 'lead.convert': 'Chuyển lead',
+  'lead.create': 'Tạo lead', 'lead.update': 'Sửa lead', 'lead.status': 'Đổi trạng thái lead', 'lead.assign': 'Giao lại lead', 'lead.convert': 'Chuyển lead', 'lead.ai_score': 'AI chấm điểm lead',
   'deal.create': 'Tạo cơ hội', 'deal.update': 'Sửa cơ hội', 'deal.items': 'Sửa sản phẩm trong cơ hội', 'deal.won': 'Thắng cơ hội', 'deal.lost': 'Thua cơ hội',
   'deal.reopen': 'Mở lại cơ hội', 'deal.order': 'Tạo đơn từ cơ hội', 'pipeline.create': 'Thêm pipeline', 'pipeline.update': 'Sửa pipeline', 'pipeline.delete': 'Xóa pipeline',
   'sales.settings_update': 'Sửa cài đặt bán hàng', 'sales.reason_create': 'Thêm lý do bán hàng', 'sales.reason_update': 'Sửa lý do bán hàng',
