@@ -42,6 +42,8 @@ export default defineConfig({
         APP_ENV: 'dev', PORT: String(API_PORT), DATABASE_URL: DB, MIGRATE_ON_START: 'true', SEED_DEMO: 'true',
         AUTH_DEV_SECRET: 'e2e-secret', SERVICES: 'all', EMBED_WORKERS: 'true', LLM_CHAIN: 'mock', LOG_LEVEL: 'warn',
         CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
+        // Khóa giả chỉ dùng cho test: mã hóa secret tích hợp do chủ cửa hàng nhập
+        INTEGRATION_SECRET_KEY: Buffer.alloc(32, 1).toString('base64'),
       },
     },
     {

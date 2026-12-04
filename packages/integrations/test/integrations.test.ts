@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   buildVietQrPayload, canSendZaloConsultation, createDefaultRegistry, crc16ccitt, GenericHttpSms,
-  MessengerMessaging, vnpSign, VnpayPayment,
+  MessengerMessaging, openSecrets, sealSecrets, secretHint, tingeeSign, tingeeTimestamp, TingeePayment, vnpSign, VnpayPayment,
 } from '../src';
 
 const ctx = (settings: Record<string, unknown> = {}, secrets: Record<string, string> = {}) => ({ tenantId: 't', settings, secrets });
@@ -72,5 +72,57 @@ describe('Registry', () => {
     const r = createDefaultRegistry();
     for (const k of ['voice', 'sms', 'email', 'payment', 'messaging'] as const) expect(r.list(k).length).toBeGreaterThan(0);
     expect(() => r.get('sms', 'khong-co')).toThrow();
+  });
+});
+
+describe('Tingee', () => {
+  const t = new TingeePayment();
+  const c = ctx({ env: 'uat', vaAccountNumber: '9620000123', bankBin: '970418' }, { clientId: 'cli-1', secretToken: 'sec-xyz' });
+  const body = { clientId: 'cli-1', transactionCode: 'FT001', amount: 150000, content: 'CK DH241205ABCDE', bank: 'BIDV', vaAccountNumber: '9620000123', transactionDate: '2026-12-05T10:00:00+07:00', additionalData: [{ billId: 'B-1' }] };
+  const raw = JSON.stringify(body);
+
+  it('thời điểm yêu cầu theo giờ Việt Nam, 17 chữ số', () => {
+    expect(tingeeTimestamp(new Date('2026-12-04T17:30:01.234Z'))).toBe('20261205003001234');
+  });
+
+  it('webhook đúng chữ ký thì nhận, sai chữ ký hoặc sai client thì bỏ', () => {
+    const ts = '20261205100000000';
+    const ok = t.verifyWebhook(c, { headers: { 'x-signature': tingeeSign('sec-xyz', ts, raw), 'x-request-timestamp': ts }, body, rawBody: raw });
+    expect(ok).toMatchObject({ providerTxnId: 'FT001', amountVnd: 150000, billId: 'B-1', content: 'CK DH241205ABCDE', success: true });
+    expect(t.verifyWebhook(c, { headers: { 'x-signature': tingeeSign('sai', ts, raw), 'x-request-timestamp': ts }, body, rawBody: raw })).toBeNull();
+    const other = { ...body, clientId: 'khac' };
+    const raw2 = JSON.stringify(other);
+    expect(t.verifyWebhook(c, { headers: { 'x-signature': tingeeSign('sec-xyz', ts, raw2), 'x-request-timestamp': ts }, body: other, rawBody: raw2 })).toBeNull();
+  });
+
+  it('bắt tay xác minh URL: encryptedToken = HMAC-SHA256(secretToken, plainToken)', () => {
+    const r = t.handshake(c, { headers: { 'webhook-type': 'url-validation' }, body: { event: 'url-validation', plainToken: 'abc' } });
+    expect(r).toEqual({ plainToken: 'abc', encryptedToken: createHmac('sha256', 'sec-xyz').update('abc').digest('hex') });
+    expect(t.handshake(c, { headers: {}, body })).toBeNull();
+  });
+
+  it('tạo QR động: ký yêu cầu, gửi đúng VA và số tiền, trả billId', async () => {
+    let sent: { url: string; headers: Record<string, string>; body: string } | undefined;
+    const fetchMock = (async (url: string, init: RequestInit) => {
+      sent = { url, headers: init.headers as Record<string, string>, body: init.body as string };
+      return new Response(JSON.stringify({ code: '00', data: { qrCode: '000201TINGEE', billId: 'B-9' } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const out = await t.createPayment({ ...c, fetch: fetchMock }, { orderCode: 'DH241205ABCDE', amountVnd: 150000, description: 'Thanh toan DH241205ABCDE', expireMinutes: 60 });
+    expect(out).toMatchObject({ qrPayload: '000201TINGEE', billId: 'B-9' });
+    expect(sent!.url).toBe('https://uat-open-api.tingee.vn/v1/generate-dynamic-qr');
+    expect(JSON.parse(sent!.body)).toMatchObject({ vaAccountNumber: '9620000123', bankBin: '970418', amount: 150000, expireInMinute: 60 });
+    expect(sent!.headers['x-signature']).toBe(tingeeSign('sec-xyz', sent!.headers['x-request-timestamp']!, sent!.body));
+  });
+});
+
+describe('Secret tích hợp', () => {
+  const key = Buffer.alloc(32, 7).toString('base64');
+  it('mã hóa rồi giải đúng; sai tenant/adapter (AAD) hoặc sai khóa thì không giải được', () => {
+    const sealed = sealSecrets({ clientId: 'cli-1', secretToken: 'sec-xyz' }, 't1/payment/tingee', key);
+    expect(sealed).not.toContain('sec-xyz');
+    expect(openSecrets(sealed, 't1/payment/tingee', key)).toEqual({ clientId: 'cli-1', secretToken: 'sec-xyz' });
+    expect(() => openSecrets(sealed, 't2/payment/tingee', key)).toThrow();
+    expect(() => openSecrets(sealed, 't1/payment/tingee', Buffer.alloc(32, 8).toString('base64'))).toThrow();
+    expect(secretHint({ clientId: 'cli-1', secretToken: 'sec-xyz' })).toBe('clientId: …li-1, secretToken: …-xyz');
   });
 });

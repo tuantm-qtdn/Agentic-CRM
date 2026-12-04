@@ -369,7 +369,7 @@ export async function getOrder(tx: Tx, id: string, access?: DataAccess) {
     tx.selectFrom('order_items').selectAll().where('order_id', '=', id).orderBy('position').execute(),
     tx.selectFrom('order_status_history as h').leftJoin('users as u', (j) => j.on('h.actor_type', '=', 'user').on(sql`u.id::text`, '=', sql.ref('h.actor_id')))
       .select(['h.id', 'h.from_status', 'h.to_status', 'h.note', 'h.actor_type', 'u.full_name as actor_name', 'h.changed_at']).where('h.order_id', '=', id).orderBy('h.changed_at', 'desc').execute(),
-    tx.selectFrom('payments').select(['id', 'provider', 'provider_txn_id', 'amount_vnd', 'status', 'created_at']).where('order_id', '=', id).orderBy('created_at', 'desc').execute(),
+    tx.selectFrom('payments as p').leftJoin('users as u', 'u.id', 'p.recorded_by').select(['p.id', 'p.kind', 'p.method', 'p.provider', 'p.provider_txn_id', 'p.amount_vnd', 'p.status', 'p.note', 'p.paid_at', 'p.created_at', 'u.full_name as recorded_by_name']).where('p.order_id', '=', id).orderBy('p.paid_at', 'desc').execute(),
     o.owner_id ? tx.selectFrom('users').select(['id', 'full_name']).where('id', '=', o.owner_id).executeTakeFirst() : undefined,
     o.branch_id ? tx.selectFrom('branches').select(['id', 'name']).where('id', '=', o.branch_id).executeTakeFirst() : undefined,
     o.cancel_reason_id ? tx.selectFrom('sales_reasons').select(['id', 'label']).where('id', '=', o.cancel_reason_id).executeTakeFirst() : undefined,

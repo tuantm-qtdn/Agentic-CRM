@@ -62,7 +62,7 @@ describe.skipIf(!url)('M1: cửa hàng, tài khoản nhiều cửa hàng, nhóm,
     await expect(run((tx) => inviteUser(tx, tenantId, { email: `o2.${suffix}@m1.vn`, fullName: 'Chủ 2', role: 'owner' }, owner, manager))).rejects.toThrow('Chỉ Chủ cửa hàng');
     await run((tx) => saveRole(tx, tenantId, { key: 'cai_dat', name: 'Cài đặt', permissions: ['settings:manage'], dataScope: 'all' }, owner));
     await expect(run((tx) => inviteUser(tx, tenantId, { email: `cd.${suffix}@m1.vn`, fullName: 'CĐ', role: 'cai_dat' }, owner, manager))).rejects.toThrow('nhiều quyền hơn');
-    const ok = await run((tx) => inviteUser(tx, tenantId, { email: `cr.${suffix}@m1.vn`, fullName: 'Chỉ đọc', role: 'accountant' }, owner, { role: 'manager', permissions: ['contact:read', 'order:read', 'payment:read', 'payment:refund', 'report:read', 'user:manage'] }));
+    const ok = await run((tx) => inviteUser(tx, tenantId, { email: `cr.${suffix}@m1.vn`, fullName: 'Chỉ đọc', role: 'accountant' }, owner, { role: 'manager', permissions: ['contact:read', 'order:read', 'payment:read', 'payment:record', 'payment:refund', 'report:read', 'user:manage'] }));
     expect(ok.status).toBe('invited');
   });
 

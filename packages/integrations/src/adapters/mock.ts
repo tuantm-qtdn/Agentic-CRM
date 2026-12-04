@@ -65,7 +65,9 @@ export class MockPayment implements PaymentProvider {
     return { payUrl: `https://pay.mock.local/${input.orderCode}?amount=${input.amountVnd}` };
   }
   verifyWebhook(_ctx: AdapterContext, req: RawWebhookInput): PaymentResult | null {
+    // Giả lập cả hai kiểu: cổng có mã đơn, và tiền về tài khoản (chỉ có nội dung chuyển khoản)
     const b = req.body as PaymentResult;
-    return b?.orderCode ? b : null;
+    if (!b?.providerTxnId || typeof b.amountVnd !== 'number') return null;
+    return { ...b, success: b.success ?? true };
   }
 }

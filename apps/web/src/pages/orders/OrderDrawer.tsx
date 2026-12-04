@@ -7,8 +7,9 @@ import { can, useAuth } from '../../auth'
 import { dt, numInputProps, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, StatusTag, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { LinesEditor, linesFrom, TotalsBlock, totalsOf, type LinesValue } from './LinesEditor'
+import { METHOD_LABEL, PaymentQrModal, RecordPaymentModal, RefundModal } from '../payments/PaymentModals'
 
-type Mode = null | 'items' | 'shipping' | 'cancel'
+type Mode = null | 'items' | 'shipping' | 'cancel' | 'pay' | 'refund' | 'qr'
 
 /** Hộp hủy đơn: bắt chọn lý do, lý do cần ghi chú thì bắt ghi chú. */
 export function CancelOrderModal({ open, order, onCancel, onDone }: { open: boolean; order: any; onCancel: () => void; onDone: () => void }) {
@@ -41,12 +42,12 @@ export function CancelOrderModal({ open, order, onCancel, onDone }: { open: bool
 export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
   const { me } = useAuth()
   const write = can(me, 'order:write')
+  const record = can(me, 'payment:record')
   const { data: o, loading, error, reload } = useLoad<any>(id ? `/orders/${id}` : null)
   const [mode, setMode] = useState<Mode>(null)
   const [busy, setBusy] = useState(false)
   const [lines, setLines] = useState<{ value: LinesValue; known: any[] } | null>(null)
   const [linesOk, setLinesOk] = useState(false)
-  const [pay, setPay] = useState<any>(null)
   const [form] = Form.useForm()
 
   const run = async (p: Promise<any>, ok: string) => {
@@ -65,7 +66,7 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
     if (['draft', 'confirmed'].includes(o.status)) Object.assign(body, { recipientName: v.recipientName ?? null, recipientPhone: v.recipientPhone || null, shipAddress: v.shipAddress ?? null, cod: !!v.cod, shippingFeeVnd: v.shippingFeeVnd ?? 0 })
     await run(api.patch(`/orders/${id}`, body), 'Đã lưu')
   }
-  const payLink = async () => { const r = await call(api.post(`/orders/${o.code}/payment-link`, {})); if (r) setPay(r) }
+  const done = () => { setMode(null); void reload(); onChanged() }
 
   const editable = o && ['draft', 'confirmed'].includes(o.status)
   return (
@@ -81,11 +82,15 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
       {loading && !o ? <Spin /> : error ? <Alert type="error" title={error} /> : o && <>
         {o.status === 'draft' && <Alert type="info" showIcon style={{ marginBottom: 12 }} title="Đơn nháp chưa giữ hàng. Xác nhận để chốt giá và giữ hàng trong kho." />}
         {o.status === 'cancelled' && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title={`Đã hủy: ${o.cancel_reason_label ?? ''}${o.cancel_note ? `. ${o.cancel_note}` : ''}`} />}
+        {o.status !== 'cancelled' && (record || o.paid_vnd > 0) && <Space wrap style={{ marginBottom: 12, marginRight: 8 }}>
+          {o.due_vnd > 0 && <Button type="primary" ghost onClick={() => setMode('qr')}>QR thanh toán</Button>}
+          {record && <Button onClick={() => setMode('pay')}>Thu tiền</Button>}
+          {can(me, 'payment:refund') && o.paid_vnd > 0 && <Button onClick={() => setMode('refund')}>Hoàn tiền</Button>}
+        </Space>}
         {write && <Space wrap style={{ marginBottom: 12 }}>
           {o.status === 'draft' && <Button onClick={() => { setLines(linesFrom(o)); setMode('items') }}>Sửa hàng</Button>}
           {o.status !== 'cancelled' && <Button onClick={openShipping}>{editable ? 'Sửa giao hàng, ghi chú' : 'Sửa ghi chú'}</Button>}
           {o.status === 'confirmed' && <Button loading={busy} onClick={() => act('draft', 'Đơn đã về nháp, hàng giữ đã được nhả')}>Về nháp để sửa</Button>}
-          {o.status !== 'cancelled' && o.due_vnd > 0 && <Button onClick={payLink}>Link thanh toán</Button>}
           {['draft', 'confirmed', 'shipping'].includes(o.status) && <Button danger onClick={() => setMode('cancel')}>Hủy đơn</Button>}
         </Space>}
         <Descriptions size="small" column={2} bordered items={[
@@ -113,11 +118,11 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
         ]} />}
         {o.payments?.length > 0 && <>
           <Typography.Title level={5} style={{ marginTop: 16 }}>Thanh toán</Typography.Title>
-          <Table size="small" rowKey="id" pagination={false} dataSource={o.payments} columns={[
-            { title: 'Thời gian', dataIndex: 'created_at', width: 150, render: (v) => dt(v) },
-            { title: 'Kênh', dataIndex: 'provider', width: 120 },
-            { title: 'Mã giao dịch', dataIndex: 'provider_txn_id', ellipsis: true },
-            { title: 'Số tiền', dataIndex: 'amount_vnd', width: 130, align: 'right', render: (v) => vnd(v) },
+          <Table size="small" rowKey="id" pagination={false} dataSource={o.payments} className="order-payments" columns={[
+            { title: 'Thời gian', dataIndex: 'paid_at', width: 140, render: (v) => dt(v) },
+            { title: 'Khoản', dataIndex: 'method', width: 150, render: (v, p: any) => <>{p.kind === 'refund' ? <Tag color="red">Hoàn</Tag> : null}{METHOD_LABEL[v] ?? v}{p.provider !== 'manual' && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.provider}</div>}</> },
+            { title: 'Ghi chú', dataIndex: 'note', ellipsis: true, render: (v, p: any) => <>{v}{p.recorded_by_name && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.recorded_by_name}</div>}</> },
+            { title: 'Số tiền', dataIndex: 'amount_vnd', width: 130, align: 'right', render: (v, p: any) => p.kind === 'refund' ? `−${vnd(v)}` : vnd(v) },
           ]} />
         </>}
         <Typography.Title level={5} style={{ marginTop: 16 }}>Lịch sử</Typography.Title>
@@ -146,14 +151,10 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
           <Form.Item name="note" label="Ghi chú"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
         </Form>
       </Modal>
-      <CancelOrderModal open={mode === 'cancel'} order={o} onCancel={() => setMode(null)} onDone={() => { setMode(null); void reload(); onChanged() }} />
-      <Modal title={`Thanh toán đơn ${o?.code ?? ''}`} open={!!pay} footer={null} onCancel={() => setPay(null)}>
-        {pay && <>
-          <Tag>{pay.provider}</Tag>
-          {pay.payUrl && <p style={{ marginTop: 12 }}><a href={pay.payUrl} target="_blank" rel="noreferrer">{pay.payUrl}</a></p>}
-          {pay.qrPayload && <Alert style={{ marginTop: 12, wordBreak: 'break-all' }} type="info" title="Chuỗi VietQR" description={pay.qrPayload} />}
-        </>}
-      </Modal>
+      <CancelOrderModal open={mode === 'cancel'} order={o} onCancel={() => setMode(null)} onDone={done} />
+      <RecordPaymentModal open={mode === 'pay'} order={o} onClose={() => setMode(null)} onDone={done} />
+      <RefundModal open={mode === 'refund'} order={o} onClose={() => setMode(null)} onDone={done} />
+      <PaymentQrModal open={mode === 'qr'} order={o} onClose={() => { setMode(null); void reload() }} />
     </Drawer>
   )
 }

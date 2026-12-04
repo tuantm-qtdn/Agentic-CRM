@@ -102,7 +102,19 @@ export interface QuotesTable extends TenantScoped {
   created_by_type: Generated<string>; created_at: Generated<Date>; updated_at: Generated<Date>;
 }
 export interface QuoteItemsTable extends TenantScoped { quote_id: string; product_id: string; product_name: string; sku: string; unit: string; quantity: number; unit_price_vnd: string | number; discount_pct: Generated<string | number>; discount_vnd: Generated<string | number>; vat_rate: Generated<number>; vat_vnd: Generated<string | number>; line_total_vnd: Generated<string | number>; track_stock: Generated<boolean>; position: Generated<number> }
-export interface PaymentsTable extends TenantScoped { order_id: string; provider: string; provider_txn_id: string | null; amount_vnd: string | number; status: Generated<string>; pay_url: string | null; created_at: Generated<Date> }
+export interface PaymentsTable extends TenantScoped {
+  order_id: string; provider: string; provider_txn_id: string | null; amount_vnd: string | number; status: Generated<string>; pay_url: string | null; created_at: Generated<Date>;
+  kind: Generated<string>; method: Generated<string>; note?: string | null; recorded_by?: string | null; paid_at: Generated<Date>; bank_txn_id?: string | null;
+}
+export interface PaymentRequestsTable extends TenantScoped {
+  order_id: string; provider: string; bill_id?: string | null; amount_vnd: string | number; qr_payload?: string | null; pay_url?: string | null; status: Generated<string>;
+  expires_at?: Date | null; created_by_type: Generated<string>; created_at: Generated<Date>;
+}
+export interface BankTransactionsTable extends TenantScoped {
+  provider: string; txn_code: string; amount_vnd: string | number; content?: string | null; account_number?: string | null; bank?: string | null; bill_id?: string | null;
+  received_at: Generated<Date>; status: Generated<string>; order_id?: string | null; payment_id?: string | null; note?: string | null; resolved_by?: string | null; resolved_at?: Date | null;
+  raw: Generated<Json>; created_at: Generated<Date>;
+}
 export interface TasksTable extends TenantScoped { title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date> }
 export interface ChannelAccountsTable extends TenantScoped { channel: string; adapter: string; external_id: string; name: string }
 export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date> }
@@ -156,7 +168,7 @@ export interface ApprovalRequestsTable extends TenantScoped {
   source: Generated<string>; title: Generated<string | null>; assignee_user_id: Generated<string | null>; assignee_role: Generated<string | null>;
   due_at: TsOpt; node_id: Generated<string | null>; note: Generated<string | null>;
 }
-export interface IntegrationConfigsTable extends TenantScoped { kind: string; adapter: string; enabled: Generated<boolean>; settings: Generated<Json>; secret_ref: string | null }
+export interface IntegrationConfigsTable extends TenantScoped { kind: string; adapter: string; enabled: Generated<boolean>; settings: Generated<Json>; secret_ref: string | null; secret_enc?: string | null; secret_hint?: string | null; updated_at: Generated<Date> }
 export interface OutboxTable extends TenantScoped { topic: string; key: string; payload: Json; created_at: Generated<Date>; published_at: Ts | null }
 export interface ProcessedEventsTable { tenant_id: string; consumer: string; event_id: string; processed_at: Generated<Date> }
 
@@ -194,6 +206,8 @@ export interface Database {
   quote_items: QuoteItemsTable;
   order_items: OrderItemsTable;
   payments: PaymentsTable;
+  payment_requests: PaymentRequestsTable;
+  bank_transactions: BankTransactionsTable;
   tasks: TasksTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;

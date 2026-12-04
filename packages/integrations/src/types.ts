@@ -18,10 +18,15 @@ export interface AdapterContext {
   fetch?: typeof fetch;
 }
 
+/** Ô cấu hình adapter hiện trên trang Tích hợp. `secret` = lưu mã hóa, không bao giờ trả về giao diện. */
+export interface ConfigField { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; options?: { value: string; label: string }[] }
+
 export interface Adapter {
   readonly kind: IntegrationKind;
   readonly id: string;
   readonly displayName: string;
+  /** Các ô cấu hình (thường và secret) để chủ cửa hàng tự nhập trên trang Tích hợp */
+  readonly configFields?: ConfigField[];
 }
 
 // ---- Messaging: Zalo OA, Messenger, webchat ----
@@ -61,12 +66,24 @@ export interface EmailProvider extends Adapter {
 }
 
 // ---- Thanh toán ----
-export interface CreatePaymentInput { orderCode: string; amountVnd: number; description: string; returnUrl?: string; clientIp?: string }
-export interface PaymentResult { providerTxnId: string; orderCode: string; amountVnd: number; success: boolean }
+export interface CreatePaymentInput { orderCode: string; amountVnd: number; description: string; returnUrl?: string; clientIp?: string; expireMinutes?: number }
+export interface CreatePaymentOutput { payUrl?: string; qrPayload?: string; billId?: string; expiresAt?: string }
+/**
+ * Kết quả webhook thanh toán. Cổng có mã đơn (VNPay) trả `orderCode`; tiền về tài khoản (Tingee, dịch vụ đối soát)
+ * trả thông tin giao dịch ngân hàng để CRM tự khớp đơn theo billId hoặc nội dung chuyển khoản.
+ */
+export interface PaymentResult {
+  providerTxnId: string; amountVnd: number; success: boolean; orderCode?: string;
+  billId?: string; content?: string; accountNumber?: string; bank?: string; at?: string; raw?: unknown;
+}
 export interface PaymentProvider extends Adapter {
   readonly kind: 'payment';
-  createPayment(ctx: AdapterContext, input: CreatePaymentInput): Promise<{ payUrl?: string; qrPayload?: string }>;
+  createPayment(ctx: AdapterContext, input: CreatePaymentInput): Promise<CreatePaymentOutput>;
   verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): PaymentResult | null;
+  /** Bắt tay xác minh URL webhook (nếu cổng có), trả body phản hồi; null nếu không phải yêu cầu bắt tay */
+  handshake?(ctx: AdapterContext, req: RawWebhookInput): unknown | null;
+  /** Body phản hồi khi đã nhận webhook (mặc định { ok: true }) */
+  ackBody?: unknown;
 }
 
 export type AnyProvider = MessagingProvider | VoiceProvider | SmsProvider | EmailProvider | PaymentProvider;
