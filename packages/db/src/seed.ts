@@ -10,6 +10,20 @@ export async function seedDemo(db: Db): Promise<string> {
     await tx.insertInto('tenants').values({ id: DEMO_TENANT_ID, slug: 'shop-demo', name: 'Shop Demo' })
       .onConflict((oc) => oc.column('id').doNothing()).execute();
   });
+  // Lý do mặc định (M3), giống seedSalesReasons của @crm/domain; chỉ thêm khi cửa hàng chưa có lý do nào
+  await withTenant(db, DEMO_TENANT_ID, async (tx) => {
+    if (await tx.selectFrom('sales_reasons').select('id').executeTakeFirst()) return;
+    const rows: [string, string, boolean][] = [
+      ['deal_lost', 'Giá cao', false], ['deal_lost', 'Hết hàng hoặc không có mẫu', false], ['deal_lost', 'Chọn đối thủ', false],
+      ['deal_lost', 'Không liên lạc được', false], ['deal_lost', 'Chưa có nhu cầu', false], ['deal_lost', 'Khác', true],
+      ['lead_disqualified', 'Không liên lạc được', false], ['lead_disqualified', 'Chưa có nhu cầu', false], ['lead_disqualified', 'Sai thông tin hoặc spam', false],
+      ['lead_disqualified', 'Ngoài khu vực phục vụ', false], ['lead_disqualified', 'Khác', true],
+    ];
+    const pos: Record<string, number> = {};
+    await tx.insertInto('sales_reasons').values(rows.map(([kind, label, needs_note]) => ({
+      tenant_id: DEMO_TENANT_ID, id: newId(), kind: kind as 'deal_lost', label, needs_note, position: (pos[kind] = (pos[kind] ?? -1) + 1),
+    }))).execute();
+  });
   await withTenant(db, DEMO_TENANT_ID, async (tx) => {
     const existing = await tx.selectFrom('pipelines').select('id').executeTakeFirst();
     if (existing) return;
