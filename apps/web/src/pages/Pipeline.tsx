@@ -111,7 +111,7 @@ export default function Pipeline() {
           ))}
         </div>
       ) : (
-        <div className="deal-board">
+        <div className="deal-board" style={{ gridTemplateColumns: stages.map((s) => (s.kind === 'open' ? 'minmax(190px, 1fr)' : 'minmax(150px, 0.8fr)')).join(' ') }}>
           {stages.map((s) => (
             <div key={s.id} className={`deal-col deal-col-${s.kind}${over === s.id ? ' deal-col-over' : ''}`} data-stage-id={s.id}
               onDragOver={(e) => { if (edit) { e.preventDefault(); setOver(s.id) } }} onDragLeave={() => setOver(undefined)} onDrop={(e) => onDrop(e, s)}>
