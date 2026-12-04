@@ -710,10 +710,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Lịch sử đồng ý, từ chối nhận tin của khách
+         * @description Quyền cần có: `contact:read`
+         */
+        get: operations["crm_consents"];
         put?: never;
         /**
-         * Ghi nhận đồng ý/từ chối nhận tin của khách
+         * Ghi nhận đồng ý/từ chối nhận tin thay khách (đồng ý cần mô tả bằng chứng)
          * @description Quyền cần có: `contact:write`
          */
         post: operations["crm_consent"];
@@ -763,6 +767,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contacts/{id}/unsubscribe-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Link hủy nhận tin của khách cho một kênh (gắn vào email/SMS)
+         * @description Quyền cần có: `contact:read`
+         */
+        get: operations["privacy_unsubscribeLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contacts/export.xlsx": {
         parameters: {
             query?: never;
@@ -793,7 +817,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Nhập khách từ Excel (multipart, trường file). dryRun=true chỉ kiểm tra, không ghi
+         * Nhập khách từ Excel (multipart: file; consentChannels, consentEvidence nếu khách đã đồng ý nhận tin). dryRun=true chỉ kiểm tra, không ghi
          * @description Quyền cần có: `contact:import`
          */
         post: operations["data_importContacts"];
@@ -1312,6 +1336,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/privacy/access-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nhật ký truy cập dữ liệu cá nhân: xem hồ sơ, xuất, tải tệp
+         * @description Quyền cần có: `audit:read`
+         */
+        get: operations["privacy_accessLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phiếu yêu cầu của khách (sắp xếp: due_at, created_at)
+         * @description Quyền cần có: `privacy:handle`
+         */
+        get: operations["privacy_requests"];
+        put?: never;
+        /**
+         * Tạo phiếu yêu cầu thay khách (đã xác minh danh tính). Rút đồng ý thì làm ngay
+         * @description Quyền cần có: `privacy:handle`
+         */
+        post: operations["privacy_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/anonymize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ẩn danh hồ sơ của phiếu yêu cầu xóa, rồi đóng phiếu. Không khôi phục được
+         * @description Quyền cần có: `privacy:handle`
+         */
+        post: operations["privacy_anonymize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu đã xử lý xong phiếu
+         * @description Quyền cần có: `privacy:handle`
+         */
+        post: operations["privacy_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tải toàn bộ dữ liệu của khách trong phiếu (JSON) để gửi cho khách
+         * @description Quyền cần có: `privacy:handle`
+         */
+        get: operations["privacy_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Từ chối phiếu (ghi rõ lý do, ví dụ không xác minh được danh tính)
+         * @description Quyền cần có: `privacy:handle`
+         */
+        post: operations["privacy_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Số phiếu yêu cầu đang mở, sắp hết hạn, quá hạn; tỷ lệ đồng ý quảng cáo theo kênh
+         * @description Quyền cần có: `privacy:handle`
+         */
+        get: operations["privacy_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products": {
         parameters: {
             query?: never;
@@ -1343,6 +1511,24 @@ export interface paths {
         put?: never;
         /** Tạo cửa hàng mới (hệ thống bên ngoài, header X-Service-Key) */
         post: operations["provisioning_createTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thông tin link hủy nhận tin (tên cửa hàng, kênh) */
+        get: operations["public_info"];
+        put?: never;
+        /** Khách hủy nhận tin chăm sóc, quảng cáo qua kênh trong link; có hiệu lực ngay */
+        post: operations["public_unsubscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3104,6 +3290,35 @@ export interface operations {
             };
         };
     };
+    crm_consents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     crm_consent: {
         parameters: {
             query?: never;
@@ -3116,12 +3331,17 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    channel: string;
+                    /** @enum {string} */
+                    channel: "sms" | "email" | "zalo" | "messenger" | "call";
                     /** @enum {string} */
                     purpose: "transactional" | "care" | "marketing";
                     granted: boolean;
-                    /** @default staff */
-                    source?: string;
+                    /**
+                     * @default staff
+                     * @enum {string}
+                     */
+                    source?: "web_form" | "chat" | "call" | "in_person" | "import" | "unsubscribe_link" | "keyword" | "staff" | "merge" | "dsr" | "agent";
+                    evidenceNote?: string;
                 };
             };
         };
@@ -3235,6 +3455,41 @@ export interface operations {
                         undo_until: string;
                         undone_at: string | null;
                     }[];
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacy_unsubscribeLink: {
+        parameters: {
+            query: {
+                channel: "sms" | "email" | "zalo" | "messenger" | "call";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
                 };
             };
             /** @description Lỗi */
@@ -4299,6 +4554,331 @@ export interface operations {
             };
         };
     };
+    privacy_accessLogs: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                contactId?: string;
+                userId?: string;
+                action?: "view" | "export" | "download";
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @description ISO 8601 */
+                            at: string;
+                            /** @enum {string} */
+                            action: "view" | "export" | "download";
+                            /** Format: uuid */
+                            user_id: string;
+                            user_name: string | null;
+                            contact_id: string | null;
+                            contact_name: string | null;
+                            detail: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacy_requests: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                status?: "open" | "completed" | "rejected";
+                contactId?: string;
+                urgent?: "true";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            code: string;
+                            /** Format: uuid */
+                            contact_id: string;
+                            contact_name: string | null;
+                            /** @enum {string} */
+                            kind: "access" | "rectify" | "erase" | "withdraw" | "restrict";
+                            /** @enum {string} */
+                            status: "open" | "completed" | "rejected";
+                            received_via: string;
+                            verification: string;
+                            note: string | null;
+                            /** @description ISO 8601 */
+                            verified_at: string;
+                            /** @description ISO 8601 */
+                            due_at: string;
+                            completed_at: string | null;
+                            result: string | null;
+                            /** @description ISO 8601 */
+                            created_at: string;
+                            created_by_name: string | null;
+                            handled_by_name: string | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacy_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    contactId: string;
+                    /** @enum {string} */
+                    kind: "access" | "rectify" | "erase" | "withdraw" | "restrict";
+                    /** @enum {string} */
+                    receivedVia: "phone" | "email" | "chat" | "in_person" | "letter" | "web";
+                    verification: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacy_anonymize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacy_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    result: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacy_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacy_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    result: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacy_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     commerce_products: {
         parameters: {
             query?: never;
@@ -4368,6 +4948,79 @@ export interface operations {
                             id: string;
                             email: string;
                         } | null;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    public_info: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        store: string;
+                        channel: string;
+                        channelName: string;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    public_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
                     };
                 };
             };
