@@ -1,5 +1,5 @@
-import { sql, type Db } from '@crm/db';
-import { autoMergeDuplicates, flagOverdueDsr, scanDuplicates } from '@crm/domain';
+import { sql, withSystem, withTenant, type Db } from '@crm/db';
+import { autoMergeDuplicates, flagOverdueDsr, scanDuplicates, sweepLeadSla } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { fireDueSchedules } from './workflow';
@@ -9,6 +9,7 @@ import { fireDueSchedules } from './workflow';
  * - đánh dấu lượt chạy agent bị treo (> 10 phút) là failed;
  * - hết hạn yêu cầu duyệt quá 24 giờ;
  * - báo phiếu yêu cầu dữ liệu cá nhân quá hạn;
+ * - lead quá hạn liên hệ đầu: nhắc rồi giao lại theo cấu hình của cửa hàng (M3);
  * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2).
  */
 const NIGHTLY_HOUR = Number(process.env.DUPLICATE_SCAN_HOUR ?? 2);
@@ -32,6 +33,11 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424244) as ok`.execute(tx);
       if (lock.rows[0]?.ok) await fireDueSchedules({ db, log });
     });
+    // Hạn liên hệ đầu của lead (M3): khóa riêng, mỗi cửa hàng một transaction có RLS
+    await db.transaction().execute(async (tx) => {
+      const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424245) as ok`.execute(tx);
+      if (lock.rows[0]?.ok) await sweepAllLeadSla(db, log);
+    });
     const now = vnNow();
     if (now.hour === NIGHTLY_HOUR && scannedDay !== now.day) {
       scannedDay = now.day;
@@ -49,4 +55,19 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
     }
     return 0;
   }, everyMs);
+}
+
+/** Cửa hàng có lead quá hạn liên hệ đầu, rồi quét từng cửa hàng trong transaction của cửa hàng đó. */
+export async function sweepAllLeadSla(db: Db, log: Logger, now = new Date()) {
+  const tenants = await withSystem(db, (tx) => tx.selectFrom('leads').select('tenant_id').distinct()
+    .where('status', '=', 'new').where('first_contacted_at', 'is', null).where('owner_id', 'is not', null).where('first_contact_due_at', '<=', now).execute());
+  let reminded = 0, reassigned = 0;
+  for (const t of tenants) {
+    try {
+      const r = await withTenant(db, t.tenant_id, (tx) => sweepLeadSla(tx, t.tenant_id, now));
+      reminded += r.reminded; reassigned += r.reassigned;
+    } catch (err) { log.error({ err, tenantId: t.tenant_id }, 'quét hạn liên hệ lead lỗi'); }
+  }
+  if (reminded || reassigned) log.info({ reminded, reassigned }, 'lead quá hạn liên hệ đầu');
+  return { reminded, reassigned };
 }

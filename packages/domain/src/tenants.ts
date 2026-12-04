@@ -7,6 +7,7 @@ import { audit } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { removeVietnameseTones } from './phone';
+import { seedSalesReasons } from './leads';
 
 /** Số ngày dùng thử của cửa hàng mới. */
 export const TRIAL_DAYS = 14;
@@ -70,6 +71,7 @@ async function seedTenantDefaults(tx: Tx, tenantId: string) {
   await tx.insertInto('pipeline_stages').values(stages.map((name, i) => ({
     tenant_id: tenantId, id: newId(), pipeline_id: pipelineId, name, position: i, is_won: name === 'Thắng', is_lost: name === 'Thua',
   }))).execute();
+  await seedSalesReasons(tx, tenantId);
   await tx.insertInto('agent_configs').values(
     ['sales_chat', 'lead_nurture', 'collections', 'copilot'].map((agent_key) => ({ tenant_id: tenantId, id: newId(), agent_key, autonomy: 'off' })),
   ).execute();

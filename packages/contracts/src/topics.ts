@@ -11,6 +11,8 @@ export const Topics = {
   ContactChanged: 'crm.contact.changed.v1',
   ContactMerged: 'crm.contact.merged.v1',
   LeadCreated: 'sales.lead.created.v1',
+  /** Lead đổi trạng thái hoặc người phụ trách (data.change = 'status' | 'assigned') */
+  LeadUpdated: 'sales.lead.updated.v1',
   DealStageChanged: 'sales.deal.stage_changed.v1',
   OrderCreated: 'commerce.order.created.v1',
   PaymentSucceeded: 'payment.txn.succeeded.v1',

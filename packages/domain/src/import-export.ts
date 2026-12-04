@@ -6,6 +6,7 @@ import { CONSENT_CHANNELS, recordConsent } from './consent';
 import { createContact, listContacts, updateContact, type ContactFilter } from './contacts';
 import { coerceCustomValue, listCustomFields, type CustomFieldDef } from './custom-fields';
 import { DomainError, invalid } from './errors';
+import { captureLead } from './leads';
 import type { ListQuery } from './list';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
 import { contactScope, type DataAccess } from './scope';
@@ -127,7 +128,7 @@ export const ImportConsent = z.object({
   evidenceNote: z.string().trim().min(5, 'Mô tả bằng chứng khách đã đồng ý').max(500),
 });
 
-export async function importContacts(tx: Tx, tenantId: string, file: Buffer, actor: Actor, opts: { dryRun: boolean; access?: DataAccess; branchId?: string | null; consent?: z.infer<typeof ImportConsent> }): Promise<ImportResult> {
+export async function importContacts(tx: Tx, tenantId: string, file: Buffer, actor: Actor, opts: { dryRun: boolean; access?: DataAccess; branchId?: string | null; consent?: z.infer<typeof ImportConsent>; leadSource?: string }): Promise<ImportResult> {
   const wb = new ExcelJS.Workbook();
   try { await wb.xlsx.load(file as any); } catch { throw invalid('Không đọc được tệp; hãy dùng tệp .xlsx (Excel)'); }
   const ws = wb.worksheets[0];
@@ -196,6 +197,8 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
             ...(Object.keys(custom).length ? { custom } : {}),
           }, actor, opts.access);
           await importConsent(existingId);
+          // Nhập danh sách lead (LP-01): mỗi khách thành một lead, khách đang có lead mở thì gộp
+          if (opts.leadSource) await captureLead(tx, tenantId, { contactId: existingId, source: opts.leadSource, ownerId: ownerId ?? undefined }, actor, { branchId: opts.branchId });
         }
         result.updated++;
       } else {
@@ -206,6 +209,7 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
           const c = await createContact(tx, tenantId, { fullName, phone: phone ?? undefined, email: email ?? undefined, tags, custom }, actor, { branchId: opts.branchId });
           if (ownerId) await tx.updateTable('contacts').set({ owner_id: ownerId }).where('id', '=', c.id).execute();
           await importConsent(c.id);
+          if (opts.leadSource) await captureLead(tx, tenantId, { contactId: c.id, source: opts.leadSource, ownerId: ownerId ?? undefined }, actor, { branchId: opts.branchId });
           if (key) seen.set(key, c.id);
         } else if (key) seen.set(key, `new-${r}`);
         result.created++;

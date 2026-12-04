@@ -63,12 +63,13 @@ export class DataController extends TenantController {
 
   @Post('contacts/import') @RequirePermission('contact:import')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * MB } }))
-  @ApiDoc({ summary: 'Nhập khách từ Excel (multipart: file; consentChannels, consentEvidence nếu khách đã đồng ý nhận tin). dryRun=true chỉ kiểm tra, không ghi', query: z.object({ dryRun: z.enum(['true', 'false']).optional() }), response: ImportResultSchema })
+  @ApiDoc({ summary: 'Nhập khách từ Excel (multipart: file; consentChannels, consentEvidence nếu khách đã đồng ý nhận tin; leadSource để tạo lead cho từng khách). dryRun=true chỉ kiểm tra, không ghi', query: z.object({ dryRun: z.enum(['true', 'false']).optional() }), response: ImportResultSchema })
   importContacts(@Auth() p: Principal, @UploadedFile() file: Upload | undefined, @Query('dryRun') dryRun?: string, @Body() body?: Record<string, string>) {
     if (!file?.buffer?.length) throw invalid('Chưa chọn tệp Excel');
+    if (body?.leadSource && !hasPermission(p, 'lead:write')) throw new ForbiddenException('Không có quyền tạo lead');
     // Trạng thái đồng ý cho cả tệp: không gửi = "Chưa rõ" (không nhắn quảng cáo được)
     const consent = body?.consentChannels ? ImportConsent.parse({ channels: body.consentChannels.split(',').filter(Boolean), evidenceNote: body.consentEvidence ?? '' }) : undefined;
-    return this.tx(p, (tx) => importContacts(tx, p.tenantId, file.buffer, actorOf(p), { dryRun: dryRun !== 'false', access: accessOf(p), branchId: p.branchId, consent }));
+    return this.tx(p, (tx) => importContacts(tx, p.tenantId, file.buffer, actorOf(p), { dryRun: dryRun !== 'false', access: accessOf(p), branchId: p.branchId, consent, leadSource: body?.leadSource ? z.string().trim().min(1).max(30).parse(body.leadSource) : undefined }));
   }
 
   // ---- Lịch sử thay đổi của một khách ----
