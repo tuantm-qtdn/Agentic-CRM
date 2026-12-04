@@ -2,15 +2,14 @@ import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common
 import type { Principal } from '@crm/auth';
 import { newId } from '@crm/db';
 import {
-  ContactFilter, createContact, CreateContactInput, listContacts, ListQuery, updateContact, UpdateContactInput, createDeal, CreateDealInput, getContact,
-  contactInScope, moveDealStage, notFound, pipelineBoard, recordConsent, searchContacts, taskScope, logAccess, RecordConsentInput, consentHistory,
+  ContactFilter, createContact, CreateContactInput, listContacts, ListQuery, updateContact, UpdateContactInput, getContact,
+  contactInScope, notFound, recordConsent, searchContacts, taskScope, logAccess, RecordConsentInput, consentHistory,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
 import { TenantController } from './base.js';
 import { ContactLookupRow, ContactRow, listQueryWith, Ok } from './schemas.js';
 
-const MoveDealBody = z.object({ stageId: z.string().uuid(), lostReason: z.string().optional() });
 const CreateTaskBody = z.object({ title: z.string().min(1), contactId: z.string().uuid().optional(), assigneeId: z.string().uuid().optional(), dueAt: z.string().optional() });
 
 @Controller()
@@ -93,30 +92,6 @@ export class CrmController extends TenantController {
       if (!(await contactInScope(tx, id, accessOf(p)))) throw notFound('khách hàng');
       return consentHistory(tx, id);
     });
-  }
-
-  // ---- Lead, cơ hội, pipeline ----
-  @Get('pipelines') @RequirePermission('deal:read')
-  pipelines(@Auth() p: Principal) {
-    return this.tx(p, (tx) => tx.selectFrom('pipelines').selectAll().execute());
-  }
-
-  @Get('pipelines/:id/board') @RequirePermission('deal:read')
-  board(@Auth() p: Principal, @Param('id') id: string) {
-    return this.tx(p, (tx) => pipelineBoard(tx, id, accessOf(p)));
-  }
-
-  @Post('deals') @RequirePermission('deal:write')
-  @ApiDoc({ summary: 'Tạo cơ hội', body: CreateDealInput })
-  createDeal(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => createDeal(tx, p.tenantId, CreateDealInput.parse(body), actorOf(p)));
-  }
-
-  @Post('deals/:id/stage') @RequirePermission('deal:write')
-  @ApiDoc({ summary: 'Chuyển giai đoạn cơ hội', body: MoveDealBody, response: Ok, status: 201 })
-  moveDeal(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
-    const b = MoveDealBody.parse(body);
-    return this.tx(p, (tx) => moveDealStage(tx, p.tenantId, id, b.stageId, actorOf(p), b.lostReason)).then(() => ({ ok: true }));
   }
 
   // ---- Công việc ----

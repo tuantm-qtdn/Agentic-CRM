@@ -1,73 +1,142 @@
-import { useState } from 'react'
-import { Button, Card, Empty, Form, Input, InputNumber, Modal, Select, Space, Tooltip } from 'antd'
-import { LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
+import { useState, type DragEvent } from 'react'
+import { Alert, Button, DatePicker, Empty, Form, Grid, Input, InputNumber, Modal, Select, Space, Tag, Tooltip } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
+import { useSearchParams } from 'react-router-dom'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
 import { PageTitle } from '../components/common'
-import { numInputProps, vnd } from '../format'
+import { d as day, numInputProps, vnd } from '../format'
 import { useLoad } from '../useLoad'
+import { useRealtime } from '../realtime'
 import { ContactSelect } from '../templates'
+import { DealDrawer, LoseDealModal } from './sales/DealDrawer'
+import type { SalesPickers } from './sales/LeadDrawer'
 
-type Deal = { id: string; title: string; amount_vnd: string; stage_id: string }
-type Stage = { id: string; name: string; is_won: boolean; is_lost: boolean; deals: Deal[] }
+type Card = {
+  id: string; title: string; amount_vnd: string; stage_id: string; status: 'open' | 'won' | 'lost'; effective_probability: number; expected_close_date: string | null
+  owner_name: string | null; contact_name: string; days_in_stage: number; rotting: boolean
+}
+type Column = { id: string; name: string; kind: 'open' | 'won' | 'lost'; probability: number; rot_days: number | null; count: number; amount_vnd: number; weighted_vnd: number; deals: Card[] }
+type Board = { pipeline: { id: string; name: string }; stages: Column[]; totals: { open_count: number; open_amount_vnd: number; weighted_vnd: number }; closedVisibleDays: number }
+type PipelineRow = { id: string; name: string }
 
-/** Bảng cơ hội theo giai đoạn; chuyển giai đoạn bằng nút trái/phải. */
+/** Kanban cơ hội (LP-09): kéo thả đổi giai đoạn, tổng tiền mỗi cột, thẻ nằm yên quá lâu tô vàng. Điện thoại: danh sách theo giai đoạn, đổi bằng menu. */
 export default function Pipeline() {
   const { me } = useAuth()
-  const pipelines = useLoad<{ id: string; name: string }[]>('/pipelines')
-  const [pid, setPid] = useState<string>()
-  const curPid = pid ?? pipelines.data?.[0]?.id
-  const board = useLoad<Stage[]>(curPid ? `/pipelines/${curPid}/board` : null)
-  const [open, setOpen] = useState(false)
+  const screens = Grid.useBreakpoint()
+  const mobile = !screens.md
+  const [sp, setSp] = useSearchParams()
+  const pipelines = useLoad<PipelineRow[]>('/pipelines')
+  const pickers = useLoad<SalesPickers>('/sales/pickers')
+  const pid = sp.get('pipeline') ?? pipelines.data?.[0]?.id
+  const filter = { owner: sp.get('owner') ?? undefined, q: sp.get('q') ?? undefined }
+  const board = useLoad<Board>(pid ? `/pipelines/${pid}/board` : null, filter)
+  const setParam = (patch: Record<string, string | undefined | null>) => setSp((prev) => {
+    const n = new URLSearchParams(prev)
+    for (const [k, v] of Object.entries(patch)) { if (v) n.set(k, v); else n.delete(k) }
+    return n
+  }, { replace: true })
+  useRealtime((e) => { if (e.type.startsWith('sales.deal.')) void board.reload() })
+  const [creating, setCreating] = useState(false)
+  const [losing, setLosing] = useState<{ deal: Card; stage: Column } | null>(null)
+  const [over, setOver] = useState<string>()
   const [form] = Form.useForm()
   const edit = can(me, 'deal:write')
+  const openId = sp.get('open')
 
-  const move = (deal: Deal, stage: Stage) => {
-    const doMove = (lostReason?: string) => call(api.post(`/deals/${deal.id}/stage`, { stageId: stage.id, lostReason })).then(() => board.reload())
-    if (!stage.is_lost) return doMove()
-    let reason = ''
-    Modal.confirm({ title: `Chuyển "${deal.title}" sang ${stage.name}`, content: <Input.TextArea placeholder="Lý do thua" onChange={(e) => { reason = e.target.value }} />, okText: 'Xác nhận', cancelText: 'Hủy', onOk: () => doMove(reason || undefined) })
+  const move = async (deal: Card, stage: Column) => {
+    if (deal.stage_id === stage.id) return
+    if (deal.status !== 'open') { Modal.info({ title: 'Cơ hội đã chốt', content: 'Mở chi tiết cơ hội và bấm "Mở lại" trước khi đổi giai đoạn.', okText: 'Đã hiểu' }); return }
+    if (stage.kind === 'lost') { setLosing({ deal, stage }); return }
+    if (await call(api.post(`/deals/${deal.id}/stage`, { stageId: stage.id }), stage.kind === 'won' ? 'Chúc mừng, cơ hội đã thắng' : `Đã chuyển sang ${stage.name}`)) void board.reload()
   }
   const create = async () => {
-    const v = await form.validateFields()
-    if (await call(api.post('/deals', { ...v, pipelineId: curPid, amountVnd: v.amountVnd ?? 0 }), 'Đã thêm cơ hội')) { setOpen(false); form.resetFields(); void board.reload() }
+    let v: any
+    try { v = await form.validateFields() } catch { return }
+    const r = await call(api.post('/deals', { ...v, pipelineId: pid, amountVnd: v.amountVnd ?? 0, expectedCloseDate: v.expectedCloseDate?.format('YYYY-MM-DD') }), 'Đã thêm cơ hội')
+    if (r) { setCreating(false); void board.reload() }
   }
-  const stages = board.data ?? []
+  const stages = board.data?.stages ?? []
+  const all = stages.flatMap((s) => s.deals)
+  const findDeal = (id: string) => all.find((x) => x.id === id)
+
+  const onDrop = (e: DragEvent, stage: Column) => {
+    e.preventDefault(); setOver(undefined)
+    const deal = findDeal(e.dataTransfer.getData('text/plain'))
+    if (deal) void move(deal, stage)
+  }
+  const card = (d: Card) => (
+    <div key={d.id} className={`deal-card${d.rotting ? ' deal-rotting' : ''}${d.status !== 'open' ? ' deal-closed' : ''}`} data-deal-id={d.id}
+      draggable={edit && d.status === 'open' && !mobile} onDragStart={(e) => { e.dataTransfer.setData('text/plain', d.id); e.dataTransfer.effectAllowed = 'move' }}
+      onClick={(e) => { if (!(e.target as HTMLElement).closest('.ant-select')) setParam({ open: d.id }) }}>
+      <div className="deal-card-title">{d.title}</div>
+      <div className="deal-card-sub">{d.contact_name}</div>
+      <div className="deal-card-row"><b>{vnd(d.amount_vnd)}</b><span>{d.effective_probability}%</span></div>
+      <div className="deal-card-sub">
+        {d.owner_name ?? 'Chưa giao'}{d.expected_close_date ? ` · chốt ${day(d.expected_close_date)}` : ''}
+      </div>
+      {d.rotting && <Tooltip title="Cơ hội nằm yên ở giai đoạn này quá số ngày cài đặt"><Tag color="gold" style={{ marginTop: 4 }}>Nằm yên {d.days_in_stage} ngày</Tag></Tooltip>}
+      {mobile && edit && d.status === 'open' && (
+        <Select size="small" style={{ width: '100%', marginTop: 6 }} value={d.stage_id} aria-label="Đổi giai đoạn"
+          options={stages.map((s) => ({ value: s.id, label: s.name }))} onChange={(sid) => { const s = stages.find((x) => x.id === sid); if (s) void move(d, s) }} />
+      )}
+    </div>
+  )
+  const header = (s: Column) => (
+    <div className="deal-col-head">
+      <div><b>{s.name}</b> <span className="deal-col-count">({s.count})</span>{s.kind === 'open' && <span className="deal-col-count"> · {s.probability}%</span>}</div>
+      <div className="deal-col-sum">{vnd(s.amount_vnd)}{s.kind === 'open' && s.amount_vnd > 0 && <span> · dự báo {vnd(s.weighted_vnd)}</span>}</div>
+    </div>
+  )
+  const t = board.data?.totals
   return (
     <>
-      <PageTitle title="Cơ hội bán hàng"
+      <PageTitle title="Cơ hội bán hàng" sub={t ? `Đang mở ${t.open_count} cơ hội, tổng ${vnd(t.open_amount_vnd)}, dự báo theo xác suất ${vnd(t.weighted_vnd)}` : undefined}
         extra={<>
-          {(pipelines.data?.length ?? 0) > 1 && <Select value={curPid} onChange={setPid} style={{ width: 200 }} options={pipelines.data?.map((p) => ({ value: p.id, label: p.name }))} />}
-          {edit && <Button type="primary" icon={<PlusOutlined />} disabled={!curPid} onClick={() => setOpen(true)}>Thêm cơ hội</Button>}
+          {(pipelines.data?.length ?? 0) > 1 && <Select value={pid} onChange={(v) => setParam({ pipeline: v })} style={{ width: 180 }} options={pipelines.data?.map((p) => ({ value: p.id, label: p.name }))} />}
+          <Select allowClear placeholder="Phụ trách" style={{ width: 160 }} value={filter.owner} showSearch optionFilterProp="label"
+            options={[{ value: 'me', label: 'Của tôi' }, { value: 'none', label: 'Chưa giao' }, ...(pickers.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name }))]}
+            onChange={(owner) => setParam({ owner })} />
+          <Input.Search allowClear placeholder="Tên cơ hội hoặc khách" style={{ width: 220 }} defaultValue={filter.q} onSearch={(q) => setParam({ q })} />
+          {edit && <Button type="primary" icon={<PlusOutlined />} disabled={!pid} onClick={() => setCreating(true)}>Thêm cơ hội</Button>}
         </>} />
-      <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(240px, 1fr)', gap: 12, overflowX: 'auto', paddingBottom: 8 }}>
-        {stages.map((s, i) => (
-          <Card key={s.id} size="small" loading={board.loading && !board.data}
-            title={<span>{s.name} <span style={{ color: 'var(--muted)', fontWeight: 400 }}>({s.deals.length})</span></span>}
-            extra={<small style={{ color: 'var(--muted)' }}>{vnd(s.deals.reduce((a, d) => a + Number(d.amount_vnd), 0))}</small>}
-            styles={{ body: { background: 'var(--bg)', minHeight: 200, display: 'flex', flexDirection: 'column', gap: 8 } }}>
-            {s.deals.length ? s.deals.map((d) => (
-              <Card key={d.id} size="small">
-                <b>{d.title}</b>
-                <div style={{ color: 'var(--muted)', fontSize: 12 }}>{vnd(d.amount_vnd)}</div>
-                {edit && <Space style={{ marginTop: 6 }}>
-                  {i > 0 && <Tooltip title={stages[i - 1].name}><Button size="small" icon={<LeftOutlined />} onClick={() => move(d, stages[i - 1])} /></Tooltip>}
-                  {i < stages.length - 1 && <Tooltip title={stages[i + 1].name}><Button size="small" icon={<RightOutlined />} onClick={() => move(d, stages[i + 1])} /></Tooltip>}
-                </Space>}
-              </Card>
-            )) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Trống" />}
-          </Card>
-        ))}
-      </div>
-      <Modal title="Thêm cơ hội" open={open} onOk={create} okText="Lưu" onCancel={() => setOpen(false)} cancelText="Hủy" destroyOnHidden>
-        <Form form={form} layout="vertical">
-          <Form.Item name="title" label="Tên cơ hội" rules={[{ required: true, message: 'Nhập tên cơ hội' }]}><Input autoFocus /></Form.Item>
-          <Form.Item name="contactId" label="Khách hàng" rules={[{ required: true, message: 'Chọn khách hàng' }]}>
-            <ContactSelect />
-          </Form.Item>
-          <Form.Item name="amountVnd" label="Giá trị dự kiến (₫)"><InputNumber min={0} style={{ width: '100%' }} {...numInputProps(0)} /></Form.Item>
+      {board.error && <Alert type="error" showIcon title={board.error} style={{ marginBottom: 12 }} />}
+      {mobile ? (
+        <div className="deal-mobile">
+          {stages.map((s) => (
+            <section key={s.id} className="deal-mobile-stage">
+              {header(s)}
+              {s.deals.length ? s.deals.map(card) : <div className="deal-empty">Trống</div>}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="deal-board">
+          {stages.map((s) => (
+            <div key={s.id} className={`deal-col deal-col-${s.kind}${over === s.id ? ' deal-col-over' : ''}`} data-stage-id={s.id}
+              onDragOver={(e) => { if (edit) { e.preventDefault(); setOver(s.id) } }} onDragLeave={() => setOver(undefined)} onDrop={(e) => onDrop(e, s)}>
+              {header(s)}
+              <div className="deal-col-body">
+                {s.deals.length ? s.deals.map(card) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={s.kind === 'open' ? 'Trống' : `Chưa có trong ${board.data?.closedVisibleDays} ngày`} />}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <Modal title="Thêm cơ hội" open={creating} onOk={create} okText="Lưu" onCancel={() => setCreating(false)} cancelText="Hủy" destroyOnHidden>
+        <Form form={form} layout="vertical" preserve={false}>
+          <Form.Item name="title" label="Tên cơ hội" rules={[{ required: true, message: 'Nhập tên cơ hội' }]}><Input autoFocus maxLength={200} /></Form.Item>
+          <Form.Item name="contactId" label="Khách hàng" rules={[{ required: true, message: 'Chọn khách hàng' }]}><ContactSelect /></Form.Item>
+          <Space size={16} wrap>
+            <Form.Item name="amountVnd" label="Giá trị dự kiến (₫)" extra="Thêm sản phẩm sau thì giá trị tính theo sản phẩm"><InputNumber min={0} style={{ width: 200 }} {...numInputProps(0)} /></Form.Item>
+            <Form.Item name="expectedCloseDate" label="Dự kiến chốt"><DatePicker format="DD/MM/YYYY" /></Form.Item>
+          </Space>
+          <Form.Item name="ownerId" label="Phụ trách" extra="Để trống: bạn phụ trách"><Select allowClear showSearch optionFilterProp="label" options={(pickers.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name }))} /></Form.Item>
         </Form>
       </Modal>
+      <LoseDealModal open={!!losing} reasons={pickers.data?.reasons ?? []} onCancel={() => setLosing(null)}
+        onSubmit={async (v) => { if (losing && await call(api.post(`/deals/${losing.deal.id}/stage`, { stageId: losing.stage.id, ...v }), 'Đã đánh dấu thua')) { setLosing(null); void board.reload() } }} />
+      <DealDrawer id={openId} pickers={pickers.data} onClose={() => setParam({ open: null })} onChanged={() => void board.reload()} />
     </>
   )
 }

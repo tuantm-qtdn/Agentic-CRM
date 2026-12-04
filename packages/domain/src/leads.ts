@@ -10,7 +10,7 @@ import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { paginate, type ListQuery, type Page } from './list';
 import { normalizeVnPhone } from './phone';
-import { createDeal } from './sales';
+import { createDeal } from './deals';
 import { contactScope, type DataAccess } from './scope';
 import { addBusinessMinutes, businessHours, notifyUsers, usersWithRole } from './workflow-engine';
 
@@ -68,6 +68,10 @@ export const SalesSettings = z.object({
     repeatMax: z.number().int().min(0).max(50).default(20),
     engaged: z.number().int().min(0).max(50).default(15),
   }).prefault({}),
+  /** Cơ hội: chiết khấu tối đa (%) nhân viên được nhập; người có quyền cài đặt không bị giới hạn (L01) */
+  deals: z.object({
+    maxDiscountPct: z.number().min(0).max(100).default(20),
+  }).prefault({}),
   /** Q2: lead không phù hợp đóng trong N ngày thì mở lại thay vì tạo mới */
   reopenWithinDays: z.number().int().min(0).max(365).default(30),
   forms: z.array(WebForm).max(20).default([]),
@@ -86,6 +90,7 @@ export const SalesSettingsPatch = z.object({
   features: z.record(z.string(), z.boolean()).optional(),
   firstContact: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
   scoring: z.record(z.string(), z.union([z.number(), z.record(z.string(), z.number())])).optional(),
+  deals: z.record(z.string(), z.number()).optional(),
   reopenWithinDays: z.number().int().min(0).max(365).optional(),
   forms: z.array(z.object({ id: z.string().max(40).optional(), name: z.string().trim().min(2).max(80), source: z.string().trim().min(1).max(30).default('web_form'), active: z.boolean().default(true) })).max(20).optional(),
 });
@@ -100,6 +105,7 @@ export async function updateSalesSettings(tx: Tx, tenantId: string, patch: z.inf
     features: { ...cur.features, ...patch.features },
     firstContact: { ...cur.firstContact, ...patch.firstContact },
     scoring: { ...cur.scoring, ...patch.scoring },
+    deals: { ...cur.deals, ...patch.deals },
     reopenWithinDays: patch.reopenWithinDays ?? cur.reopenWithinDays,
     forms: forms ?? cur.forms,
   });
@@ -464,13 +470,13 @@ export async function convertLeadToDeal(tx: Tx, tenantId: string, id: string, in
   if (!s.features.deals) throw invalid('Cửa hàng đang tắt bước cơ hội; hãy tạo đơn ngay từ lead');
   const l = await scopedLead(tx, id, access, true);
   if (!OPEN.includes(l.status as any)) throw invalid('Lead đã đóng');
-  const pipelineId = input.pipelineId ?? (await tx.selectFrom('pipelines').select('id').orderBy('name').executeTakeFirst())?.id;
+  const pipelineId = input.pipelineId ?? (await tx.selectFrom('pipelines').select('id').where('active', '=', true).orderBy('position').orderBy('created_at').executeTakeFirst())?.id;
   if (!pipelineId) throw invalid('Cửa hàng chưa có pipeline');
   const contact = await tx.selectFrom('contacts').select('full_name').where('id', '=', l.contact_id).executeTakeFirstOrThrow();
   const deal = await createDeal(tx, tenantId, {
     title: input.title ?? `${contact.full_name}${l.need ? `: ${l.need.split('\n')[0]!.slice(0, 80)}` : ''}`,
     contactId: l.contact_id, pipelineId, amountVnd: input.amountVnd ?? Number(l.estimated_value_vnd ?? 0),
-  }, actor, { ownerId: l.owner_id });
+  }, actor, { ownerId: l.owner_id, leadId: l.id, branchId: l.branch_id, note: l.need });
   await closeAsConverted(tx, tenantId, l, { converted_deal_id: deal.id }, actor, `Chuyển lead thành cơ hội "${deal.title}"`);
   return { lead: await getLead(tx, id, access), deal };
 }
@@ -676,7 +682,7 @@ export async function salesPickers(tx: Tx) {
     tx.selectFrom('users').select(['id', 'full_name', 'role', 'team_id']).where('status', 'not in', ACTIVE_USER).where('role', 'not in', NOT_HUMAN).orderBy('full_name').execute(),
     tx.selectFrom('teams').select(['id', 'name']).orderBy('name').execute(),
     tx.selectFrom('branches').select(['id', 'name']).orderBy('name').execute(),
-    tx.selectFrom('pipelines').select(['id', 'name']).orderBy('name').execute(),
+    tx.selectFrom('pipelines').select(['id', 'name']).where('active', '=', true).orderBy('position').orderBy('created_at').execute(),
     listReasons(tx),
   ]);
   return { users, teams, branches, pipelines, reasons };

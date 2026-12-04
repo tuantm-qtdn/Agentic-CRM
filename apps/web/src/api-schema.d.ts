@@ -994,10 +994,114 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Tạo cơ hội
+         * Tạo cơ hội ở giai đoạn đầu của pipeline
          * @description Quyền cần có: `deal:write`
          */
-        post: operations["crm_createDeal"];
+        post: operations["sales_createDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết cơ hội: khách, sản phẩm, giai đoạn, lịch sử giai đoạn, lý do thua, đơn
+         * @description Quyền cần có: `deal:read`
+         */
+        get: operations["sales_deal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa tên, giá trị (khi chưa có sản phẩm), ngày dự kiến chốt, xác suất, người phụ trách, ghi chú
+         * @description Quyền cần có: `deal:write`
+         */
+        patch: operations["sales_updateDeal"];
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Thay sản phẩm trong cơ hội: giá lấy từ danh mục, chiết khấu trong giới hạn cửa hàng (người có quyền cài đặt không giới hạn)
+         * @description Quyền cần có: `deal:write`
+         */
+        put: operations["sales_items"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/lost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu thua, bắt chọn lý do
+         * @description Quyền cần có: `deal:write`
+         */
+        post: operations["sales_lost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo đơn từ cơ hội đã thắng (sản phẩm trong cơ hội, giá theo danh mục)
+         * @description Quyền cần có: `order:write`
+         */
+        post: operations["sales_dealOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mở lại cơ hội đã thắng hoặc thua (về giai đoạn trước khi chốt)
+         * @description Quyền cần có: `deal:write`
+         */
+        post: operations["sales_reopen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1014,10 +1118,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Chuyển giai đoạn cơ hội
+         * Đổi giai đoạn (kéo thả). Sang Thua bắt chọn lý do; cơ hội đã chốt phải mở lại trước
          * @description Quyền cần có: `deal:write`
          */
-        post: operations["crm_moveDeal"];
+        post: operations["sales_moveDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/won": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu thắng
+         * @description Quyền cần có: `deal:write`
+         */
+        post: operations["sales_won"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1482,13 +1606,41 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * pipelines
+         * Pipeline và giai đoạn (all=true gồm pipeline đã ẩn)
          * @description Quyền cần có: `deal:read`
          */
-        get: operations["crm_pipelines"];
+        get: operations["sales_pipelines"];
         put?: never;
-        post?: never;
+        /**
+         * Thêm pipeline (giới hạn theo gói)
+         * @description Quyền cần có: `settings:manage`
+         */
+        post: operations["sales_addPipeline"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipelines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa pipeline và giai đoạn theo thứ tự (giai đoạn còn cơ hội thì không xóa được)
+         * @description Quyền cần có: `settings:manage`
+         */
+        put: operations["sales_editPipeline"];
+        post?: never;
+        /**
+         * Xóa pipeline chưa có cơ hội
+         * @description Quyền cần có: `settings:manage`
+         */
+        delete: operations["sales_removePipeline"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1502,10 +1654,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * board
+         * Kanban: cột theo giai đoạn, tổng tiền, tổng có trọng số, thẻ nằm yên quá lâu. Cột Thắng/Thua chỉ gồm cơ hội chốt 30 ngày gần đây
          * @description Quyền cần có: `deal:read`
          */
-        get: operations["crm_board"];
+        get: operations["sales_board"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4539,7 +4691,7 @@ export interface operations {
             };
         };
     };
-    crm_createDeal: {
+    sales_createDeal: {
         parameters: {
             query?: never;
             header?: never;
@@ -4556,6 +4708,10 @@ export interface operations {
                     pipelineId: string;
                     /** @default 0 */
                     amountVnd?: number;
+                    expectedCloseDate?: string;
+                    /** Format: uuid */
+                    ownerId?: string;
+                    note?: string;
                 };
             };
         };
@@ -4578,7 +4734,212 @@ export interface operations {
             };
         };
     };
-    crm_moveDeal: {
+    sales_deal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_updateDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    amountVnd?: number;
+                    expectedCloseDate?: string | null;
+                    probability?: number | null;
+                    ownerId?: string | null;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                        /** @default 0 */
+                        discountPct?: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_lost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    reasonId: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_dealOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_reopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_moveDeal: {
         parameters: {
             query?: never;
             header?: never;
@@ -4592,6 +4953,9 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     stageId: string;
+                    /** Format: uuid */
+                    reasonId?: string;
+                    note?: string;
                     lostReason?: string;
                 };
             };
@@ -4602,12 +4966,36 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        ok: true;
-                    };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_won: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Lỗi */
             default: {
@@ -5558,7 +5946,7 @@ export interface operations {
             };
         };
     };
-    crm_pipelines: {
+    sales_pipelines: {
         parameters: {
             query?: never;
             header?: never;
@@ -5585,9 +5973,145 @@ export interface operations {
             };
         };
     };
-    crm_board: {
+    sales_addPipeline: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @default true */
+                    active?: boolean;
+                    stages: {
+                        /** Format: uuid */
+                        id?: string;
+                        name: string;
+                        probability: number;
+                        rotDays?: number | null;
+                        /**
+                         * @default open
+                         * @enum {string}
+                         */
+                        kind?: "open" | "won" | "lost";
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_editPipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @default true */
+                    active?: boolean;
+                    stages: {
+                        /** Format: uuid */
+                        id?: string;
+                        name: string;
+                        probability: number;
+                        rotDays?: number | null;
+                        /**
+                         * @default open
+                         * @enum {string}
+                         */
+                        kind?: "open" | "won" | "lost";
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_removePipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_board: {
+        parameters: {
+            query?: {
+                owner?: string;
+                teamId?: string;
+                closeFrom?: string;
+                closeTo?: string;
+                q?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6503,6 +7027,9 @@ export interface operations {
                         [key: string]: number | {
                             [key: string]: number;
                         };
+                    };
+                    deals?: {
+                        [key: string]: number;
                     };
                     reopenWithinDays?: number;
                     forms?: {

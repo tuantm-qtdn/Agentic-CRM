@@ -34,9 +34,10 @@ export async function seedDemo(db: Db): Promise<string> {
     await sql`update users set account_id = crm_ensure_account(email, full_name) where account_id is null and role <> 'agent'`.execute(tx);
     const pipelineId = newId();
     await tx.insertInto('pipelines').values({ tenant_id: t, id: pipelineId, name: 'Bán hàng' }).execute();
-    const stages = ['Mới', 'Đang tư vấn', 'Đã báo giá', 'Thắng', 'Thua'];
-    await tx.insertInto('pipeline_stages').values(stages.map((name, i) => ({
-      tenant_id: t, id: newId(), pipeline_id: pipelineId, name, position: i, is_won: name === 'Thắng', is_lost: name === 'Thua',
+    // Giống pipeline mặc định của @crm/domain (Q5)
+    const stages: [string, number, number | null][] = [['Mới', 10, 7], ['Đã tư vấn', 30, 7], ['Đã báo giá', 50, 10], ['Đàm phán', 70, 14], ['Thắng', 100, null], ['Thua', 0, null]];
+    await tx.insertInto('pipeline_stages').values(stages.map(([name, probability, rot], i) => ({
+      tenant_id: t, id: newId(), pipeline_id: pipelineId, name, position: i, probability, rot_days: rot, is_won: name === 'Thắng', is_lost: name === 'Thua',
     }))).execute();
     await tx.insertInto('products').values([
       { tenant_id: t, id: newId(), sku: 'SRM-01', name: 'Sữa rửa mặt dịu nhẹ 150ml', price_vnd: 189000, stock: 120 },

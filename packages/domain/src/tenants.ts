@@ -7,6 +7,7 @@ import { audit } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { removeVietnameseTones } from './phone';
+import { seedDefaultPipeline } from './deals';
 import { seedSalesReasons } from './leads';
 
 /** Số ngày dùng thử của cửa hàng mới. */
@@ -65,12 +66,7 @@ export async function signupTenant(tx: Tx, input: SignupTenantInput, actor: Acto
 
 /** Dữ liệu mặc định để cửa hàng mới dùng được ngay: pipeline bán hàng 5 giai đoạn và các agent (tắt sẵn). */
 async function seedTenantDefaults(tx: Tx, tenantId: string) {
-  const pipelineId = newId();
-  await tx.insertInto('pipelines').values({ tenant_id: tenantId, id: pipelineId, name: 'Bán hàng' }).execute();
-  const stages = ['Mới', 'Đang tư vấn', 'Đã báo giá', 'Thắng', 'Thua'];
-  await tx.insertInto('pipeline_stages').values(stages.map((name, i) => ({
-    tenant_id: tenantId, id: newId(), pipeline_id: pipelineId, name, position: i, is_won: name === 'Thắng', is_lost: name === 'Thua',
-  }))).execute();
+  await seedDefaultPipeline(tx, tenantId);
   await seedSalesReasons(tx, tenantId);
   await tx.insertInto('agent_configs').values(
     ['sales_chat', 'lead_nurture', 'collections', 'copilot'].map((agent_key) => ({ tenant_id: tenantId, id: newId(), agent_key, autonomy: 'off' })),

@@ -8,6 +8,8 @@ export const ACTION_LABEL: Record<string, string> = {
   'segment.create': 'Tạo phân khúc', 'segment.update': 'Sửa phân khúc', 'segment.delete': 'Xóa phân khúc',
   'tenant.update': 'Sửa thông tin cửa hàng',
   'lead.create': 'Tạo lead', 'lead.update': 'Sửa lead', 'lead.status': 'Đổi trạng thái lead', 'lead.assign': 'Giao lại lead', 'lead.convert': 'Chuyển lead',
+  'deal.create': 'Tạo cơ hội', 'deal.update': 'Sửa cơ hội', 'deal.items': 'Sửa sản phẩm trong cơ hội', 'deal.won': 'Thắng cơ hội', 'deal.lost': 'Thua cơ hội',
+  'deal.reopen': 'Mở lại cơ hội', 'deal.order': 'Tạo đơn từ cơ hội', 'pipeline.create': 'Thêm pipeline', 'pipeline.update': 'Sửa pipeline', 'pipeline.delete': 'Xóa pipeline',
   'sales.settings_update': 'Sửa cài đặt bán hàng', 'sales.reason_create': 'Thêm lý do bán hàng', 'sales.reason_update': 'Sửa lý do bán hàng',
   'sales.rule_create': 'Thêm quy tắc giao lead', 'sales.rule_update': 'Sửa quy tắc giao lead', 'sales.rule_delete': 'Xóa quy tắc giao lead',
   'workflow.create': 'Tạo workflow', 'workflow.update': 'Sửa nháp workflow', 'workflow.publish': 'Bật workflow', 'workflow.pause': 'Tạm dừng workflow',
@@ -24,7 +26,7 @@ export const ACTION_LABEL: Record<string, string> = {
 export const ENTITY_LABEL: Record<string, string> = {
   contacts: 'Khách hàng', contact: 'Khách hàng', companies: 'Công ty', segments: 'Phân khúc', users: 'Người dùng', roles: 'Vai trò', branches: 'Chi nhánh',
   custom_field_defs: 'Trường tùy biến', agent_configs: 'Cấu hình agent', workflows: 'Workflow', workflow_runs: 'Lần chạy workflow', approval_requests: 'Yêu cầu duyệt', data_subject_requests: 'Phiếu yêu cầu dữ liệu',
-  leads: 'Lead', tenants: 'Cửa hàng', sales_reasons: 'Lý do bán hàng', lead_assignment_rules: 'Quy tắc giao lead',
+  leads: 'Lead', deals: 'Cơ hội', pipelines: 'Pipeline', tenants: 'Cửa hàng', sales_reasons: 'Lý do bán hàng', lead_assignment_rules: 'Quy tắc giao lead',
   lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', task: 'Công việc', company: 'Công ty',
 }
 
