@@ -1,0 +1,24 @@
+{
+  "name": "agentic-crm",
+  "private": true,
+  "description": "Agentic CRM cho doanh nghiệp Việt Nam",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:migrate": "pnpm --filter @crm/db migrate",
+    "db:seed": "pnpm --filter @crm/db seed",
+    "compose:up": "docker compose -f deploy/compose/docker-compose.yml up -d",
+    "compose:down": "docker compose -f deploy/compose/docker-compose.yml down"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "turbo": "^2.11.13",
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

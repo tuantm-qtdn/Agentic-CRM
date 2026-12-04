@@ -1,0 +1,10 @@
+{
+  "name": "@crm/observability",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": { "build": "tsc -p tsconfig.build.json", "typecheck": "tsc -p tsconfig.json --noEmit", "test": "vitest run --passWithNoTests" },
+  "dependencies": { "pino": "^10.4.0" },
+  "devDependencies": { "typescript": "5.9.3", "vitest": "^5.1.2" }
+}

@@ -1,0 +1,76 @@
+import { createHmac } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import {
+  buildVietQrPayload, canSendZaloConsultation, createDefaultRegistry, crc16ccitt, GenericHttpSms,
+  MessengerMessaging, vnpSign, VnpayPayment,
+} from '../src';
+
+const ctx = (settings: Record<string, unknown> = {}, secrets: Record<string, string> = {}) => ({ tenantId: 't', settings, secrets });
+
+describe('VietQR', () => {
+  it('CRC16-CCITT đúng với vector chuẩn', () => {
+    expect(crc16ccitt('123456789')).toBe('29B1');
+  });
+  it('payload có mã tiền VND, quốc gia VN và CRC hợp lệ', () => {
+    const p = buildVietQrPayload({ bankBin: '970436', accountNo: '0011001234567', amountVnd: 189000, addInfo: 'DH0001' });
+    expect(p).toContain('5303704');
+    expect(p).toContain('5802VN');
+    expect(p).toContain('5406189000');
+    expect(crc16ccitt(p.slice(0, -4))).toBe(p.slice(-4));
+  });
+});
+
+describe('VNPay', () => {
+  it('tạo URL có chữ ký và xác minh được webhook', async () => {
+    const vnp = new VnpayPayment();
+    const c = ctx({ payUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', tmnCode: 'DEMO' }, { hashSecret: 's3cret' });
+    const { payUrl } = await vnp.createPayment(c, { orderCode: 'DH0001', amountVnd: 189000, description: 'Thanh toan DH0001' });
+    expect(payUrl).toContain('vnp_Amount=18900000');
+    const q: Record<string, string> = { vnp_TxnRef: 'DH0001', vnp_Amount: '18900000', vnp_ResponseCode: '00', vnp_TransactionNo: '123' };
+    q.vnp_SecureHash = vnpSign(q, 's3cret');
+    expect(vnp.verifyWebhook(c, { headers: {}, body: q })).toMatchObject({ orderCode: 'DH0001', amountVnd: 189000, success: true });
+    expect(vnp.verifyWebhook(c, { headers: {}, body: { ...q, vnp_Amount: '1' } })).toBeNull();
+  });
+});
+
+describe('Zalo cửa sổ gửi tin', () => {
+  it('miễn phí trong 48 giờ, cho phép tới 7 ngày, chặn sau đó', () => {
+    const now = new Date('2026-12-04T00:00:00Z');
+    expect(canSendZaloConsultation(new Date('2026-12-03T00:00:00Z'), now)).toEqual({ allowed: true, free: true });
+    expect(canSendZaloConsultation(new Date('2026-11-30T00:00:00Z'), now)).toEqual({ allowed: true, free: false });
+    expect(canSendZaloConsultation(new Date('2026-11-20T00:00:00Z'), now).allowed).toBe(false);
+  });
+});
+
+describe('Messenger webhook', () => {
+  it('xác minh chữ ký và tách tin nhắn', () => {
+    const m = new MessengerMessaging();
+    const body = { entry: [{ messaging: [{ sender: { id: 'psid1' }, timestamp: 1764806400000, message: { mid: 'm1', text: 'Còn hàng không shop?' } }] }] };
+    const rawBody = JSON.stringify(body);
+    const sig = 'sha256=' + createHmac('sha256', 'app').update(rawBody).digest('hex');
+    expect(m.verifyWebhook(ctx({}, { appSecret: 'app' }), { headers: { 'x-hub-signature-256': sig }, body, rawBody })).toBe(true);
+    expect(m.verifyWebhook(ctx({}, { appSecret: 'sai' }), { headers: { 'x-hub-signature-256': sig }, body, rawBody })).toBe(false);
+    expect(m.parseWebhook({ headers: {}, body })[0]).toMatchObject({ externalUserId: 'psid1', text: 'Còn hàng không shop?' });
+  });
+});
+
+describe('SMS HTTP chung', () => {
+  it('gọi endpoint với Bearer token', async () => {
+    let captured: { url: string; init: RequestInit } | undefined;
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      captured = { url, init };
+      return new Response(JSON.stringify({ messageId: 'sms-1' }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await new GenericHttpSms().send({ ...ctx({ endpoint: 'https://sms.example/send' }, { apiKey: 'k' }), fetch: fakeFetch }, { to: '0901234567', text: 'Mã OTP 123456' });
+    expect(r.messageId).toBe('sms-1');
+    expect((captured!.init.headers as Record<string, string>).authorization).toBe('Bearer k');
+  });
+});
+
+describe('Registry', () => {
+  it('có đủ cổng tổng đài, SMS, email, thanh toán, nhắn tin', () => {
+    const r = createDefaultRegistry();
+    for (const k of ['voice', 'sms', 'email', 'payment', 'messaging'] as const) expect(r.list(k).length).toBeGreaterThan(0);
+    expect(() => r.get('sms', 'khong-co')).toThrow();
+  });
+});
