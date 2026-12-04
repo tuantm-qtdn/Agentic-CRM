@@ -32,7 +32,7 @@ describe.skipIf(!url)('M1: cửa hàng, tài khoản nhiều cửa hàng, nhóm,
     expect(s).toMatchObject({ plan: 'trial', status: 'active', timezone: 'Asia/Ho_Chi_Minh' });
     expect(new Date(s.trial_ends_at!).getTime()).toBeGreaterThan(Date.now() + 13 * 86400_000);
     expect(await run((tx) => tx.selectFrom('branches').select('name').execute())).toEqual([{ name: 'Cửa hàng chính' }]);
-    expect((await run((tx) => tx.selectFrom('pipeline_stages').select('id').execute())).length).toBe(5);
+    expect((await run((tx) => tx.selectFrom('pipeline_stages').select('id').execute())).length).toBe(6);
     expect((await run((tx) => tx.selectFrom('outbox').select('topic').where('topic', '=', 'iam.tenant.created.v1').execute())).length).toBe(1);
     const login = await run((tx) => resolveLogin(tx, { mode: 'dev', sub: owner.id }));
     expect('user' in login ? login.user?.role : undefined).toBe('owner');

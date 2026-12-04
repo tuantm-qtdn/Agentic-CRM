@@ -9,7 +9,7 @@ import { requestReply } from './conversations';
 import { DomainError, invalid } from './errors';
 import { json } from './json';
 import { normalizeVnPhone } from './phone';
-import { moveDealStage } from './sales';
+import { moveDealStage } from './deals';
 import { createLead } from './leads';
 import { segmentWhere, SegmentFilter } from './segments';
 import {

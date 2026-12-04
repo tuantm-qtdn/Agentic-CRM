@@ -13,7 +13,7 @@ export interface TenantsTable {
   external_ref: Generated<string | null>; industry: Generated<string | null>; phone: Generated<string | null>; address: Generated<string | null>;
   timezone: Generated<string>; business_hours: Generated<Json>; trial_ends_at: TsOpt; updated_at: Generated<Date>;
   auto_merge_duplicates: Generated<boolean>;
-  workflow_max_active: Generated<number | null>; workflow_max_runs_month: Generated<number | null>;
+  workflow_max_active: Generated<number | null>; pipeline_max: Generated<number | null>; workflow_max_runs_month: Generated<number | null>;
   sales_settings: Generated<Json>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
@@ -58,9 +58,15 @@ export interface LeadAssignmentRulesTable extends TenantScoped {
   name: string; position: Generated<number>; active: Generated<boolean>; sources: Generated<string[]>; branch_id: Generated<string | null>; min_score: Generated<number | null>;
   mode: 'round_robin' | 'least_loaded' | 'user'; team_id: Generated<string | null>; user_id: Generated<string | null>; last_user_id: Generated<string | null>; created_at: Generated<Date>; updated_at: Generated<Date>;
 }
-export interface PipelinesTable extends TenantScoped { name: string }
-export interface PipelineStagesTable extends TenantScoped { pipeline_id: string; name: string; position: number; is_won: Generated<boolean>; is_lost: Generated<boolean> }
-export interface DealsTable extends TenantScoped { title: string; contact_id: string; pipeline_id: string; stage_id: string; amount_vnd: Generated<string>; owner_id: string | null; lost_reason: string | null; created_at: Generated<Date>; updated_at: Generated<Date> }
+export interface PipelinesTable extends TenantScoped { name: string; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
+export interface PipelineStagesTable extends TenantScoped { pipeline_id: string; name: string; position: number; is_won: Generated<boolean>; is_lost: Generated<boolean>; probability: Generated<number>; rot_days: Generated<number | null> }
+export interface DealsTable extends TenantScoped {
+  title: string; contact_id: string; pipeline_id: string; stage_id: string; amount_vnd: Generated<string>; owner_id: string | null; lost_reason: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+  status: Generated<'open' | 'won' | 'lost'>; expected_close_date: Generated<string | null>; probability: Generated<number | null>; lost_reason_id: Generated<string | null>; lost_note: Generated<string | null>;
+  note: Generated<string | null>; lead_id: Generated<string | null>; branch_id: Generated<string | null>; order_id: Generated<string | null>; closed_at: TsOpt; stage_changed_at: Generated<Date>;
+}
+export interface DealItemsTable extends TenantScoped { deal_id: string; product_id: string; quantity: number; unit_price_vnd: string | number; discount_pct: Generated<string | number>; created_at: Generated<Date> }
+export interface DealStageHistoryTable extends TenantScoped { deal_id: string; pipeline_id: string; from_stage_id: string | null; to_stage_id: string; seconds_in_from: number | string | null; actor_type: string; actor_id: string | null; changed_at: Generated<Date> }
 export interface ProductsTable extends TenantScoped { sku: string; name: string; price_vnd: string | number; stock: Generated<number>; active: Generated<boolean> }
 export interface OrdersTable extends TenantScoped { code: string; contact_id: string; branch_id?: string | null; status: Generated<string>; total_vnd: Generated<string | number>; created_by_type: Generated<string>; created_at: Generated<Date> }
 export interface OrderItemsTable extends TenantScoped { order_id: string; product_id: string; quantity: number; unit_price_vnd: string | number }
@@ -144,6 +150,8 @@ export interface Database {
   pipelines: PipelinesTable;
   pipeline_stages: PipelineStagesTable;
   deals: DealsTable;
+  deal_items: DealItemsTable;
+  deal_stage_history: DealStageHistoryTable;
   products: ProductsTable;
   orders: OrdersTable;
   order_items: OrderItemsTable;

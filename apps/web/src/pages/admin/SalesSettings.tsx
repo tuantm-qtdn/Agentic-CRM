@@ -14,6 +14,7 @@ type Settings = {
   features: { deals: boolean; quickOrder: boolean; webForms: boolean }
   firstContact: { enabled: boolean; minutes: number; businessHoursOnly: boolean; remindOwner: boolean; remindLeader: boolean; remindManagers: boolean; reassign: boolean; reassignAfterMinutes: number }
   scoring: Record<string, any> & { hot: number; warm: number; sources: Record<string, number> }
+  deals: { maxDiscountPct: number }
   reopenWithinDays: number
   forms: WebForm[]
 }
@@ -30,6 +31,7 @@ export default function SalesSettings() {
       <PageTitle title="Cài đặt bán hàng" sub="Mỗi cửa hàng tự bật tắt bước bán hàng và chỉnh luồng xử lý lead cho phù hợp ngành hàng" />
       <Tabs items={[
         { key: 'general', label: 'Tính năng và liên hệ đầu', children: <GeneralTab /> },
+        { key: 'pipelines', label: 'Pipeline', children: <PipelinesTab /> },
         { key: 'rules', label: 'Giao lead', children: <RulesTab /> },
         { key: 'reasons', label: 'Lý do', children: <ReasonsTab /> },
         { key: 'forms', label: 'Form web', children: <FormsTab /> },
@@ -51,7 +53,7 @@ function GeneralTab() {
     const sources = Object.fromEntries((v.sources ?? []).filter((x: any) => x?.source).map((x: any) => [x.source, x.points ?? 0]))
     setSaving(true)
     try {
-      const r = await call(api.patch('/sales/settings', { features: v.features, firstContact: v.firstContact, scoring: { ...v.scoring, sources }, reopenWithinDays: v.reopenWithinDays }), 'Đã lưu cài đặt bán hàng')
+      const r = await call(api.patch('/sales/settings', { features: v.features, firstContact: v.firstContact, scoring: { ...v.scoring, sources }, deals: v.deals, reopenWithinDays: v.reopenWithinDays }), 'Đã lưu cài đặt bán hàng')
       if (r) void reload()
     } finally { setSaving(false) }
   }
@@ -70,6 +72,10 @@ function GeneralTab() {
         {sw(['features', 'deals'], 'Bước cơ hội (pipeline)', 'Lead đủ điều kiện được chuyển thành cơ hội và theo dõi trên Kanban. Tắt nếu cửa hàng chỉ chốt đơn nhanh.')}
         {sw(['features', 'quickOrder'], 'Tạo đơn ngay từ lead', 'Phù hợp bán lẻ: khách hỏi xong chốt luôn, không qua bước cơ hội.')}
         {sw(['features', 'webForms'], 'Nhận lead từ form web', 'Nhúng form trên website hoặc landing page của cửa hàng.')}
+        <Form.Item name={['deals', 'maxDiscountPct']} label="Chiết khấu tối đa nhân viên được nhập trên cơ hội (%)" style={{ width: 420, marginTop: 8, marginBottom: 0 }}
+          extra="Quản lý có quyền cài đặt không bị giới hạn" rules={[{ required: true, message: 'Nhập số' }]}>
+          <InputNumber min={0} max={100} style={{ width: 120 }} />
+        </Form.Item>
       </Card>
       <Card size="small" title="Liên hệ đầu tiên" style={{ marginBottom: 16 }}>
         {sw(['firstContact', 'enabled'], 'Đếm hạn liên hệ đầu', 'Khi lead được giao, người phụ trách phải liên hệ khách trong thời hạn dưới đây.')}
@@ -118,6 +124,83 @@ function GeneralTab() {
       </Card>
       <Button type="primary" onClick={save} loading={saving}>Lưu cài đặt</Button>
     </Form>
+  )
+}
+
+type StageRow = { id: string; name: string; position: number; probability: number; rot_days: number | null; kind: 'open' | 'won' | 'lost'; deal_count: number }
+type PipelineRow = { id: string; name: string; active: boolean; maxPipelines: number | null; stages: StageRow[] }
+const KIND_LABEL = { open: 'Đang xử lý', won: 'Thắng', lost: 'Thua' }
+const NEW_PIPELINE = { active: true, stages: [
+  { name: 'Mới', probability: 10, kind: 'open', rotDays: 7 }, { name: 'Đã tư vấn', probability: 30, kind: 'open', rotDays: 7 },
+  { name: 'Thắng', probability: 100, kind: 'won' }, { name: 'Thua', probability: 0, kind: 'lost' },
+] }
+
+/** LP-07: nhiều pipeline, giai đoạn có xác suất và số ngày nằm yên tối đa. */
+function PipelinesTab() {
+  const { data, reload } = useLoad<PipelineRow[]>('/pipelines', { all: 'true' })
+  const [edit, setEdit] = useState<any | null>(null)
+  const rows = data ?? []
+  const limit = rows[0]?.maxPipelines ?? null
+  const activeCount = rows.filter((p) => p.active).length
+  return (
+    <div style={{ maxWidth: 900 }}>
+      <Space style={{ marginBottom: 12 }}>
+        <Button type="primary" icon={<PlusOutlined />} disabled={limit != null && activeCount >= limit} onClick={() => setEdit({ ...NEW_PIPELINE, name: '' })}>Thêm pipeline</Button>
+        {limit != null && <Typography.Text type="secondary">Gói hiện tại: {activeCount}/{limit} pipeline đang dùng</Typography.Text>}
+      </Space>
+      {rows.map((p) => (
+        <Card key={p.id} size="small" style={{ marginBottom: 12, opacity: p.active ? 1 : 0.6 }} className="pipeline-card"
+          title={<Space>{p.name}{!p.active && <Tag>Đã ẩn</Tag>}</Space>}
+          extra={<Space>
+            <Button size="small" onClick={() => setEdit({ id: p.id, name: p.name, active: p.active, stages: p.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, rotDays: s.rot_days ?? undefined, kind: s.kind, dealCount: s.deal_count })) })}>Sửa</Button>
+            {p.stages.every((s) => !s.deal_count) && <Popconfirm title="Xóa pipeline này?" okText="Xóa" cancelText="Hủy" onConfirm={async () => { if (await call(api.delete(`/pipelines/${p.id}`), 'Đã xóa pipeline')) void reload() }}>
+              <Button size="small" type="text" danger>Xóa</Button>
+            </Popconfirm>}
+          </Space>}>
+          <Space wrap>
+            {p.stages.map((s) => <Tag key={s.id} color={s.kind === 'won' ? 'success' : s.kind === 'lost' ? 'default' : 'processing'}>
+              {s.name}{s.kind === 'open' ? ` ${s.probability}%` : ''}{s.rot_days ? ` · ${s.rot_days} ngày` : ''}{s.deal_count ? ` (${s.deal_count})` : ''}
+            </Tag>)}
+          </Space>
+        </Card>
+      ))}
+      <FormDrawer title={edit?.id ? 'Sửa pipeline' : 'Thêm pipeline'} open={!!edit} onClose={() => setEdit(null)} initialValues={edit ?? {}} width={640}
+        onSubmit={async (v: any) => {
+          const body = { name: v.name, active: v.active ?? true, stages: (v.stages ?? []).map((s: any) => ({ id: s.id, name: s.name, probability: s.kind === 'open' ? s.probability ?? 0 : s.kind === 'won' ? 100 : 0, rotDays: s.kind === 'open' ? s.rotDays ?? null : null, kind: s.kind })) }
+          if (edit?.id) await api.put(`/pipelines/${edit.id}`, body)
+          else await api.post('/pipelines', body)
+          void reload()
+        }}>
+        <Form.Item name="name" label="Tên pipeline" rules={[{ required: true, min: 2, message: 'Nhập tên từ 2 ký tự' }]}><Input maxLength={80} placeholder="Dự án B2B" /></Form.Item>
+        <Form.Item name="active" label="Đang dùng" valuePropName="checked" extra="Ẩn pipeline thì không tạo cơ hội mới vào đó được; cơ hội cũ vẫn giữ"><Switch /></Form.Item>
+        <Typography.Paragraph type="secondary">Giai đoạn theo thứ tự. Cần đúng một giai đoạn Thắng và một Thua (luôn xếp cuối). "Nằm yên" là số ngày tối đa ở giai đoạn trước khi thẻ tô vàng.</Typography.Paragraph>
+        <Form.List name="stages">
+          {(fields, { add, remove, move }) => (<>
+            {fields.map((f, i) => (
+              <Space key={f.key} align="baseline" wrap style={{ display: 'flex' }} className="pipeline-stage-row">
+                <Form.Item name={[f.name, 'id']} hidden><Input /></Form.Item>
+                <Form.Item name={[f.name, 'name']} style={{ width: 170, marginBottom: 8 }} rules={[{ required: true, message: 'Nhập tên' }]}><Input placeholder="Tên giai đoạn" maxLength={60} /></Form.Item>
+                <Form.Item name={[f.name, 'kind']} style={{ width: 120, marginBottom: 8 }}><Select options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))} /></Form.Item>
+                <Form.Item noStyle shouldUpdate>
+                  {({ getFieldValue }) => getFieldValue(['stages', f.name, 'kind']) === 'open' && <>
+                    <Form.Item name={[f.name, 'probability']} style={{ width: 90, marginBottom: 8 }} rules={[{ required: true, message: '%' }]}><InputNumber min={0} max={100} suffix="%" placeholder="%" /></Form.Item>
+                    <Form.Item name={[f.name, 'rotDays']} style={{ width: 110, marginBottom: 8 }}><InputNumber min={1} max={365} suffix="ngày" placeholder="Nằm yên" /></Form.Item>
+                  </>}
+                </Form.Item>
+                <Button size="small" type="text" icon={<ArrowUpOutlined />} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label="Lên" />
+                <Button size="small" type="text" icon={<ArrowDownOutlined />} disabled={i === fields.length - 1} onClick={() => move(i, i + 1)} aria-label="Xuống" />
+                <Form.Item noStyle shouldUpdate>
+                  {({ getFieldValue }) => getFieldValue(['stages', f.name, 'dealCount'])
+                    ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{getFieldValue(['stages', f.name, 'dealCount'])} cơ hội</Typography.Text>
+                    : <Button size="small" type="text" danger onClick={() => remove(f.name)}>Xóa</Button>}
+                </Form.Item>
+              </Space>
+            ))}
+            <Button size="small" icon={<PlusOutlined />} onClick={() => add({ kind: 'open', probability: 50 }, Math.max(0, fields.length - 2))}>Thêm giai đoạn</Button>
+          </>)}
+        </Form.List>
+      </FormDrawer>
+    </div>
   )
 }
 

@@ -13,7 +13,10 @@ export const Topics = {
   LeadCreated: 'sales.lead.created.v1',
   /** Lead đổi trạng thái hoặc người phụ trách (data.change = 'status' | 'assigned') */
   LeadUpdated: 'sales.lead.updated.v1',
+  DealCreated: 'sales.deal.created.v1',
   DealStageChanged: 'sales.deal.stage_changed.v1',
+  /** Cơ hội thắng, thua hoặc mở lại (data.status = 'won' | 'lost' | 'open') */
+  DealClosed: 'sales.deal.closed.v1',
   OrderCreated: 'commerce.order.created.v1',
   PaymentSucceeded: 'payment.txn.succeeded.v1',
   PaymentFailed: 'payment.txn.failed.v1',

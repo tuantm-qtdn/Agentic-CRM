@@ -8,6 +8,7 @@ export * from './phone';
 export * from './contacts';
 export * from './sales';
 export * from './leads';
+export * from './deals';
 export * from './commerce';
 export * from './conversations';
 export * from './consent';

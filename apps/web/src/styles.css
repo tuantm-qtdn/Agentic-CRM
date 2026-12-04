@@ -356,3 +356,25 @@ h3.page-title.ant-typography { font-size: 22px; font-weight: 700; letter-spacing
 .lead-breakdown-row, .lead-reason-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .lead-breakdown-row:last-child, .lead-reason-row:last-child { border-bottom: 0; }
 .lead-snippet { white-space: pre-wrap; font-size: 12px; background: var(--surface-2, rgba(0,0,0,.03)); padding: 8px; border-radius: 6px; margin: 4px 0 0; }
+
+/* M3: Kanban cơ hội */
+.deal-board { display: grid; gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.deal-col { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 260px; display: flex; flex-direction: column; }
+.deal-col-over { outline: 2px dashed var(--ant-color-primary, #1677ff); outline-offset: -2px; }
+.deal-col-won .deal-col-head { border-top: 3px solid var(--ant-color-success, #52c41a); }
+.deal-col-lost .deal-col-head { border-top: 3px solid var(--muted); }
+.deal-col-head { padding: 8px 10px; border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; background: var(--surface); }
+.deal-col-count, .deal-col-sum { color: var(--muted); font-size: 12px; font-weight: 400; }
+.deal-col-body { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.deal-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.deal-card[draggable='true'] { cursor: grab; }
+.deal-card:hover { border-color: var(--ant-color-primary, #1677ff); }
+.deal-rotting { background: color-mix(in srgb, #faad14 14%, var(--surface)); border-color: color-mix(in srgb, #faad14 55%, var(--line)); }
+.deal-closed { opacity: .75; }
+.deal-card-title { font-weight: 600; }
+.deal-card-sub { color: var(--muted); font-size: 12px; }
+.deal-card-row { display: flex; justify-content: space-between; margin: 2px 0; }
+.deal-mobile { display: flex; flex-direction: column; gap: 12px; }
+.deal-mobile-stage { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.deal-mobile-stage .deal-card { margin: 8px; }
+.deal-empty { color: var(--muted); padding: 8px 10px; font-size: 12px; }
