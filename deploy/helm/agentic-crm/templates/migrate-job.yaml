@@ -1,0 +1,22 @@
+{{- if .Values.migrate.enabled }}
+# Chạy migration trước mỗi lần cài/nâng cấp (Helm hook).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "crm.fullname" . }}-migrate-{{ .Release.Revision }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ include "crm.image" (dict "root" . "kind" "server") }}
+          envFrom:
+            - configMapRef: { name: {{ include "crm.fullname" . }}-config }
+            - secretRef: { name: {{ .Values.existingSecret }} }
+          command: ["node", "-e", "const db=require('@crm/db');const c=db.createDb();db.migrate(c,{citus:process.env.CITUS_ENABLED==='true'}).then(()=>c.destroy())"]
+{{- end }}

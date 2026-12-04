@@ -8,7 +8,7 @@ export function useRealtime(onEvent: (e: { type: string; data: unknown }) => voi
   useEffect(() => {
     const token = getToken();
     if (!token) return;
-    const socket = io(API_URL, { path: '/realtime', auth: { token }, transports: ['websocket'] });
+    const socket = io(process.env.NEXT_PUBLIC_REALTIME_URL || API_URL, { path: '/realtime', auth: { token }, transports: ['websocket'] });
     socket.on('event', onEvent);
     return () => { socket.disconnect(); };
   }, [onEvent]);

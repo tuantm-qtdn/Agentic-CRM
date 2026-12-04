@@ -1,0 +1,38 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: crm_owner, POSTGRES_PASSWORD: crm, POSTGRES_DB: crm_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U crm_owner" --health-interval 5s --health-retries 20
+    env:
+      # Kết nối bằng owner KHÔNG phải superuser, giống Supabase/managed Postgres, để test RLS thật.
+      TEST_DATABASE_URL: postgresql://app_owner:app@localhost:5432/crm_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Tạo owner không phải superuser
+        run: |
+          psql postgresql://crm_owner:crm@localhost:5432/crm_test -c "create role app_owner login password 'app' createrole" -c "alter database crm_test owner to app_owner" -c "alter schema public owner to app_owner"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  helm-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint deploy/helm/agentic-crm && helm template t deploy/helm/agentic-crm > /dev/null

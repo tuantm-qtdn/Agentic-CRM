@@ -1,0 +1,121 @@
+# Môi trường dev đầy đủ hạ tầng như production (thu nhỏ): Citus, Kafka KRaft, Valkey, OpenSearch, Keycloak, MinIO, Mailpit.
+# Chạy: pnpm compose:up   (hoặc: docker compose -f deploy/compose/docker-compose.yml up -d --build)
+name: agentic-crm
+
+x-app-env: &app-env
+  APP_ENV: dev
+  DATABASE_URL: postgresql://crm:crm@citus:5432/crm
+  CITUS_ENABLED: "true"
+  KAFKA_BROKERS: kafka:9092
+  VALKEY_URL: redis://valkey:6379
+  AUTH_DEV_SECRET: dev-secret-doi-ngay
+  LLM_CHAIN: vnpt,openai,mock
+  LLM_GATEWAY_URL: http://llm-gateway:3000
+  CORS_ORIGINS: http://localhost:3001
+
+x-app: &app
+  build: { context: ../.., dockerfile: deploy/docker/node.Dockerfile, args: { APP: server } }
+  image: agentic-crm/server:dev
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    kafka: { condition: service_healthy }
+
+services:
+  citus:
+    image: citusdata/citus:13.0
+    environment: { POSTGRES_USER: crm, POSTGRES_PASSWORD: crm, POSTGRES_DB: crm }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U crm"], interval: 5s, retries: 20 }
+
+  kafka:
+    image: apache/kafka:4.1.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: 12
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports: ["29092:29092"]
+    healthcheck: { test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"], interval: 10s, retries: 20 }
+
+  valkey:
+    image: valkey/valkey:8
+    ports: ["6379:6379"]
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.2
+    environment: { discovery.type: single-node, DISABLE_SECURITY_PLUGIN: "true", OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m" }
+    ports: ["9200:9200"]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command: start-dev
+    environment: { KC_BOOTSTRAP_ADMIN_USERNAME: admin, KC_BOOTSTRAP_ADMIN_PASSWORD: admin }
+    ports: ["8080:8080"]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address :9001
+    environment: { MINIO_ROOT_USER: minio, MINIO_ROOT_PASSWORD: minio12345 }
+    ports: ["9000:9000", "9001:9001"]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["1025:1025", "8025:8025"]
+
+  # Job một lần: migration + dữ liệu demo.
+  migrate:
+    image: agentic-crm/server:dev
+    build: { context: ../.., dockerfile: deploy/docker/node.Dockerfile, args: { APP: server } }
+    environment: { <<: *app-env }
+    command: ["node", "-e", "const db=require('@crm/db');const c=db.createDb();db.migrate(c,{citus:true}).then(()=>db.seedDemo(c)).then(()=>c.destroy())"]
+    depends_on: { citus: { condition: service_healthy } }
+
+  api:
+    <<: *app
+    environment: { <<: *app-env, SERVICES: api }
+    ports: ["4000:3000"]
+  ingest:
+    <<: *app
+    environment: { <<: *app-env, SERVICES: ingest }
+    ports: ["4001:3000"]
+  realtime:
+    <<: *app
+    environment: { <<: *app-env, SERVICES: realtime }
+    ports: ["4002:3000"]
+  llm-gateway:
+    <<: *app
+    environment: { <<: *app-env, SERVICES: llm-gateway, LLM_GATEWAY_URL: "" }
+
+  worker-relay:
+    <<: *app
+    build: { context: ../.., dockerfile: deploy/docker/node.Dockerfile, args: { APP: worker } }
+    image: agentic-crm/worker:dev
+    environment: { <<: *app-env, WORKER_ROLES: "relay,scheduler" }
+  worker-sender:
+    <<: *app
+    image: agentic-crm/worker:dev
+    build: { context: ../.., dockerfile: deploy/docker/node.Dockerfile, args: { APP: worker } }
+    environment: { <<: *app-env, WORKER_ROLES: sender }
+  worker-agent:
+    <<: *app
+    image: agentic-crm/worker:dev
+    build: { context: ../.., dockerfile: deploy/docker/node.Dockerfile, args: { APP: worker } }
+    environment: { <<: *app-env, WORKER_ROLES: agent }
+
+  web:
+    build: { context: ../.., dockerfile: deploy/docker/web.Dockerfile, args: { NEXT_PUBLIC_API_URL: "http://localhost:4000", NEXT_PUBLIC_REALTIME_URL: "http://localhost:4002" } }
+    ports: ["3001:3001"]
+    depends_on: [api]
+
+volumes:
+  pgdata:

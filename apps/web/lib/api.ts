@@ -1,6 +1,8 @@
 'use client';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+const rawApi = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+/** Render chỉ truyền host (không scheme) khi dùng fromService: tự thêm https://. */
+export const API_URL = /^https?:\/\//.test(rawApi) ? rawApi : `https://${rawApi}`;
 
 export function getToken(): string | null {
   return typeof window === 'undefined' ? null : localStorage.getItem('crm_token');

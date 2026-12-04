@@ -1,0 +1,101 @@
+{{- $root := . }}
+{{- range $name, $c := .Values.components }}
+{{- $full := printf "%s-%s" (include "crm.fullname" $root) $name }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $full }}
+  labels: {{- include "crm.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  replicas: {{ $c.replicas }}
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector:
+    matchLabels: { app.kubernetes.io/instance: {{ $root.Release.Name }}, app.kubernetes.io/component: {{ $name }} }
+  template:
+    metadata:
+      labels: {{- include "crm.labels" $root | nindent 8 }}
+        app.kubernetes.io/component: {{ $name }}
+    spec:
+      terminationGracePeriodSeconds: 40
+      # Rải pod qua các zone/node để chịu được mất một node/AZ (HA).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app.kubernetes.io/component: {{ $name }} } }
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app.kubernetes.io/component: {{ $name }} } }
+      securityContext: { runAsNonRoot: true, runAsUser: 1000 }
+      containers:
+        - name: {{ $name }}
+          image: {{ include "crm.image" (dict "root" $root "kind" $c.kind) }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          {{- if eq $c.kind "web" }}
+          ports: [{ containerPort: {{ $c.port }}, name: http }]
+          {{- else }}
+          envFrom:
+            - configMapRef: { name: {{ include "crm.fullname" $root }}-config }
+            - secretRef: { name: {{ $root.Values.existingSecret }} }
+          env:
+            - { name: PORT, value: "{{ $c.port }}" }
+            {{- range $k, $v := $c.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          ports: [{ containerPort: {{ $c.port }}, name: http }]
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 5, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10, failureThreshold: 6 }
+          {{- end }}
+          lifecycle: { preStop: { exec: { command: ["sleep", "5"] } } }
+          resources: {{- toYaml $c.resources | nindent 12 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: {{ $full }} }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/instance: {{ $root.Release.Name }}, app.kubernetes.io/component: {{ $name }} } }
+{{- if ne $c.kind "worker" }}
+---
+apiVersion: v1
+kind: Service
+metadata: { name: {{ $full }} }
+spec:
+  selector: { app.kubernetes.io/instance: {{ $root.Release.Name }}, app.kubernetes.io/component: {{ $name }} }
+  ports: [{ port: {{ $c.port }}, targetPort: http, name: http }]
+{{- end }}
+{{- if $c.hpa }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: {{ $full }} }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ $full }} }
+  minReplicas: {{ $c.hpa.min }}
+  maxReplicas: {{ $c.hpa.max }}
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ $c.hpa.cpu }} } }
+{{- end }}
+{{- if and $c.keda $root.Values.keda.enabled }}
+---
+# Scale worker theo độ trễ consumer Kafka (lag) thay vì CPU.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: { name: {{ $full }} }
+spec:
+  scaleTargetRef: { name: {{ $full }} }
+  minReplicaCount: {{ $c.keda.min }}
+  maxReplicaCount: {{ $c.keda.max }}
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: {{ $root.Values.keda.bootstrapServers }}
+        consumerGroup: {{ $c.keda.group }}
+        topic: {{ $c.keda.topic }}
+        lagThreshold: {{ $c.keda.lag | quote }}
+{{- end }}
+{{- end }}

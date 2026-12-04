@@ -4,7 +4,11 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "scripts": { "build": "tsc -p tsconfig.build.json", "typecheck": "tsc -p tsconfig.json --noEmit", "test": "vitest run" },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
   "dependencies": {
     "@crm/agent-core": "workspace:*",
     "@crm/auth": "workspace:*",
@@ -17,5 +21,11 @@
     "@crm/observability": "workspace:*",
     "zod": "^4.3.5"
   },
-  "devDependencies": { "typescript": "5.9.3", "vitest": "^5.1.2" }
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist"
+  ]
 }

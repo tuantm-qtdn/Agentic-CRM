@@ -1,0 +1,6 @@
+apiVersion: v2
+name: agentic-crm
+description: Agentic CRM trên Kubernetes (một cell). Hạ tầng (Citus, Kafka/Strimzi, Valkey, OpenSearch, Keycloak) cài bằng operator riêng.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,44 @@
+image:
+  server: { repository: ghcr.io/tuantm-qtdn/agentic-crm-server, tag: "0.1.0" }
+  worker: { repository: ghcr.io/tuantm-qtdn/agentic-crm-worker, tag: "0.1.0" }
+  web: { repository: ghcr.io/tuantm-qtdn/agentic-crm-web, tag: "0.1.0" }
+  pullPolicy: IfNotPresent
+
+# Cấu hình không bí mật (ConfigMap).
+env:
+  APP_ENV: production
+  CITUS_ENABLED: "true"
+  KAFKA_BROKERS: crm-kafka-kafka-bootstrap.kafka:9093
+  KAFKA_SSL: "true"
+  OIDC_ISSUER: https://sso.example.vn/realms/crm
+  OIDC_JWKS_URL: https://sso.example.vn/realms/crm/protocol/openid-connect/certs
+  LLM_CHAIN: vnpt,openai
+  LLM_GATEWAY_URL: http://agentic-crm-llm-gateway:3000
+  DATABASE_POOL_MAX: "10"
+
+# Secret có sẵn (External Secrets/Vault): DATABASE_URL, KAFKA_SASL_*, LLM_OPENAI_API_KEY, VNPT_LLM_API_KEY, LLM_GATEWAY_TOKEN...
+existingSecret: agentic-crm-secrets
+
+# Mỗi thành phần là một Deployment để scale độc lập (ARCHITECTURE mục 6).
+components:
+  api:         { kind: server, env: { SERVICES: api },         port: 3000, replicas: 3, hpa: { min: 3, max: 30, cpu: 65 }, resources: { requests: { cpu: 250m, memory: 384Mi }, limits: { memory: 768Mi } } }
+  ingest:      { kind: server, env: { SERVICES: ingest },      port: 3000, replicas: 3, hpa: { min: 3, max: 40, cpu: 60 }, resources: { requests: { cpu: 200m, memory: 256Mi }, limits: { memory: 512Mi } } }
+  realtime:    { kind: server, env: { SERVICES: realtime },    port: 3000, replicas: 2, hpa: { min: 2, max: 20, cpu: 60 }, resources: { requests: { cpu: 200m, memory: 256Mi }, limits: { memory: 512Mi } } }
+  llm-gateway: { kind: server, env: { SERVICES: llm-gateway }, port: 3000, replicas: 2, hpa: { min: 2, max: 20, cpu: 60 }, resources: { requests: { cpu: 200m, memory: 256Mi }, limits: { memory: 512Mi } } }
+  worker-relay:  { kind: worker, env: { WORKER_ROLES: "relay,scheduler" }, port: 8081, replicas: 2, resources: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 384Mi } } }
+  worker-sender: { kind: worker, env: { WORKER_ROLES: sender }, port: 8081, replicas: 3, keda: { topic: conversation.message.send.requested.v1, group: worker-sender, lag: "200", min: 3, max: 24 }, resources: { requests: { cpu: 150m, memory: 256Mi }, limits: { memory: 512Mi } } }
+  worker-agent:  { kind: worker, env: { WORKER_ROLES: agent },  port: 8081, replicas: 3, keda: { topic: conversation.message.received.v1, group: agent-sales-chat, lag: "50", min: 3, max: 48 }, resources: { requests: { cpu: 200m, memory: 384Mi }, limits: { memory: 768Mi } } }
+  web:         { kind: web, env: {}, port: 3001, replicas: 2, hpa: { min: 2, max: 10, cpu: 70 }, resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } } }
+
+keda:
+  enabled: true
+  bootstrapServers: crm-kafka-kafka-bootstrap.kafka:9092
+
+ingress:
+  enabled: true
+  className: nginx
+  host: crm.example.vn
+  tls: { secretName: crm-tls }
+
+migrate:
+  enabled: true
