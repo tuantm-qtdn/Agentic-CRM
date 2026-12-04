@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
-import { createOrder, CreateOrderInput, notFound, searchProducts } from '@crm/domain';
+import { contactScope, createOrder, CreateOrderInput, notFound, searchProducts } from '@crm/domain';
 import type { IntegrationRegistry, PaymentProvider } from '@crm/integrations';
-import { actorOf, Auth, RequirePermission } from '@crm/nest-common';
+import { accessOf, actorOf, Auth, RequirePermission } from '@crm/nest-common';
 import { resolveAdapter } from '@crm/workers';
 import { TenantController } from './base.js';
 import { INTEGRATIONS } from '../tokens.js';
@@ -21,7 +21,7 @@ export class CommerceController extends TenantController {
 
   @Get('orders') @RequirePermission('order:read')
   orders(@Auth() p: Principal) {
-    return this.tx(p, (tx) => tx.selectFrom('orders').innerJoin('contacts', 'contacts.id', 'orders.contact_id')
+    return this.tx(p, (tx) => tx.selectFrom('orders').innerJoin('contacts', 'contacts.id', 'orders.contact_id').where(contactScope(accessOf(p)))
       .select(['orders.id', 'orders.code', 'orders.status', 'orders.total_vnd', 'orders.created_by_type', 'orders.created_at', 'contacts.full_name', 'orders.contact_id'])
       .orderBy('orders.created_at', 'desc').limit(100).execute());
   }

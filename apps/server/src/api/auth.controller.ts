@@ -1,8 +1,7 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { permissionsOf, signDevToken, type Principal } from '@crm/auth';
-import type { Role } from '@crm/contracts';
 import { withSystem, withTenant, type Db } from '@crm/db';
-import { getUserProfile, saveGridPref, saveUiPrefs, type GridPref } from '@crm/domain';
+import { getRole, getUserProfile, saveGridPref, saveUiPrefs, type GridPref } from '@crm/domain';
 import { Auth, CONFIG, DB, Public, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
 
@@ -19,9 +18,10 @@ export class AuthController {
     const { tenantSlug, email } = DevLogin.parse(body ?? {});
     const tenant = await withSystem(this.db, (tx) => tx.selectFrom('tenants').select(['id', 'name']).where('slug', '=', tenantSlug).executeTakeFirst());
     if (!tenant) throw new UnauthorizedException('Không có tenant');
-    const user = await withTenant(this.db, tenant.id, (tx) => tx.selectFrom('users').selectAll().where('email', '=', email).where('active', '=', true).executeTakeFirst());
+    const user = await withTenant(this.db, tenant.id, (tx) => tx.selectFrom('users').selectAll().where('email', '=', email.toLowerCase()).where('role', '!=', 'agent').executeTakeFirst());
     if (!user) throw new UnauthorizedException('Không có người dùng');
-    const principal: Principal = { tenantId: tenant.id, userId: user.id, role: user.role as Role, kind: 'user', email: user.email };
+    if (user.status === 'locked' || !user.active) throw new UnauthorizedException('Tài khoản đã bị khóa');
+    const principal: Principal = { tenantId: tenant.id, userId: user.id, role: user.role, kind: 'user', email: user.email };
     return { token: await signDevToken(principal, this.cfg.AUTH_DEV_SECRET), user: { id: user.id, name: user.full_name, role: user.role }, tenant };
   }
 
@@ -29,8 +29,13 @@ export class AuthController {
   async me(@Auth() p: Principal) {
     const u = p.kind === 'user' ? await withTenant(this.db, p.tenantId, (tx) => getUserProfile(tx, p.userId)) : undefined;
     const tenant = await withSystem(this.db, (tx) => tx.selectFrom('tenants').select(['id', 'name', 'slug']).where('id', '=', p.tenantId).executeTakeFirst());
+    const extra = p.kind === 'user' ? await withTenant(this.db, p.tenantId, async (tx) => ({
+      roleInfo: await getRole(tx, p.role),
+      branch: p.branchId ? await tx.selectFrom('branches').select(['id', 'name']).where('id', '=', p.branchId).executeTakeFirst() : undefined,
+    })) : undefined;
     return {
-      ...p, permissions: permissionsOf(p.role), tenant,
+      ...p, permissions: p.permissions ?? permissionsOf(p.role), tenant,
+      role_name: extra?.roleInfo?.name ?? p.role, branch: extra?.branch ?? null,
       full_name: u?.full_name ?? p.email ?? p.userId, ui_prefs: u?.ui_prefs ?? {}, grid_prefs: u?.grid_prefs ?? {},
     };
   }

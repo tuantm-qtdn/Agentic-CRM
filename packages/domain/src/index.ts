@@ -8,3 +8,5 @@ export * from './consent';
 export * from './agents';
 export * from './json';
 export * from './prefs';
+export * from './scope';
+export * from './access';

@@ -13,7 +13,8 @@
     "@crm/contracts": "workspace:*",
     "@crm/db": "workspace:*",
     "@crm/kafka": "workspace:*",
-    "zod": "^4.3.5"
+    "zod": "^4.3.5",
+    "@crm/auth": "workspace:*"
   },
   "devDependencies": {
     "typescript": "5.9.3",

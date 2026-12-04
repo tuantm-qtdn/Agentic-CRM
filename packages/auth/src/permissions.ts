@@ -23,10 +23,28 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   agent: ['contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'order:read', 'order:write', 'payment:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write'],
 };
 
-export function can(role: Role, permission: Permission): boolean {
-  return ROLE_PERMISSIONS[role].includes(permission);
+export type DataScope = 'all' | 'branch' | 'own';
+export const DataScopes: readonly DataScope[] = ['all', 'branch', 'own'];
+
+/** Vai trò có sẵn ở mọi tenant: tên hiển thị và phạm vi dữ liệu mặc định. Tenant sửa được quyền và phạm vi (bảng roles). */
+export const SYSTEM_ROLES: Record<Role, { name: string; dataScope: DataScope }> = {
+  owner: { name: 'Chủ cửa hàng', dataScope: 'all' },
+  manager: { name: 'Quản lý', dataScope: 'all' },
+  sales: { name: 'Nhân viên bán hàng', dataScope: 'all' },
+  support: { name: 'Chăm sóc khách hàng', dataScope: 'all' },
+  accountant: { name: 'Kế toán', dataScope: 'all' },
+  agent: { name: 'AI Agent', dataScope: 'all' },
+};
+
+export const isSystemRole = (role: string): role is Role => Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, role);
+export const isPermission = (p: string): p is Permission => (Permissions as readonly string[]).includes(p);
+
+/** Quyền mặc định của vai trò hệ thống (vai trò lạ: không có quyền). */
+export function permissionsOf(role: string): readonly Permission[] {
+  return isSystemRole(role) ? ROLE_PERMISSIONS[role] : [];
 }
 
-export function permissionsOf(role: Role): readonly Permission[] {
-  return ROLE_PERMISSIONS[role];
+/** Quyền mặc định theo vai trò hệ thống. Người dùng thật dùng `hasPermission` (quyền đã nạp từ DB). */
+export function can(role: string, permission: Permission): boolean {
+  return permissionsOf(role).includes(permission);
 }

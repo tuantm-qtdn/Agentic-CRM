@@ -3,11 +3,15 @@ import { Spin } from 'antd'
 import { api } from './api'
 import { useAppearance } from './appearance'
 import { loadGridPrefs, type GridPref } from './gridPrefs'
+import { oidcLogout } from './oidc'
 
 /** Người dùng đang đăng nhập (trả về từ GET /auth/me của server CRM). */
 export type Me = {
   tenantId: string; userId: string; role: string; kind: 'user' | 'agent' | 'service'; email?: string
   full_name: string
+  role_name?: string
+  branch?: { id: string; name: string } | null
+  dataScope?: 'all' | 'branch' | 'own'
   permissions: string[]
   tenant?: { id: string; name: string; slug: string }
   ui_prefs?: any
@@ -28,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false))
   }
   useEffect(reload, [])
-  const logout = () => { localStorage.removeItem('crm_token'); loadGridPrefs({}); setMe(null); location.href = '/login' }
+  const logout = () => { localStorage.removeItem('crm_token'); loadGridPrefs({}); setMe(null); void oidcLogout() }
   if (loading) return <Spin style={{ margin: 80 }} />
   return <Ctx.Provider value={{ me, reload, logout }}>{children}</Ctx.Provider>
 }

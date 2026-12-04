@@ -1,6 +1,8 @@
 import type { ColumnType, Generated } from 'kysely';
 
 type Ts = ColumnType<Date, Date | string | undefined, Date | string>;
+/** Thời điểm tùy chọn, không bắt buộc khi insert. */
+type TsOpt = ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 type Json = ColumnType<unknown, unknown, unknown>;
 type Id = Generated<string>;
 
@@ -8,7 +10,8 @@ interface TenantScoped { tenant_id: string; id: Id }
 
 export interface TenantsTable { id: Id; slug: string; name: string; plan: Generated<string>; cell: Generated<string>; status: Generated<string>; created_at: Generated<Date> }
 export interface BranchesTable extends TenantScoped { name: string; created_at: Generated<Date> }
-export interface UsersTable extends TenantScoped { email: string; full_name: string; role: string; branch_id: string | null; external_id: string | null; active: Generated<boolean>; ui_prefs: Generated<Json>; grid_prefs: Generated<Json>; created_at: Generated<Date> }
+export interface UsersTable extends TenantScoped { email: string; full_name: string; role: string; branch_id: string | null; external_id: string | null; active: Generated<boolean>; phone: Generated<string | null>; status: Generated<string>; invited_at: TsOpt; last_login_at: TsOpt; ui_prefs: Generated<Json>; grid_prefs: Generated<Json>; created_at: Generated<Date> }
+export interface RolesTable { tenant_id: string; key: string; name: string; description: string | null; permissions: string[]; data_scope: Generated<string>; is_system: Generated<boolean>; updated_at: Generated<Date> }
 export interface CompaniesTable extends TenantScoped { name: string; tax_code: string | null; custom: Generated<Json>; created_at: Generated<Date> }
 export interface ContactsTable extends TenantScoped {
   full_name: string; phone: string | null; email: string | null; company_id: string | null; owner_id: string | null;
@@ -44,6 +47,7 @@ export interface Database {
   tenants: TenantsTable;
   branches: BranchesTable;
   users: UsersTable;
+  roles: RolesTable;
   companies: CompaniesTable;
   contacts: ContactsTable;
   contact_identities: ContactIdentitiesTable;

@@ -1,3 +1,4 @@
+import { contactScope, type DataAccess } from './scope';
 import { conversationKey, createEvent, Topics, type Actor, type ChannelKind } from '@crm/contracts';
 import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
@@ -71,10 +72,11 @@ export async function handoffToHuman(tx: Tx, tenantId: string, conversationId: s
   await addTimeline(tx, tenantId, conv.contact_id, 'conversation.handoff', `Chuyển nhân viên: ${reason}`, actor, conversationId);
 }
 
-export async function listConversations(tx: Tx, q: { status?: string; limit?: number }) {
+export async function listConversations(tx: Tx, q: { status?: string; limit?: number }, access?: DataAccess) {
   let qb = tx.selectFrom('conversations').innerJoin('contacts', 'contacts.id', 'conversations.contact_id')
     .select(['conversations.id', 'conversations.channel', 'conversations.status', 'conversations.last_message_at', 'conversations.assignee_id', 'contacts.id as contact_id', 'contacts.full_name']);
   if (q.status) qb = qb.where('conversations.status', '=', q.status);
+  qb = qb.where(contactScope(access));
   return qb.orderBy('conversations.last_message_at', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();
 }
 
