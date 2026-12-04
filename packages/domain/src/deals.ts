@@ -3,7 +3,7 @@ import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
 import { audit } from './audit';
-import { createOrder } from './commerce';
+import { createOrder } from './orders';
 import { addTimeline } from './contacts';
 import { DomainError, invalid, notFound } from './errors';
 import { getSalesSettings } from './leads';
@@ -330,14 +330,16 @@ export async function reopenDeal(tx: Tx, tenantId: string, dealId: string, actor
   return getDeal(tx, dealId, access);
 }
 
-/** Cơ hội thắng thì tạo đơn từ sản phẩm trong cơ hội (M5). Đơn tính lại giá theo danh mục. */
+/** Cơ hội thắng thì tạo đơn từ sản phẩm trong cơ hội (M5). Đơn tính lại giá theo danh mục, giữ chiết khấu dòng. */
 export async function orderFromDeal(tx: Tx, tenantId: string, dealId: string, actor: Actor, opts: { access?: DataAccess; branchId?: string | null } = {}) {
   const d = await scopedDeal(tx, dealId, opts.access, true);
   if (d.status !== 'won') throw invalid('Chỉ tạo đơn từ cơ hội đã thắng');
   if (d.order_id) throw invalid('Cơ hội đã có đơn');
-  const items = await tx.selectFrom('deal_items').select(['product_id', 'quantity']).where('deal_id', '=', dealId).execute();
+  const items = await tx.selectFrom('deal_items').select(['product_id', 'quantity', 'discount_pct']).where('deal_id', '=', dealId).execute();
   if (!items.length) throw invalid('Cơ hội chưa có sản phẩm; thêm sản phẩm hoặc tạo đơn ở màn Đơn hàng');
-  const order = await createOrder(tx, tenantId, { contactId: d.contact_id, items: items.map((i) => ({ productId: i.product_id, quantity: i.quantity })) }, actor, { branchId: opts.branchId ?? d.branch_id });
+  // Chiết khấu đã được duyệt theo hạn mức khi sửa cơ hội nên không kiểm lại ở đây
+  const order = await createOrder(tx, tenantId, { contactId: d.contact_id, items: items.map((i) => ({ productId: i.product_id, quantity: i.quantity, discountPct: Number(i.discount_pct) })) }, actor,
+    { branchId: opts.branchId ?? d.branch_id, source: 'deal', dealId, unlimitedDiscount: true, access: opts.access });
   await tx.updateTable('deals').set({ order_id: order.id, updated_at: new Date() }).where('id', '=', dealId).execute();
   await audit(tx, tenantId, actor, 'deal.order', 'deals', dealId, null, { orderId: order.id, code: order.code });
   return { deal: await getDeal(tx, dealId, opts.access), order };

@@ -12,6 +12,8 @@ export * from './deals';
 export * from './sales-reports';
 export * from './commerce';
 export * from './products';
+export * from './orders';
+export * from './quotes';
 export * from './conversations';
 export * from './consent';
 export * from './agents';

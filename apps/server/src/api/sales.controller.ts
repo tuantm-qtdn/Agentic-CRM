@@ -6,7 +6,7 @@ import {
   orderFromDeal, PipelineInput, salesReport, SalesReportQuery, pipelineBoard, reopenDeal, savePipeline, setDealItems, UpdateDealInput, updateDeal, winDeal,
   AssignLeadInput, AssignmentRuleInput, assignLead, CaptureLeadInput, captureLead, ConvertLeadInput, convertLeadToDeal, CreateOrderInput, deleteAssignmentRule, DomainError,
   getLead, getSalesSettings, LeadFilter, LeadStatusInput, leadCounts, listAssignmentRules, listLeads, listReasons, ListQuery, markLeadContacted, quickOrderFromLead,
-  ReasonInput, saveAssignmentRule, saveReason, salesPickers, SalesSettingsPatch, setLeadStatus, submitWebForm, updateLead, UpdateLeadInput, updateSalesSettings, WebFormSubmission,
+  REASON_KINDS, ReasonInput, saveAssignmentRule, saveReason, salesPickers, SalesSettingsPatch, setLeadStatus, submitWebForm, updateLead, UpdateLeadInput, updateSalesSettings, WebFormSubmission,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, DB, PageOf, Public, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
@@ -181,9 +181,9 @@ export class SalesController extends TenantController {
   }
 
   @Get('sales/reasons') @RequirePermission('lead:read')
-  @ApiDoc({ summary: 'Danh mục lý do (kind=lead_disqualified|deal_lost; all=true gồm cả lý do đã ẩn)' })
+  @ApiDoc({ summary: 'Danh mục lý do (kind=lead_disqualified|deal_lost|order_cancelled; all=true gồm cả lý do đã ẩn)' })
   reasons(@Auth() p: Principal, @Query('kind') kind?: string, @Query('all') all?: string) {
-    const k = kind ? z.enum(['lead_disqualified', 'deal_lost']).parse(kind) : undefined;
+    const k = kind ? z.enum(REASON_KINDS).parse(kind) : undefined;
     return this.tx(p, (tx) => listReasons(tx, k, all === 'true'));
   }
 

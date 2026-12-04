@@ -19,7 +19,7 @@ type Settings = {
   forms: WebForm[]
 }
 type Rule = { id: string; name: string; position: number; active: boolean; sources: string[]; branch_id: string | null; branch_name: string | null; min_score: number | null; mode: 'round_robin' | 'least_loaded' | 'user'; team_id: string | null; team_name: string | null; user_id: string | null; user_name: string | null }
-type Reason = { id: string; kind: 'lead_disqualified' | 'deal_lost'; label: string; needs_note: boolean; position: number; active: boolean }
+type Reason = { id: string; kind: 'lead_disqualified' | 'deal_lost' | 'order_cancelled'; label: string; needs_note: boolean; position: number; active: boolean }
 
 const MODE_LABEL = { round_robin: 'Xoay vòng trong nhóm', least_loaded: 'Người ít lead đang mở nhất', user: 'Giao cho một người' }
 const num0 = numInputProps(0)
@@ -73,7 +73,7 @@ function GeneralTab() {
         {sw(['features', 'deals'], 'Bước cơ hội (pipeline)', 'Lead đủ điều kiện được chuyển thành cơ hội và theo dõi trên Kanban. Tắt nếu cửa hàng chỉ chốt đơn nhanh.')}
         {sw(['features', 'quickOrder'], 'Tạo đơn ngay từ lead', 'Phù hợp bán lẻ: khách hỏi xong chốt luôn, không qua bước cơ hội.')}
         {sw(['features', 'webForms'], 'Nhận lead từ form web', 'Nhúng form trên website hoặc landing page của cửa hàng.')}
-        <Form.Item name={['deals', 'maxDiscountPct']} label="Chiết khấu tối đa nhân viên được nhập trên cơ hội (%)" style={{ width: 420, marginTop: 8, marginBottom: 0 }}
+        <Form.Item name={['deals', 'maxDiscountPct']} label="Chiết khấu tối đa nhân viên được cho (%), trên cơ hội, đơn hàng, báo giá" style={{ width: 420, marginTop: 8, marginBottom: 0 }}
           extra="Quản lý có quyền cài đặt không bị giới hạn" rules={[{ required: true, message: 'Nhập số' }]}>
           <InputNumber min={0} max={100} style={{ width: 120 }} />
         </Form.Item>
@@ -280,6 +280,7 @@ function ReasonsTab() {
     <>
       {block('lead_disqualified', 'Lý do lead không phù hợp')}
       {block('deal_lost', 'Lý do mất cơ hội')}
+      {block('order_cancelled', 'Lý do hủy đơn')}
       <FormDrawer title={edit?.id ? 'Sửa lý do' : 'Thêm lý do'} open={!!edit} onClose={() => setEdit(null)} initialValues={edit ?? {}}
         fieldMap={{ needsNote: 'needs_note' }}
         onSubmit={async (v: any) => {
@@ -296,7 +297,7 @@ function ReasonsTab() {
   )
 }
 
-type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number }
+type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number; quoteValidDays: number; quoteTerms: string; storeAddress: string; storePhone: string; taxCode: string }
 type Category = { id: string; name: string; position: number; active: boolean; product_count: number }
 
 /** M5: cấu hình kho, VAT (Q2, Q4) và danh mục sản phẩm. */
@@ -334,6 +335,16 @@ function CommerceTab() {
           <Form.Item name="lowStockThreshold" label="Báo sắp hết khi tồn có thể bán còn" style={{ maxWidth: 260 }}>
             <InputNumber min={0} max={100000} style={{ width: '100%' }} {...num0} />
           </Form.Item>
+          <Typography.Title level={5} style={{ marginTop: 8 }}>Báo giá và phiếu in</Typography.Title>
+          <Form.Item name="quoteValidDays" label="Hiệu lực báo giá mặc định (ngày)" style={{ maxWidth: 260 }}>
+            <InputNumber min={1} max={365} style={{ width: '100%' }} {...num0} />
+          </Form.Item>
+          <Form.Item name="quoteTerms" label="Điều khoản in cuối báo giá"><Input.TextArea rows={3} maxLength={4000} /></Form.Item>
+          <Space.Compact block>
+            <Form.Item name="storeAddress" label="Địa chỉ in trên phiếu" style={{ width: '50%' }}><Input maxLength={300} /></Form.Item>
+            <Form.Item name="storePhone" label="Điện thoại" style={{ width: '25%' }}><Input maxLength={30} /></Form.Item>
+            <Form.Item name="taxCode" label="Mã số thuế" style={{ width: '25%' }}><Input maxLength={20} /></Form.Item>
+          </Space.Compact>
         </Form>
       </Card>
       <Card size="small" title="Danh mục sản phẩm" style={{ maxWidth: 820 }} className="product-categories"

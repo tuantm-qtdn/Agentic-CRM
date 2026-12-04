@@ -44,7 +44,7 @@ describe.skipIf(!url)('nghiệp vụ trên Postgres (cần TEST_DATABASE_URL)', 
     expect(b.conversationId).toBe(a.conversationId);
   });
 
-  it('đơn lấy giá từ danh mục, thanh toán idempotent và kiểm tra số tiền', async () => {
+  it('đơn lấy giá từ danh mục, thanh toán nhiều lần và idempotent', async () => {
     const { contact, product } = await withTenant(db, DEMO_TENANT_ID, async (tx) => ({
       contact: await tx.selectFrom('contacts').select('id').executeTakeFirstOrThrow(),
       product: await tx.selectFrom('products').selectAll().where('active', '=', true).executeTakeFirstOrThrow(),
@@ -52,11 +52,15 @@ describe.skipIf(!url)('nghiệp vụ trên Postgres (cần TEST_DATABASE_URL)', 
     const order = await withTenant(db, DEMO_TENANT_ID, (tx) => createOrder(tx, DEMO_TENANT_ID, { contactId: contact.id, items: [{ productId: product.id, quantity: 2 }] }, staff));
     const txn = `t-${order.code}`;
     expect(order.totalVnd).toBe(Number(product.price_vnd) * 2);
-    await expect(withTenant(db, DEMO_TENANT_ID, (tx) => markOrderPaid(tx, DEMO_TENANT_ID, { orderCode: order.code, provider: 'vnpay', providerTxnId: txn, amountVnd: 1 }, staff))).rejects.toThrow(/không khớp/);
-    const p1 = await withTenant(db, DEMO_TENANT_ID, (tx) => markOrderPaid(tx, DEMO_TENANT_ID, { orderCode: order.code, provider: 'vnpay', providerTxnId: txn, amountVnd: order.totalVnd }, staff));
-    const p2 = await withTenant(db, DEMO_TENANT_ID, (tx) => markOrderPaid(tx, DEMO_TENANT_ID, { orderCode: order.code, provider: 'vnpay', providerTxnId: txn, amountVnd: order.totalVnd }, staff));
-    expect(p1.alreadyProcessed).toBe(false);
+    await expect(withTenant(db, DEMO_TENANT_ID, (tx) => markOrderPaid(tx, DEMO_TENANT_ID, { orderCode: order.code, provider: 'vnpay', providerTxnId: `${txn}-0`, amountVnd: 0 }, staff))).rejects.toThrow(/không hợp lệ/);
+    const p0 = await withTenant(db, DEMO_TENANT_ID, (tx) => markOrderPaid(tx, DEMO_TENANT_ID, { orderCode: order.code, provider: 'vnpay', providerTxnId: `${txn}-a`, amountVnd: 1000 }, staff));
+    expect(p0).toMatchObject({ alreadyProcessed: false, paymentStatus: 'partial' });
+    const p1 = await withTenant(db, DEMO_TENANT_ID, (tx) => markOrderPaid(tx, DEMO_TENANT_ID, { orderCode: order.code, provider: 'vnpay', providerTxnId: txn, amountVnd: order.totalVnd - 1000 }, staff));
+    const p2 = await withTenant(db, DEMO_TENANT_ID, (tx) => markOrderPaid(tx, DEMO_TENANT_ID, { orderCode: order.code, provider: 'vnpay', providerTxnId: txn, amountVnd: order.totalVnd - 1000 }, staff));
+    expect(p1).toMatchObject({ alreadyProcessed: false, paymentStatus: 'paid' });
     expect(p2.alreadyProcessed).toBe(true);
+    const saved = await withTenant(db, DEMO_TENANT_ID, (tx) => tx.selectFrom('orders').select(['paid_vnd', 'payment_status']).where('id', '=', order.id).executeTakeFirstOrThrow());
+    expect(Number(saved.paid_vnd)).toBe(order.totalVnd);
   });
 
   it('marketing cần đồng ý, giao dịch thì không', async () => {

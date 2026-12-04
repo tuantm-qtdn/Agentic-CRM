@@ -44,8 +44,15 @@ export const ROLE_LABEL: Record<string, string> = {
   owner: 'Chủ cửa hàng', manager: 'Quản lý', sales: 'Nhân viên bán hàng', support: 'Chăm sóc khách hàng', accountant: 'Kế toán', agent: 'AI Agent', workflow: 'Workflow tự động',
 }
 export const ORDER_STATUS: Record<string, [string, string]> = {
-  draft: ['Nháp', 'default'], confirmed: ['Đã xác nhận', 'processing'], paid: ['Đã thanh toán', 'success'],
-  shipping: ['Đang giao', 'cyan'], completed: ['Hoàn tất', 'green'], cancelled: ['Đã hủy', 'error'],
+  draft: ['Nháp', 'default'], confirmed: ['Đã xác nhận', 'processing'], shipping: ['Đang giao', 'cyan'], completed: ['Hoàn thành', 'green'], cancelled: ['Đã hủy', 'error'],
+}
+export const PAYMENT_STATUS: Record<string, [string, string]> = {
+  unpaid: ['Chưa thu', 'default'], partial: ['Thu một phần', 'warning'], paid: ['Đã thu đủ', 'success'], overpaid: ['Thu thừa', 'magenta'],
+}
+export const ORDER_SOURCE: Record<string, string> = { manual: 'Nhân viên', chat: 'AI chat', lead: 'Từ lead', deal: 'Từ cơ hội', quote: 'Từ báo giá', api: 'API' }
+export const QUOTE_STATUS: Record<string, [string, string]> = {
+  draft: ['Nháp', 'default'], sent: ['Đã gửi', 'processing'], accepted: ['Khách đồng ý', 'success'], rejected: ['Khách từ chối', 'error'],
+  expired: ['Hết hạn', 'warning'], superseded: ['Đã thay bản mới', 'default'],
 }
 export const LEAD_STATUS: Record<string, [string, string]> = {
   new: ['Mới', 'blue'], working: ['Đang liên hệ', 'processing'], qualified: ['Đủ điều kiện', 'success'],

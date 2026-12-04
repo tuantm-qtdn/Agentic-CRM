@@ -17,6 +17,14 @@ export const CommerceSettings = z.object({
   pricesIncludeVat: z.boolean().default(true),
   /** Tồn có thể bán từ mức này trở xuống thì báo "sắp hết" */
   lowStockThreshold: z.number().int().min(0).max(100_000).default(5),
+  /** Số ngày hiệu lực mặc định của báo giá */
+  quoteValidDays: z.number().int().min(1).max(365).default(15),
+  /** Điều khoản in cuối báo giá */
+  quoteTerms: z.string().max(4000).default('Báo giá có hiệu lực đến ngày ghi trên báo giá. Sau thời hạn này giá có thể thay đổi.'),
+  /** Thông tin cửa hàng in trên báo giá, phiếu đơn */
+  storeAddress: z.string().max(300).default(''),
+  storePhone: z.string().max(30).default(''),
+  taxCode: z.string().max(20).default(''),
 });
 export type CommerceSettings = z.infer<typeof CommerceSettings>;
 
@@ -30,6 +38,11 @@ export const CommerceSettingsPatch = z.object({
   allowNegativeStock: z.boolean().optional(),
   pricesIncludeVat: z.boolean().optional(),
   lowStockThreshold: z.number().int().min(0).max(100_000).optional(),
+  quoteValidDays: z.number().int().min(1).max(365).optional(),
+  quoteTerms: z.string().trim().max(4000).optional(),
+  storeAddress: z.string().trim().max(300).optional(),
+  storePhone: z.string().trim().max(30).optional(),
+  taxCode: z.string().trim().max(20).optional(),
 });
 export async function updateCommerceSettings(tx: Tx, tenantId: string, raw: unknown, actor: Actor) {
   const patch = CommerceSettingsPatch.parse(raw);
@@ -364,4 +377,40 @@ export async function pickProducts(tx: Tx, q: { query?: string; branchId?: strin
     stock: r.track_stock ? Number(r.available) : null, available: r.track_stock ? Number(r.available) : null,
     canSell: !r.track_stock || s.allowNegativeStock || Number(r.available) > 0,
   }));
+}
+
+/**
+ * Tồn theo đơn hàng (L04): giữ khi xác nhận, nhả khi về nháp hoặc hủy, xuất khi giao, nhập lại khi hủy lúc đang giao.
+ * Chỉ dòng có quản tồn; thiếu hàng khi giữ thì báo đủ các sản phẩm thiếu (trừ khi cửa hàng cho bán âm).
+ */
+export async function stockForOrder(tx: Tx, tenantId: string, p: {
+  orderId: string; orderCode: string; branchId: string; kind: 'reserve' | 'release' | 'ship' | 'return';
+  lines: { productId: string; name: string; quantity: number; trackStock: boolean }[];
+}, actor: Actor) {
+  const lines = new Map<string, { name: string; quantity: number }>();
+  for (const l of p.lines) {
+    if (!l.trackStock) continue;
+    const cur = lines.get(l.productId);
+    lines.set(l.productId, { name: l.name, quantity: (cur?.quantity ?? 0) + l.quantity });
+  }
+  if (!lines.size) return;
+  // Khóa theo thứ tự product_id để hai đơn cùng lúc không khóa chéo nhau
+  const ids = [...lines.keys()].sort();
+  if (p.kind === 'reserve') {
+    const s = await getCommerceSettings(tx);
+    const short: string[] = [];
+    for (const id of ids) {
+      const lv = await lockLevel(tx, tenantId, id, p.branchId);
+      const available = Number(lv.on_hand) - Number(lv.reserved);
+      const need = lines.get(id)!;
+      if (!s.allowNegativeStock && available < need.quantity) short.push(`${need.name} (cần ${need.quantity}, còn ${Math.max(available, 0)})`);
+    }
+    if (short.length) throw new DomainError('conflict', `Kho không đủ hàng: ${short.join('; ')}`);
+  }
+  const reason = `Đơn ${p.orderCode}`;
+  for (const id of ids) {
+    const q = lines.get(id)!.quantity;
+    const delta = p.kind === 'reserve' ? { on: 0, res: q } : p.kind === 'release' ? { on: 0, res: -q } : p.kind === 'ship' ? { on: -q, res: -q } : { on: q, res: 0 };
+    await applyMovement(tx, tenantId, { productId: id, branchId: p.branchId, kind: p.kind, onHandDelta: delta.on, reservedDelta: delta.res, reason, orderId: p.orderId }, actor);
+  }
 }

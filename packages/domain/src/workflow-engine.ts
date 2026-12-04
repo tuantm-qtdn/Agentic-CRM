@@ -59,7 +59,8 @@ export function triggerFromEvent(topic: string, data: Record<string, any>): { ki
     case Topics.LeadCreated: return { kinds: ['lead.created'], subject: { type: 'lead', id: data.leadId, contactId: data.contactId } };
     case Topics.DealStageChanged: return { kinds: ['deal.stage_changed'], subject: { type: 'deal', id: data.dealId, contactId: data.contactId ?? null } };
     case Topics.OrderCreated: return { kinds: ['order.created'], subject: { type: 'order', id: data.orderId, contactId: data.contactId ?? null } };
-    case Topics.PaymentSucceeded: return { kinds: ['order.paid'], subject: { type: 'order', id: data.orderId, contactId: data.contactId ?? null } };
+    // Chỉ chạy khi đơn đã thu đủ (thanh toán nhiều lần thì lần cuối mới kích hoạt)
+    case Topics.PaymentSucceeded: return data.fullyPaid === false ? null : { kinds: ['order.paid'], subject: { type: 'order', id: data.orderId, contactId: data.contactId ?? null } };
     case Topics.MessageReceived: return { kinds: ['message.received'], subject: { type: 'conversation', id: data.conversationId, contactId: data.contactId } };
     default: return null;
   }

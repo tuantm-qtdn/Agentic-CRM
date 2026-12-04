@@ -1,70 +1,117 @@
 import { useState } from 'react'
-import { Alert, Button, Form, InputNumber, Modal, Select, Table, Tag, Typography } from 'antd'
+import { Button, DatePicker, Drawer, Form, Input, Select, Space, Switch, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
-import { Link } from 'react-router-dom'
-import { api, call } from '../api'
+import { Link, useSearchParams } from 'react-router-dom'
+import dayjs from 'dayjs'
+import { api, errorText } from '../api'
 import { can, useAuth } from '../auth'
-import { dt, ORDER_STATUS, StatusTag, stockText, vnd } from '../format'
+import { message } from '../feedback'
+import { dt, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
 import { ContactSelect, ListPage, useServerList, type ListColumn } from '../templates'
+import { LinesEditor, type LinesValue } from './orders/LinesEditor'
+import { OrderDrawer } from './orders/OrderDrawer'
 
-type Product = { id: string; sku: string; name: string; priceVnd: number; stock: number | null }
+type Counts = { draft: number; confirmed: number; shipping: number; due: number; dueVnd: number }
 
+/** Tạo đơn: chọn khách, thêm hàng (giá do server tính), thông tin giao hàng. Lưu nháp hoặc tạo và xác nhận luôn. */
+function CreateOrderDrawer({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
+  const [form] = Form.useForm()
+  const [lines, setLines] = useState<LinesValue>({ items: [] })
+  const [ok, setOk] = useState(false)
+  const [busy, setBusy] = useState<null | 'draft' | 'confirm'>(null)
+  const reset = () => { form.resetFields(); setLines({ items: [] }) }
+  const save = async (confirm: boolean) => {
+    let v: any
+    try { v = await form.validateFields() } catch { return }
+    setBusy(confirm ? 'confirm' : 'draft')
+    try {
+      const o = (await api.post('/orders', { ...v, recipientName: v.recipientName || undefined, recipientPhone: v.recipientPhone || undefined, shipAddress: v.shipAddress || undefined, note: v.note || undefined, ...lines })).data
+      if (confirm) {
+        try { await api.post(`/orders/${o.id}/confirm`, {}); message.success(`Đã tạo và xác nhận đơn ${o.code}`) }
+        catch (e) { message.warning(`Đã lưu nháp đơn ${o.code} nhưng chưa xác nhận được: ${errorText(e)}`) }
+      } else message.success(`Đã lưu nháp đơn ${o.code}`)
+      reset(); onCreated(o.id)
+    } catch (e) { message.error(errorText(e)) } finally { setBusy(null) }
+  }
+  return (
+    <Drawer open={open} onClose={onClose} size={900} title="Tạo đơn hàng" className="create-order" destroyOnHidden afterOpenChange={(v) => { if (!v) reset() }}
+      extra={<Space>
+        <Button onClick={() => save(false)} loading={busy === 'draft'} disabled={!ok || !!busy}>Lưu nháp</Button>
+        <Button type="primary" onClick={() => save(true)} loading={busy === 'confirm'} disabled={!ok || !!busy}>Tạo và xác nhận</Button>
+      </Space>}>
+      <Form form={form} layout="vertical">
+        <Form.Item name="contactId" label="Khách hàng" rules={[{ required: true, message: 'Chọn khách hàng' }]}><ContactSelect className="order-contact" /></Form.Item>
+        <LinesEditor value={lines} onChange={setLines} onValidity={setOk} />
+        <Space.Compact block style={{ marginTop: 16 }}>
+          <Form.Item name="recipientName" label="Người nhận" style={{ width: '55%' }}><Input maxLength={120} placeholder="Bỏ trống: tên khách" /></Form.Item>
+          <Form.Item name="recipientPhone" label="SĐT người nhận" style={{ width: '45%' }}><Input maxLength={20} placeholder="Bỏ trống: SĐT khách" /></Form.Item>
+        </Space.Compact>
+        <Form.Item name="shipAddress" label="Địa chỉ giao"><Input.TextArea rows={2} maxLength={500} placeholder="Bỏ trống: địa chỉ trong hồ sơ khách" /></Form.Item>
+        <Space size={24} align="start">
+          <Form.Item name="cod" label="Thu hộ (COD)" valuePropName="checked"><Switch /></Form.Item>
+          <Form.Item name="note" label="Ghi chú" style={{ width: 520 }}><Input.TextArea rows={1} maxLength={2000} /></Form.Item>
+        </Space>
+      </Form>
+    </Drawer>
+  )
+}
+
+/** M5: danh sách đơn có lọc nhanh theo trạng thái, công nợ; chi tiết đơn mở trong ngăn kéo (?open=). */
 export default function Orders() {
   const { me } = useAuth()
-  const [open, setOpen] = useState(false)
-  const list = useServerList<any>('/orders', { filters: ['status'] })
-  const reload = list.reload
-  const products = useLoad<Product[]>(open ? '/products/picker?limit=200' : null)
-  useRealtime((e) => { if (e.type.startsWith('order.') || e.type.startsWith('payment.')) void reload() })
-  const [contactId, setContactId] = useState<string>()
-  const [qty, setQty] = useState<Record<string, number>>({})
-  const [pay, setPay] = useState<any>(null)
-  const items = Object.entries(qty).filter(([, q]) => q > 0).map(([productId, quantity]) => ({ productId, quantity }))
-  // Chỉ để xem trước; tổng tiền thật do server tính từ giá trong DB
-  const preview = items.reduce((a, i) => a + (products.data?.find((p) => p.id === i.productId)?.priceVnd ?? 0) * i.quantity, 0)
-  const create = async () => {
-    if (await call(api.post('/orders', { contactId, items }), 'Đã tạo đơn')) { setOpen(false); setQty({}); setContactId(undefined); void reload() }
-  }
-  const payLink = async (code: string) => { const r = await call(api.post(`/orders/${code}/payment-link`, {})); if (r) setPay({ code, ...r }) }
+  const [sp, setSp] = useSearchParams()
+  const list = useServerList<any>('/orders', { filters: ['status', 'paymentStatus', 'source', 'owner', 'from', 'to'] })
+  const p = list.params
+  const counts = useLoad<Counts>('/orders/counts')
+  const [creating, setCreating] = useState(false)
+  const openId = sp.get('open')
+  const setOpen = (id: string | null) => setSp((prev) => { const n = new URLSearchParams(prev); if (id) n.set('open', id); else n.delete('open'); return n }, { replace: true })
+  const refresh = () => { void list.reload(); void counts.reload() }
+  useRealtime((e) => { if (e.type.startsWith('order.') || e.type.startsWith('payment.')) refresh() })
+
   const columns: ListColumn<any>[] = [
     { key: 'code', title: 'Mã đơn', dataIndex: 'code', width: 150, sortable: true },
-    { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', render: (v, r: any) => r.contact_id ? <Link to={`/contacts/${r.contact_id}`}>{v}</Link> : v },
-    { key: 'total_vnd', title: 'Tổng tiền', dataIndex: 'total_vnd', align: 'right', width: 150, sortable: true, render: vnd },
-    { key: 'status', title: 'Trạng thái', dataIndex: 'status', width: 140, render: (v) => <StatusTag map={ORDER_STATUS} value={v} /> },
-    { key: 'created_by_type', title: 'Tạo bởi', dataIndex: 'created_by_type', width: 110, render: (v) => v === 'agent' ? <Tag color="purple">AI</Tag> : 'Nhân viên' },
-    { key: 'created_at', title: 'Thời gian', dataIndex: 'created_at', width: 150, sortable: true, render: dt },
-    { key: 'act', width: 140, render: (_, o: any) => o.status === 'draft' && can(me, 'order:write') && <Button size="small" onClick={() => payLink(o.code)}>Link thanh toán</Button> },
+    { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', render: (v, r: any) => <><Link to={`/contacts/${r.contact_id}`} onClick={(e) => e.stopPropagation()}>{v}</Link>{r.phone && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.phone}</div>}</> },
+    { key: 'total_vnd', title: 'Tổng tiền', dataIndex: 'total_vnd', align: 'right', width: 140, sortable: true, render: (v) => vnd(v) },
+    { key: 'status', title: 'Trạng thái', dataIndex: 'status', width: 130, render: (v) => <StatusTag map={ORDER_STATUS} value={v} /> },
+    { key: 'payment_status', title: 'Thanh toán', dataIndex: 'payment_status', width: 170, render: (v, r: any) => r.status === 'draft' || r.status === 'cancelled' ? '—' : <>
+      <StatusTag map={PAYMENT_STATUS} value={v} />{v === 'partial' && <div style={{ fontSize: 12, color: 'var(--muted)' }}>còn {vnd(Number(r.total_vnd) - Number(r.paid_vnd))}</div>}{r.cod && <Tag>COD</Tag>}
+    </> },
+    { key: 'source', title: 'Nguồn', dataIndex: 'source', width: 110, render: (v) => v === 'chat' ? <Tag color="purple">AI chat</Tag> : ORDER_SOURCE[v] ?? v },
+    { key: 'owner_name', title: 'Phụ trách', dataIndex: 'owner_name', width: 140 },
+    { key: 'branch_name', title: 'Kho bán', dataIndex: 'branch_name', width: 130 },
+    { key: 'created_at', title: 'Ngày tạo', dataIndex: 'created_at', width: 150, sortable: true, render: (v) => dt(v) },
   ]
+  const chip = (label: string, value: number | undefined, patch: Record<string, string | undefined>, active: boolean, extra?: string) => (
+    <Button size="small" type={active ? 'primary' : 'default'} onClick={() => list.set(active ? Object.fromEntries(Object.keys(patch).map((k) => [k, undefined])) : patch)}>
+      {label}: <b style={{ marginLeft: 4 }}>{value ?? '…'}</b>{extra && <span style={{ marginLeft: 4 }}>({extra})</span>}
+    </Button>
+  )
   return (
     <>
-      <ListPage title="Đơn hàng" sub="Giá và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo" gridKey="orders" list={list} columns={columns}
-        searchPlaceholder="Mã đơn, tên hoặc SĐT khách"
-        filters={<Select allowClear placeholder="Trạng thái" style={{ width: 150 }} value={list.params.status}
-          options={Object.entries(ORDER_STATUS).map(([value, [label]]) => ({ value, label }))} onChange={(status) => list.set({ status })} />}
-        actions={can(me, 'order:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Tạo đơn</Button>} />
-      <Modal title="Tạo đơn hàng" open={open} width={720} onOk={create} okText="Tạo đơn" okButtonProps={{ disabled: !contactId || !items.length }} onCancel={() => setOpen(false)} cancelText="Hủy" destroyOnHidden>
-        <Form layout="vertical">
-          <Form.Item label="Khách hàng" required>
-            <ContactSelect value={contactId} onChange={setContactId} />
-          </Form.Item>
-        </Form>
-        <Table size="small" rowKey="id" pagination={false} dataSource={products.data} scroll={{ y: 320 }}
-          columns={[
-            { title: 'Sản phẩm', dataIndex: 'name', render: (v, p) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · {stockText(p.stock)}</div></> },
-            { title: 'Đơn giá', dataIndex: 'priceVnd', align: 'right', width: 130, render: vnd },
-            { title: 'Số lượng', width: 110, render: (_, p) => <InputNumber size="small" min={0} max={p.stock ?? undefined} value={qty[p.id] ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: Number(v ?? 0) })} /> },
-          ]} />
-        <Typography.Paragraph style={{ marginTop: 12, textAlign: 'right' }}>Tạm tính: <b>{vnd(preview)}</b></Typography.Paragraph>
-      </Modal>
-      <Modal title={`Thanh toán đơn ${pay?.code ?? ''}`} open={!!pay} footer={null} onCancel={() => setPay(null)}>
-        {pay && <>
-          <Tag>{pay.provider}</Tag>
-          {pay.payUrl && <p style={{ marginTop: 12 }}><a href={pay.payUrl} target="_blank" rel="noreferrer">{pay.payUrl}</a></p>}
-          {pay.qrPayload && <Alert style={{ marginTop: 12, wordBreak: 'break-all' }} type="info" title="Chuỗi VietQR" description={pay.qrPayload} />}
+      <ListPage title="Đơn hàng" sub="Giá, VAT và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo" gridKey="orders" list={list} columns={columns}
+        searchPlaceholder="Mã đơn, tên hoặc SĐT khách" onRowClick={(r) => setOpen(r.id)}
+        above={<Space wrap style={{ marginBottom: 12 }} className="order-counts">
+          {chip('Nháp', counts.data?.draft, { status: 'draft', paymentStatus: undefined }, p.status === 'draft')}
+          {chip('Chờ giao', counts.data?.confirmed, { status: 'confirmed', paymentStatus: undefined }, p.status === 'confirmed')}
+          {chip('Đang giao', counts.data?.shipping, { status: 'shipping', paymentStatus: undefined }, p.status === 'shipping')}
+          {chip('Còn nợ', counts.data?.due, { paymentStatus: 'due', status: undefined }, p.paymentStatus === 'due', counts.data ? vnd(counts.data.dueVnd) : undefined)}
+        </Space>}
+        filters={<>
+          <Select allowClear placeholder="Trạng thái" style={{ width: 150 }} value={p.status} className="order-status-filter"
+            options={[{ value: 'open', label: 'Đang xử lý' }, ...Object.entries(ORDER_STATUS).map(([value, [label]]) => ({ value, label }))]} onChange={(status) => list.set({ status })} />
+          <Select allowClear placeholder="Thanh toán" style={{ width: 150 }} value={p.paymentStatus}
+            options={[{ value: 'due', label: 'Còn nợ' }, ...Object.entries(PAYMENT_STATUS).map(([value, [label]]) => ({ value, label }))]} onChange={(paymentStatus) => list.set({ paymentStatus })} />
+          <Select allowClear placeholder="Nguồn" style={{ width: 130 }} value={p.source} options={Object.entries(ORDER_SOURCE).map(([value, label]) => ({ value, label }))} onChange={(source) => list.set({ source })} />
+          <Select allowClear placeholder="Phụ trách" style={{ width: 130 }} value={p.owner} options={[{ value: 'me', label: 'Của tôi' }]} onChange={(owner) => list.set({ owner })} />
+          <DatePicker.RangePicker style={{ width: 240 }} format="DD/MM/YYYY" value={p.from && p.to ? [dayjs(p.from), dayjs(p.to)] : null}
+            onChange={(r) => list.set({ from: r?.[0]?.format('YYYY-MM-DD'), to: r?.[1]?.format('YYYY-MM-DD') })} />
         </>}
-      </Modal>
+        actions={can(me, 'order:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Tạo đơn</Button>} />
+      <CreateOrderDrawer open={creating} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); refresh(); setOpen(id) }} />
+      <OrderDrawer id={openId} onClose={() => setOpen(null)} onChanged={refresh} />
     </>
   )
 }

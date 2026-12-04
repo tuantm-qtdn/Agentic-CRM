@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit, auditable } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 import { paginate, type ListQuery, type Page } from './list';
-import { likeEsc } from './contacts';
+import { likeEsc, SPENT_ORDER_COND } from './contacts';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
 import { contactScope, type DataAccess } from './scope';
 
@@ -52,8 +52,8 @@ export async function getCompany(tx: Tx, id: string, access?: DataAccess) {
     .where('company_id', '=', id).where('deleted_at', 'is', null).where(contactScope(access)).orderBy('full_name').limit(500).execute();
   const ids = tx.selectFrom('contacts').select('id').where('company_id', '=', id).where('deleted_at', 'is', null);
   const orders = await tx.selectFrom('orders').where('contact_id', 'in', ids).select([
-    sql<string>`count(*) filter (where status in ('confirmed','paid','shipping','completed'))`.as('n'),
-    sql<string>`coalesce(sum(total_vnd) filter (where status in ('paid','shipping','completed')), 0)`.as('spent'),
+    sql<string>`count(*) filter (where status in ('confirmed','shipping','completed'))`.as('n'),
+    sql<string>`coalesce(sum(total_vnd) filter (where ${sql.raw(SPENT_ORDER_COND)}), 0)`.as('spent'),
   ]).executeTakeFirst();
   const deals = await tx.selectFrom('deals').innerJoin('pipeline_stages as s', 's.id', 'deals.stage_id')
     .where('deals.contact_id', 'in', ids).where('s.is_won', '=', false).where('s.is_lost', '=', false)
