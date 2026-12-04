@@ -1,9 +1,12 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { permissionsOf, signDevToken, type Principal } from '@crm/auth';
 import { withSystem, withTenant, type Db } from '@crm/db';
-import { getRole, getUserProfile, saveGridPref, saveUiPrefs, type GridPref } from '@crm/domain';
-import { Auth, CONFIG, DB, Public, type AppConfig } from '@crm/nest-common';
+import { getRole, getUserProfile, listMemberships, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
+import { ApiDoc, Auth, CONFIG, DB, NoTenant, Public, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
+
+const Membership = z.object({ tenantId: z.string().uuid(), tenantName: z.string(), tenantSlug: z.string(), userId: z.string().uuid(), role: z.string(), status: z.string() });
+const SelfSignup = SignupTenantInput.pick({ name: true, phone: true, industry: true }).extend({ ownerName: z.string().trim().min(1).max(120).optional() });
 
 const DevLogin = z.object({ tenantSlug: z.string().default('shop-demo'), email: z.string().email().default('chu@shop-demo.vn') });
 
@@ -23,6 +26,28 @@ export class AuthController {
     if (user.status === 'locked' || !user.active) throw new UnauthorizedException('Tài khoản đã bị khóa');
     const principal: Principal = { tenantId: tenant.id, userId: user.id, role: user.role, kind: 'user', email: user.email };
     return { token: await signDevToken(principal, this.cfg.AUTH_DEV_SECRET), user: { id: user.id, name: user.full_name, role: user.role }, tenant };
+  }
+
+  /** Các cửa hàng của tài khoản đang đăng nhập (để chọn hoặc chuyển cửa hàng, gửi kèm header X-Tenant-Id). */
+  @NoTenant() @Get('memberships')
+  @ApiDoc({ summary: 'Các cửa hàng mà tài khoản đang là thành viên', response: z.array(Membership) })
+  async memberships(@Auth() p: Principal) {
+    if (!p.accountId) return [];
+    return withSystem(this.db, (tx) => listMemberships(tx, p.accountId!));
+  }
+
+  /**
+   * Tự đăng ký cửa hàng mới (bật bằng SELF_SIGNUP=true). Người gọi đã đăng nhập (OIDC: email đã xác minh)
+   * và trở thành Chủ cửa hàng mới. Hệ thống bên ngoài dùng POST /provisioning/tenants.
+   */
+  @NoTenant() @Post('signup')
+  @ApiDoc({ summary: 'Tự đăng ký cửa hàng mới (khi bật SELF_SIGNUP)', body: SelfSignup })
+  async signup(@Auth() p: Principal, @Body() body: unknown) {
+    if (this.cfg.SELF_SIGNUP !== 'true') throw new ForbiddenException('Chưa mở tự đăng ký cửa hàng');
+    if (!p.email || (this.cfg.OIDC_JWKS_URL && !p.emailVerified)) throw new ForbiddenException('Cần đăng nhập bằng email đã xác minh');
+    const input = SelfSignup.parse(body ?? {});
+    const r = await withSystem(this.db, (tx) => signupTenant(tx, { ...input, ownerEmail: p.email!, ownerName: input.ownerName ?? p.email! }, { type: 'user', id: p.accountId ?? p.userId }));
+    return { tenant: r.tenant, owner: r.owner };
   }
 
   @Get('me')

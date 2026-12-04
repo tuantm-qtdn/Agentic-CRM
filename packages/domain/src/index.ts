@@ -20,3 +20,4 @@ export * from './audit';
 export * from './custom-fields';
 export * from './attachments';
 export * from './import-export';
+export * from './tenants';

@@ -4,11 +4,11 @@ import { Badge, Dropdown, Input, Layout, List, Menu, Modal, Popover, Spin } from
 import {
   ApiOutlined, BellOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
-  SearchOutlined, SettingOutlined, ShoppingCartOutlined, TeamOutlined,
+  SearchOutlined, SettingOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api } from './api'
-import { can, useAuth } from './auth'
+import { api, switchTenant } from './api'
+import { can, useAuth, type Membership } from './auth'
 import { getNumFmt, ROLE_LABEL, setNumFmt } from './format'
 import Login from './pages/Login'
 import { ThemeToggle } from './appearance'
@@ -40,6 +40,7 @@ const AdminRoles = lazy(() => import('./pages/admin/Roles'))
 const AdminBranches = lazy(() => import('./pages/admin/Branches'))
 const AdminAuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
 const AdminCustomFields = lazy(() => import('./pages/admin/CustomFields'))
+const AdminStore = lazy(() => import('./pages/admin/StoreSettings'))
 const OidcCallback = lazy(() => import('./pages/OidcCallback'))
 
 const { Sider } = Layout
@@ -131,8 +132,8 @@ function buildMenu(me: any): MenuNode[] {
       ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký lượt chạy' }] : []),
     ] }] : []),
     ...(has('user:manage') || has('integration:configure') || has('audit:read') || has('settings:manage') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
-      ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh' }] : []),
-      ...(has('settings:manage') ? [{ key: '/admin/custom-fields', label: 'Trường tùy biến' }] : []),
+      ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh và nhóm' }] : []),
+      ...(has('settings:manage') ? [{ key: '/admin/store', label: 'Thông tin cửa hàng' }, { key: '/admin/custom-fields', label: 'Trường tùy biến' }] : []),
       ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
       ...(has('audit:read') ? [{ key: '/admin/audit-logs', label: 'Nhật ký thao tác' }] : []),
     ] }] : []),
@@ -146,6 +147,9 @@ export default function App() {
   const [mobile, setMobile] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
+  // Các cửa hàng của tài khoản: có từ 2 trở lên thì hiện mục chuyển cửa hàng
+  const [stores, setStores] = useState<Membership[]>([])
+  useEffect(() => { if (me?.kind === 'user') api.get('/auth/memberships').then((r) => setStores(r.data)).catch(() => {}) }, [me?.tenantId])
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen(true) } }
     document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h)
@@ -196,6 +200,12 @@ export default function App() {
           { key: 'h', type: 'group', label: 'Tài khoản', children: [
             { key: 'ap', icon: <BgColorsOutlined />, label: 'Giao diện (sáng, tối, tùy chỉnh)', onClick: () => setApOpen(true) },
           ] },
+          ...(stores.length > 1 ? [{ key: 'st', type: 'group' as const, label: 'Cửa hàng', children: stores.map((m) => ({
+            key: `st_${m.tenantId}`, label: m.tenantName,
+            icon: m.tenantId === me.tenantId ? <CheckOutlined style={{ color: 'var(--p)' }} /> : <SwapOutlined />,
+            // Đổi cửa hàng: nhớ lựa chọn rồi tải lại từ trang chủ để không còn dữ liệu của cửa hàng cũ
+            onClick: () => { if (m.tenantId !== me.tenantId) { switchTenant(m.tenantId); window.location.href = '/' } },
+          })) }] : []),
           { key: 'nf', type: 'group', label: 'Định dạng số', children: ([['vi', '1.234.567,89 (phẩy thập phân)'], ['en', '1,234,567.89 (chấm thập phân)']] as const).map(([k, l]) => ({
             key: `nf_${k}`, icon: getNumFmt() === k ? <CheckOutlined style={{ color: 'var(--p)' }} /> : <span style={{ display: 'inline-block', width: 14 }} />, label: l,
             onClick: () => { if (getNumFmt() !== k) { setNumFmt(k); window.location.reload() } },
@@ -266,6 +276,7 @@ export default function App() {
               <Route path="/admin/users" element={<AdminUsers />} />
               <Route path="/admin/roles" element={<AdminRoles />} />
               <Route path="/admin/branches" element={<AdminBranches />} />
+              <Route path="/admin/store" element={<AdminStore />} />
               <Route path="/admin/custom-fields" element={<AdminCustomFields />} />
               <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
               <Route path="/login" element={<Navigate to={home} />} />

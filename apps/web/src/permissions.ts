@@ -6,13 +6,14 @@ export const PERMISSION_GROUPS: { group: string; items: [string, string][] }[] =
   { group: 'Hộp thư', items: [['conversation:read', 'Xem hội thoại'], ['conversation:reply', 'Trả lời khách']] },
   { group: 'Công việc', items: [['task:read', 'Xem'], ['task:write', 'Thêm, sửa']] },
   { group: 'AI Agent', items: [['agent:read_logs', 'Xem nhật ký'], ['agent:approve', 'Duyệt hành động'], ['agent:configure', 'Cấu hình agent']] },
-  { group: 'Quản trị', items: [['report:read', 'Xem báo cáo'], ['user:manage', 'Người dùng, vai trò, chi nhánh'], ['integration:configure', 'Cấu hình tích hợp'], ['compliance:manage', 'Quản lý dữ liệu cá nhân'], ['audit:read', 'Xem nhật ký thao tác'], ['settings:manage', 'Cấu hình trường tùy biến']] },
+  { group: 'Quản trị', items: [['report:read', 'Xem báo cáo'], ['user:manage', 'Người dùng, nhóm'], ['integration:configure', 'Cấu hình tích hợp'], ['compliance:manage', 'Quản lý dữ liệu cá nhân'], ['audit:read', 'Xem nhật ký thao tác'], ['settings:manage', 'Cài đặt cửa hàng, vai trò, chi nhánh, trường tùy biến']] },
 ]
 
 export const SCOPE_LABEL: Record<string, string> = {
-  all: 'Toàn cửa hàng', branch: 'Chi nhánh của mình', own: 'Khách mình phụ trách',
+  all: 'Toàn cửa hàng', branch: 'Chi nhánh của mình', team: 'Nhóm của mình', own: 'Khách mình phụ trách',
 }
 
 export const USER_STATUS: Record<string, [string, string]> = {
-  invited: ['Đã mời', 'processing'], active: ['Đang hoạt động', 'success'], locked: ['Đã khóa', 'error'],
+  invited: ['Đã mời', 'processing'], expired: ['Lời mời hết hạn', 'warning'], active: ['Đang hoạt động', 'success'],
+  locked: ['Đã khóa', 'error'], left: ['Đã nghỉ việc', 'default'],
 }

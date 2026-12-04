@@ -8,9 +8,22 @@ type Id = Generated<string>;
 
 interface TenantScoped { tenant_id: string; id: Id }
 
-export interface TenantsTable { id: Id; slug: string; name: string; plan: Generated<string>; cell: Generated<string>; status: Generated<string>; created_at: Generated<Date> }
+export interface TenantsTable {
+  id: Id; slug: string; name: string; plan: Generated<string>; cell: Generated<string>; status: Generated<string>; created_at: Generated<Date>;
+  external_ref: Generated<string | null>; industry: Generated<string | null>; phone: Generated<string | null>; address: Generated<string | null>;
+  timezone: Generated<string>; business_hours: Generated<Json>; trial_ends_at: TsOpt; updated_at: Generated<Date>;
+}
+/** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
+export interface AccountsTable { id: Id; email: string; full_name: string; oidc_subject: Generated<string | null>; created_at: Generated<Date>; last_login_at: TsOpt }
+export interface ServiceKeysTable { id: Id; name: string; key_hash: string; scopes: Generated<string[]>; created_at: Generated<Date>; last_used_at: TsOpt; revoked_at: TsOpt }
+export interface TeamsTable extends TenantScoped { branch_id: string; name: string; leader_id: string | null; created_at: Generated<Date> }
+export interface HandoversTable extends TenantScoped { from_user: string; to_user: string; counts: Generated<Json>; created_by: string; created_at: Generated<Date> }
 export interface BranchesTable extends TenantScoped { name: string; created_at: Generated<Date> }
-export interface UsersTable extends TenantScoped { email: string; full_name: string; role: string; branch_id: string | null; external_id: string | null; active: Generated<boolean>; phone: Generated<string | null>; status: Generated<string>; invited_at: TsOpt; last_login_at: TsOpt; ui_prefs: Generated<Json>; grid_prefs: Generated<Json>; created_at: Generated<Date> }
+export interface UsersTable extends TenantScoped {
+  email: string; full_name: string; role: string; branch_id: string | null; external_id: string | null; active: Generated<boolean>; phone: Generated<string | null>; status: Generated<string>; invited_at: TsOpt; last_login_at: TsOpt; ui_prefs: Generated<Json>; grid_prefs: Generated<Json>; created_at: Generated<Date>;
+  account_id: Generated<string | null>; team_id: Generated<string | null>; invited_by: Generated<string | null>; invite_expires_at: TsOpt;
+  left_at: TsOpt; handover_to: Generated<string | null>;
+}
 export interface RolesTable { tenant_id: string; key: string; name: string; description: string | null; permissions: string[]; data_scope: Generated<string>; is_system: Generated<boolean>; updated_at: Generated<Date> }
 export interface CompaniesTable extends TenantScoped { name: string; tax_code: string | null; custom: Generated<Json>; created_at: Generated<Date> }
 export interface ContactsTable extends TenantScoped {
@@ -56,7 +69,11 @@ export interface ProcessedEventsTable { tenant_id: string; consumer: string; eve
 
 export interface Database {
   tenants: TenantsTable;
+  accounts: AccountsTable;
+  service_keys: ServiceKeysTable;
   branches: BranchesTable;
+  teams: TeamsTable;
+  handovers: HandoversTable;
   users: UsersTable;
   roles: RolesTable;
   companies: CompaniesTable;

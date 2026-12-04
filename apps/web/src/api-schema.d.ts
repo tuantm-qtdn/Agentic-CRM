@@ -39,7 +39,7 @@ export interface paths {
         put?: never;
         /**
          * createBranch
-         * @description Quyền cần có: `user:manage`
+         * @description Quyền cần có: `settings:manage`
          */
         post: operations["admin_createBranch"];
         delete?: never;
@@ -60,14 +60,14 @@ export interface paths {
         post?: never;
         /**
          * deleteBranch
-         * @description Quyền cần có: `user:manage`
+         * @description Quyền cần có: `settings:manage`
          */
         delete: operations["admin_deleteBranch"];
         options?: never;
         head?: never;
         /**
          * updateBranch
-         * @description Quyền cần có: `user:manage`
+         * @description Quyền cần có: `settings:manage`
          */
         patch: operations["admin_updateBranch"];
         trace?: never;
@@ -162,18 +162,66 @@ export interface paths {
         get?: never;
         /**
          * saveRole
-         * @description Quyền cần có: `user:manage`
+         * @description Quyền cần có: `settings:manage`
          */
         put: operations["admin_saveRole"];
         post?: never;
         /**
          * deleteRole
-         * @description Quyền cần có: `user:manage`
+         * @description Quyền cần có: `settings:manage`
          */
         delete: operations["admin_deleteRole"];
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * teams
+         * @description Quyền cần có: `user:manage`
+         */
+        get: operations["admin_teams"];
+        put?: never;
+        /**
+         * Tạo nhóm trong chi nhánh
+         * @description Quyền cần có: `user:manage`
+         */
+        post: operations["admin_createTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/teams/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Xóa nhóm (thành viên rời nhóm)
+         * @description Quyền cần có: `user:manage`
+         */
+        delete: operations["admin_deleteTeam"];
+        options?: never;
+        head?: never;
+        /**
+         * Sửa nhóm
+         * @description Quyền cần có: `user:manage`
+         */
+        patch: operations["admin_updateTeam"];
         trace?: never;
     };
     "/api/v1/admin/users": {
@@ -190,7 +238,7 @@ export interface paths {
         get: operations["admin_users"];
         put?: never;
         /**
-         * invite
+         * Mời nhân viên (lời mời hết hạn sau 7 ngày)
          * @description Quyền cần có: `user:manage`
          */
         post: operations["admin_invite"];
@@ -214,10 +262,70 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * updateUser
+         * Sửa nhân viên: vai trò, chi nhánh, nhóm, khóa/mở khóa
          * @description Quyền cần có: `user:manage`
          */
         patch: operations["admin_updateUser"];
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xem trước số bản ghi sẽ bàn giao khi nhân viên nghỉ việc
+         * @description Quyền cần có: `user:manage`
+         */
+        get: operations["admin_handover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/offboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cho nhân viên nghỉ việc: bàn giao khách, lead, deal, việc, hội thoại rồi khóa vĩnh viễn
+         * @description Quyền cần có: `user:manage`
+         */
+        post: operations["admin_offboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/resend-invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi lại lời mời, gia hạn thêm 7 ngày
+         * @description Quyền cần có: `user:manage`
+         */
+        post: operations["admin_resendInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/agent-runs": {
@@ -455,6 +563,40 @@ export interface paths {
         /** uiPrefs */
         put: operations["auth_uiPrefs"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Các cửa hàng mà tài khoản đang là thành viên */
+        get: operations["auth_memberships"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tự đăng ký cửa hàng mới (khi bật SELF_SIGNUP) */
+        post: operations["auth_signup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -998,6 +1140,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/provisioning/tenants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tạo cửa hàng mới (hệ thống bên ngoài, header X-Service-Key) */
+        post: operations["provisioning_createTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/tenant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thông tin cửa hàng hiện tại */
+        get: operations["settings_tenant"];
+        /**
+         * Sửa thông tin cửa hàng: tên, ngành, liên hệ, múi giờ, giờ làm việc
+         * @description Quyền cần có: `settings:manage`
+         */
+        put: operations["settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks": {
         parameters: {
             query?: never;
@@ -1425,6 +1605,141 @@ export interface operations {
             };
         };
     };
+    admin_teams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_createTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    branchId: string;
+                    name: string;
+                    leaderId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_deleteTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_updateTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    branchId: string;
+                    name: string;
+                    leaderId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     admin_users: {
         parameters: {
             query?: never;
@@ -1459,7 +1774,19 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    fullName: string;
+                    phone?: string | null;
+                    role: string;
+                    branchId?: string | null;
+                    teamId?: string | null;
+                };
+            };
+        };
         responses: {
             /** @description Thành công */
             201: {
@@ -1488,10 +1815,124 @@ export interface operations {
             };
             cookie?: never;
         };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fullName?: string;
+                    phone?: string | null;
+                    role?: string;
+                    branchId?: string | null;
+                    teamId?: string | null;
+                    /** @enum {string} */
+                    status?: "active" | "locked";
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_handover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
         requestBody?: never;
         responses: {
             /** @description Thành công */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        contacts: number;
+                        leads: number;
+                        deals: number;
+                        tasks: number;
+                        conversations: number;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_offboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    handoverTo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_resendInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1934,6 +2375,80 @@ export interface operations {
         responses: {
             /** @description Thành công */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    auth_memberships: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        tenantId: string;
+                        tenantName: string;
+                        tenantSlug: string;
+                        /** Format: uuid */
+                        userId: string;
+                        role: string;
+                        status: string;
+                    }[];
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    auth_signup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    phone?: string | null;
+                    industry?: string | null;
+                    ownerName?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3048,6 +3563,248 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    provisioning_createTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: email */
+                    ownerEmail: string;
+                    ownerName: string;
+                    phone?: string | null;
+                    industry?: string | null;
+                    externalRef?: string | null;
+                    plan?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description false = cửa hàng đã tạo từ lần gọi trước với cùng externalRef */
+                        created: boolean;
+                        tenant: {
+                            /** Format: uuid */
+                            id: string;
+                            slug: string;
+                            name: string;
+                        };
+                        owner: {
+                            /** Format: uuid */
+                            id: string;
+                            email: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    settings_tenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        slug: string;
+                        name: string;
+                        plan: string;
+                        status: string;
+                        industry: string | null;
+                        phone: string | null;
+                        address: string | null;
+                        timezone: string;
+                        business_hours: {
+                            mon?: [
+                                string,
+                                string
+                            ];
+                            tue?: [
+                                string,
+                                string
+                            ];
+                            wed?: [
+                                string,
+                                string
+                            ];
+                            thu?: [
+                                string,
+                                string
+                            ];
+                            fri?: [
+                                string,
+                                string
+                            ];
+                            sat?: [
+                                string,
+                                string
+                            ];
+                            sun?: [
+                                string,
+                                string
+                            ];
+                        };
+                        trial_ends_at: string | null;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    industry?: string | null;
+                    phone?: string | null;
+                    address?: string | null;
+                    timezone?: string;
+                    businessHours?: {
+                        mon?: [
+                            string,
+                            string
+                        ];
+                        tue?: [
+                            string,
+                            string
+                        ];
+                        wed?: [
+                            string,
+                            string
+                        ];
+                        thu?: [
+                            string,
+                            string
+                        ];
+                        fri?: [
+                            string,
+                            string
+                        ];
+                        sat?: [
+                            string,
+                            string
+                        ];
+                        sun?: [
+                            string,
+                            string
+                        ];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        slug: string;
+                        name: string;
+                        plan: string;
+                        status: string;
+                        industry: string | null;
+                        phone: string | null;
+                        address: string | null;
+                        timezone: string;
+                        business_hours: {
+                            mon?: [
+                                string,
+                                string
+                            ];
+                            tue?: [
+                                string,
+                                string
+                            ];
+                            wed?: [
+                                string,
+                                string
+                            ];
+                            thu?: [
+                                string,
+                                string
+                            ];
+                            fri?: [
+                                string,
+                                string
+                            ];
+                            sat?: [
+                                string,
+                                string
+                            ];
+                            sun?: [
+                                string,
+                                string
+                            ];
+                        };
+                        trial_ends_at: string | null;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
             };
             /** @description Lỗi */
             default: {
