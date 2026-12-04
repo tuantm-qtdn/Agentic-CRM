@@ -128,7 +128,7 @@ export const temperatureOf = (score: number | null, s: SalesSettings['scoring'])
 /** Điểm theo quy tắc từ dữ liệu trong DB (không tin client), cộng điểm agent A2 (tối đa ±20). */
 export async function computeLeadScore(tx: Tx, leadId: string, s: SalesSettings['scoring']) {
   const l = await tx.selectFrom('leads as l').innerJoin('contacts as c', 'c.id', 'l.contact_id')
-    .select(['l.source', 'l.need', 'l.estimated_value_vnd', 'l.inquiry_count', 'l.ai_score_delta', 'c.phone', 'c.email', 'c.id as contact_id'])
+    .select(['l.source', 'l.need', 'l.estimated_value_vnd', 'l.inquiry_count', 'l.ai_score_delta', 'l.ai_score_reason', 'c.phone', 'c.email', 'c.id as contact_id'])
     .where('l.id', '=', leadId).executeTakeFirstOrThrow();
   const parts: ScorePart[] = [];
   const add = (label: string, points: number) => { if (points) parts.push({ label, points }); };
@@ -143,12 +143,12 @@ export async function computeLeadScore(tx: Tx, leadId: string, s: SalesSettings[
   const recent = await tx.selectFrom('messages as m').innerJoin('conversations as cv', 'cv.id', 'm.conversation_id').select('m.id')
     .where('cv.contact_id', '=', l.contact_id).where('m.direction', '=', 'in').where('m.created_at', '>', new Date(Date.now() - 7 * 86_400_000)).limit(1).executeTakeFirst();
   if (recent) add('Khách nhắn trong 7 ngày qua', s.engaged);
-  if (l.ai_score_delta) add('Nhận xét của AI', Math.max(-20, Math.min(20, l.ai_score_delta)));
+  if (l.ai_score_delta) add(l.ai_score_reason ? `AI: ${l.ai_score_reason}` : 'Nhận xét của AI', Math.max(-20, Math.min(20, l.ai_score_delta)));
   const score = Math.max(0, Math.min(100, parts.reduce((a, p) => a + p.points, 0)));
   const reason = [...parts].sort((a, b) => b.points - a.points).slice(0, 3).map((p) => p.label).join(', ');
   return { score, parts, reason };
 }
-async function rescore(tx: Tx, leadId: string, s: SalesSettings) {
+export async function rescore(tx: Tx, leadId: string, s: SalesSettings) {
   const r = await computeLeadScore(tx, leadId, s.scoring);
   await tx.updateTable('leads').set({ score: r.score, score_reason: r.reason, score_breakdown: json(r.parts) }).where('id', '=', leadId).execute();
   return r;

@@ -12,3 +12,29 @@ export function salesChatPrompt(p: { shopName: string; persona?: string; knowled
     ...p.knowledge.map((k) => `- ${k}`),
   ].filter(Boolean).join('\n');
 }
+
+/** Dấu nhận biết yêu cầu chấm điểm lead (A2), dùng cho kịch bản giả lập và eval. */
+export const LEAD_SCORING_MARKER = '[cham-diem-lead]';
+
+/** Prompt cho Agent chấm điểm lead (A2, Q3): chỉ đề xuất cộng hoặc trừ tối đa 20 điểm kèm một câu lý do. */
+export function leadScoringPrompt(): string {
+  return [
+    `${LEAD_SCORING_MARKER} Bạn là trợ lý phân tích bán hàng cho cửa hàng Việt Nam.`,
+    'Đọc thông tin lead và các tin nhắn gần đây, đánh giá khách có ý định mua thật hay không.',
+    'Điểm quy tắc đã tính sẵn (nguồn, SĐT, nhu cầu, giá trị). Bạn chỉ đề xuất điều chỉnh từ -20 đến +20:',
+    '- Cộng khi khách hỏi giá cụ thể, số lượng, thời gian giao, địa chỉ, cách thanh toán, hoặc giục.',
+    '- Trừ khi khách chỉ hỏi chung chung, nói để sau, chê đắt, hoặc là spam.',
+    '- 0 nếu không đủ thông tin.',
+    'Không bịa thông tin. Không đề xuất giao cho ai, không đổi trạng thái.',
+    'Chỉ trả về một JSON duy nhất: {"delta": <số nguyên -20..20>, "reason": "<một câu tiếng Việt dưới 120 ký tự>"}',
+  ].join('\n');
+}
+
+/** Nội dung gửi kèm cho A2. */
+export function leadScoringInput(ctx: { facts: string[]; messages: { from: 'Khách' | 'Shop'; text: string }[] }): string {
+  return [
+    'Thông tin lead:', ...ctx.facts.map((f) => `- ${f}`),
+    ctx.messages.length ? 'Tin nhắn gần đây (cũ đến mới):' : 'Chưa có tin nhắn.',
+    ...ctx.messages.map((m) => `${m.from}: ${m.text}`),
+  ].join('\n');
+}

@@ -47,7 +47,7 @@ export interface ContactIdentitiesTable extends TenantScoped { contact_id: strin
 export interface TimelineEventsTable extends TenantScoped { contact_id: string; kind: string; ref_id: string | null; summary: string; actor_type: Generated<string>; actor_id: string | null; occurred_at: Generated<Date> }
 export interface LeadsTable extends TenantScoped {
   contact_id: string; source: string; status: Generated<string>; score: number | null; score_reason: string | null; owner_id: string | null; created_at: Generated<Date>;
-  need: Generated<string | null>; estimated_value_vnd: Generated<string | null>; branch_id: Generated<string | null>; score_breakdown: Generated<Json>; ai_score_delta: Generated<number>;
+  need: Generated<string | null>; estimated_value_vnd: Generated<string | null>; branch_id: Generated<string | null>; score_breakdown: Generated<Json>; ai_score_delta: Generated<number>; ai_score_reason: Generated<string | null>; ai_scored_at: TsOpt;
   inquiry_count: Generated<number>; last_inquiry_at: Generated<Date>; assigned_at: TsOpt; assignment_rule_id: Generated<string | null>;
   first_contact_due_at: TsOpt; first_contacted_at: TsOpt; sla_reminded_at: TsOpt; sla_reassigned_at: TsOpt;
   disqualify_reason_id: Generated<string | null>; disqualify_note: Generated<string | null>; converted_deal_id: Generated<string | null>; converted_order_id: Generated<string | null>;

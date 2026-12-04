@@ -28,6 +28,7 @@ const Duplicates = lazy(() => import('./pages/Duplicates'))
 const Privacy = lazy(() => import('./pages/Privacy'))
 const Leads = lazy(() => import('./pages/Leads'))
 const Pipeline = lazy(() => import('./pages/Pipeline'))
+const SalesReports = lazy(() => import('./pages/sales/Reports'))
 const Orders = lazy(() => import('./pages/Orders'))
 const Products = lazy(() => import('./pages/Products'))
 const Tasks = lazy(() => import('./pages/Tasks'))
@@ -152,6 +153,7 @@ function buildMenu(me: any): MenuNode[] {
     ...(has('lead:read') || has('deal:read') ? [{ key: 'grp-sales', icon: <FundOutlined />, label: 'Bán hàng', children: [
       ...(has('lead:read') ? [{ key: '/sales/leads', label: 'Lead' }] : []),
       ...(has('deal:read') ? [{ key: '/sales/pipeline', label: 'Cơ hội (pipeline)' }] : []),
+      ...(has('report:read') ? [{ key: '/sales/reports', label: 'Báo cáo bán hàng' }] : []),
     ] }] : []),
     ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
       { key: '/orders', label: 'Đơn hàng' },
@@ -304,6 +306,7 @@ export default function App() {
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/sales/leads" element={<Leads />} />
               <Route path="/sales/pipeline" element={<Pipeline />} />
+              <Route path="/sales/reports" element={<SalesReports />} />
               <Route path="/orders" element={<Orders />} />
               <Route path="/products" element={<Products />} />
               <Route path="/tasks" element={<Tasks />} />

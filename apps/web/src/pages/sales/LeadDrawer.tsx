@@ -109,8 +109,7 @@ export function LeadDrawer({ id, pickers, onClose, onChanged }: { id: string | n
         <Typography.Title level={5} style={{ marginTop: 20 }}>Vì sao điểm {l.score ?? 0}</Typography.Title>
         {breakdown.length ? (
           <div className="lead-breakdown">
-            {breakdown.map((b, i) => <div key={i} className="lead-breakdown-row"><span>{b.label}</span><b>+{b.points}</b></div>)}
-            {!!l.ai_score_delta && <div className="lead-breakdown-row"><span>AI điều chỉnh</span><b>{l.ai_score_delta > 0 ? '+' : ''}{l.ai_score_delta}</b></div>}
+            {breakdown.map((b, i) => <div key={i} className="lead-breakdown-row"><span>{b.label}</span><b>{b.points > 0 ? '+' : ''}{b.points}</b></div>)}
           </div>
         ) : <Typography.Text type="secondary">Chưa có thông tin để chấm điểm</Typography.Text>}
         <Typography.Title level={5} style={{ marginTop: 20 }}>Lịch sử</Typography.Title>
