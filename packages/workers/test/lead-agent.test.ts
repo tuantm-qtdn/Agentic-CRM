@@ -35,6 +35,9 @@ describe.skipIf(!url)('A2 chấm điểm lead qua gateway (cần TEST_DATABASE_U
     const { lead } = await run((tx) => captureLead(tx, tenantId, { contactId, source: 'zalo' }, owner));
     const ev = createEvent({ type: Topics.LeadCreated, tenantId, data: { leadId: lead.id, contactId } });
 
+    // Test khác (flow.test) có thể đang chạy relay và agent trên cùng DB: đánh dấu sự kiện của cửa hàng này đã phát
+    // trước khi bật agent, để chỉ có lời gọi trực tiếp dưới đây chấm điểm.
+    await withSystem(db, (tx) => tx.updateTable('outbox').set({ published_at: new Date() }).where('tenant_id', '=', tenantId).where('published_at', 'is', null).execute());
     const before = mock.calls.length;
     await handleLeadScoringEvent(deps(), ev);
     expect(mock.calls.length).toBe(before);
@@ -49,8 +52,8 @@ describe.skipIf(!url)('A2 chấm điểm lead qua gateway (cần TEST_DATABASE_U
     expect(after.score).toBe((lead.score as number) + 20);
     expect(after.status).toBe(lead.status);
     expect(after.owner_id).toBe(lead.owner_id);
-    const runRow = await run((tx) => tx.selectFrom('agent_runs').selectAll().where('agent_key', '=', 'lead_nurture').orderBy('started_at', 'desc').executeTakeFirstOrThrow());
-    expect(runRow.status).toBe('completed');
+    const runs = await run((tx) => tx.selectFrom('agent_runs').select(['status', 'output']).where('agent_key', '=', 'lead_nurture').execute());
+    expect(runs).toEqual([{ status: 'completed', output: { delta: 20, reason: after.ai_score_reason } }]);
 
     // Cùng sự kiện lần hai: bỏ qua (idempotent); tin mới ngay sau đó: chưa chấm lại (cách 10 phút)
     await handleLeadScoringEvent(deps(), createEvent({ type: Topics.MessageReceived, tenantId, data: { contactId, conversationId, messageId: lead.id, channel: 'zalo', text: 'ok' } }));
