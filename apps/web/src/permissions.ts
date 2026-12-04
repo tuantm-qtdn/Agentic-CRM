@@ -1,6 +1,6 @@
 /** Nhãn tiếng Việt cho mã quyền của @crm/auth, nhóm theo phân hệ (dùng ở màn hình Vai trò & quyền). */
 export const PERMISSION_GROUPS: { group: string; items: [string, string][] }[] = [
-  { group: 'Khách hàng', items: [['contact:read', 'Xem'], ['contact:write', 'Thêm, sửa'], ['contact:delete', 'Xóa'], ['contact:export', 'Xuất Excel'], ['contact:import', 'Nhập Excel']] },
+  { group: 'Khách hàng', items: [['contact:read', 'Xem'], ['contact:write', 'Thêm, sửa'], ['contact:delete', 'Xóa'], ['contact:export', 'Xuất Excel'], ['contact:import', 'Nhập Excel'], ['contact:merge', 'Gộp hồ sơ trùng'], ['segment:manage', 'Phân khúc dùng chung']] },
   { group: 'Bán hàng', items: [['lead:read', 'Xem lead'], ['lead:write', 'Thêm, sửa lead'], ['deal:read', 'Xem cơ hội'], ['deal:write', 'Thêm, sửa cơ hội']] },
   { group: 'Đơn hàng & thanh toán', items: [['order:read', 'Xem đơn'], ['order:write', 'Tạo, sửa đơn'], ['payment:read', 'Xem thanh toán'], ['payment:refund', 'Hoàn tiền']] },
   { group: 'Hộp thư', items: [['conversation:read', 'Xem hội thoại'], ['conversation:reply', 'Trả lời khách']] },

@@ -46,7 +46,7 @@ function styleHeader(ws: ExcelJS.Worksheet) {
 async function toBuffer(wb: ExcelJS.Workbook) { return Buffer.from(await wb.xlsx.writeBuffer()); }
 
 /** Xuất khách hàng theo đúng bộ lọc/tìm kiếm/sắp xếp đang xem, trong phạm vi dữ liệu của người xuất. */
-export async function exportContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess) {
+export async function exportContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess, userId?: string) {
   const defs = await listCustomFields(tx, 'contact');
   const cols = [...BASE_COLS, ...customCols(defs), { header: 'Ngày tạo', key: 'createdAt', width: 18, get: (r: any) => new Date(r.created_at) }];
   const wb = new ExcelJS.Workbook();
@@ -58,7 +58,7 @@ export async function exportContacts(tx: Tx, query: ListQuery, filter: z.infer<t
   const pageSize = 1000;
   let total = 0;
   for (let page = 1; total < EXPORT_MAX_ROWS; page++) {
-    const p = await listContacts(tx, { ...query, page, pageSize }, filter, access);
+    const p = await listContacts(tx, { ...query, page, pageSize }, filter, access, userId);
     for (const r of p.items) ws.addRow(cols.map((c) => c.get({ ...r, owner_email: r.owner_id ? owners.get(r.owner_id as string) : null })));
     total += p.items.length;
     if (p.items.length < pageSize) break;

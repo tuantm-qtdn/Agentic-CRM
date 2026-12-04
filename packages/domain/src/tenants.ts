@@ -91,9 +91,11 @@ export const UpdateTenantInput = z.object({
   address: z.string().trim().max(300).nullish(),
   timezone: z.string().trim().refine((tz) => { try { new Intl.DateTimeFormat('vi', { timeZone: tz }); return true; } catch { return false; } }, 'Múi giờ không hợp lệ').optional(),
   businessHours: BusinessHours.optional(),
+  /** Tự gộp hồ sơ trùng chắc chắn (cùng SĐT hoặc email); tắt thì mọi cặp trùng chờ người duyệt. */
+  autoMergeDuplicates: z.boolean().optional(),
 });
 
-const tenantColumns = ['id', 'slug', 'name', 'plan', 'status', 'industry', 'phone', 'address', 'timezone', 'business_hours', 'trial_ends_at', 'created_at', 'updated_at'] as const;
+const tenantColumns = ['id', 'slug', 'name', 'plan', 'status', 'industry', 'phone', 'address', 'timezone', 'business_hours', 'trial_ends_at', 'created_at', 'updated_at', 'auto_merge_duplicates'] as const;
 
 /** Thông tin cửa hàng hiện tại (RLS chỉ cho thấy tenant của mình). */
 export async function getTenantSettings(tx: Tx) {
@@ -111,6 +113,7 @@ export async function updateTenantSettings(tx: Tx, tenantId: string, input: z.in
   if (input.address !== undefined) set.address = input.address ?? null;
   if (input.timezone !== undefined) set.timezone = input.timezone;
   if (input.businessHours !== undefined) set.business_hours = json(input.businessHours);
+  if (input.autoMergeDuplicates !== undefined) set.auto_merge_duplicates = input.autoMergeDuplicates;
   const after = await tx.updateTable('tenants').set(set).where('id', '=', tenantId).returning([...tenantColumns]).executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, 'tenant.update', 'tenants', tenantId, before, after);
   return after;

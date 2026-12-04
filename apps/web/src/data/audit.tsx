@@ -2,7 +2,10 @@ import { Descriptions, Drawer, Table, Tag, Typography } from 'antd'
 import { dt } from '../format'
 
 export const ACTION_LABEL: Record<string, string> = {
-  'contact.create': 'Tạo khách', 'contact.update': 'Sửa khách',
+  'contact.create': 'Tạo khách', 'contact.update': 'Sửa khách', 'contact.merge': 'Gộp hồ sơ', 'contact.merge_undo': 'Hoàn tác gộp', 'contact.duplicate_dismiss': 'Đánh dấu không trùng',
+  'company.create': 'Tạo công ty', 'company.update': 'Sửa công ty', 'company.delete': 'Xóa công ty',
+  'segment.create': 'Tạo phân khúc', 'segment.update': 'Sửa phân khúc', 'segment.delete': 'Xóa phân khúc',
+  'tenant.update': 'Sửa thông tin cửa hàng',
   'user.invite': 'Mời nhân viên', 'user.update': 'Sửa người dùng',
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xóa vai trò', 'role.reset': 'Đưa vai trò về mặc định',
   'branch.create': 'Tạo chi nhánh', 'branch.update': 'Sửa chi nhánh', 'branch.delete': 'Xóa chi nhánh',
@@ -12,7 +15,7 @@ export const ACTION_LABEL: Record<string, string> = {
 }
 
 export const ENTITY_LABEL: Record<string, string> = {
-  contacts: 'Khách hàng', contact: 'Khách hàng', users: 'Người dùng', roles: 'Vai trò', branches: 'Chi nhánh',
+  contacts: 'Khách hàng', contact: 'Khách hàng', companies: 'Công ty', segments: 'Phân khúc', users: 'Người dùng', roles: 'Vai trò', branches: 'Chi nhánh',
   custom_field_defs: 'Trường tùy biến', agent_configs: 'Cấu hình agent', approval_requests: 'Duyệt AI',
   lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', task: 'Công việc', company: 'Công ty',
 }

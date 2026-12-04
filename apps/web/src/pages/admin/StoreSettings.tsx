@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Button, Card, Checkbox, Descriptions, Form, Input, Select, Space, TimePicker } from 'antd'
+import { Button, Card, Checkbox, Descriptions, Form, Input, Select, Space, Switch, TimePicker } from 'antd'
 import dayjs from 'dayjs'
 import { api, call } from '../../api'
 import { useAuth } from '../../auth'
@@ -17,6 +17,7 @@ const FMT = 'HH:mm'
 type Settings = {
   id: string; slug: string; name: string; plan: string; status: string; industry: string | null; phone: string | null; address: string | null
   timezone: string; business_hours: Partial<Record<Day, [string, string]>>; trial_ends_at: string | null; created_at: string
+  auto_merge_duplicates: boolean
 }
 
 /** Thông tin cửa hàng (M1-09): tên, ngành, liên hệ, múi giờ, giờ làm việc dùng cho agent và SLA. */
@@ -27,7 +28,7 @@ export default function StoreSettings() {
   useEffect(() => {
     if (!data) return
     form.setFieldsValue({
-      name: data.name, industry: data.industry ?? undefined, phone: data.phone ?? '', address: data.address ?? '', timezone: data.timezone,
+      name: data.name, autoMergeDuplicates: data.auto_merge_duplicates, industry: data.industry ?? undefined, phone: data.phone ?? '', address: data.address ?? '', timezone: data.timezone,
       hours: Object.fromEntries(DAYS.map(([k]) => {
         const h = data.business_hours?.[k]
         return [k, { open: !!h, range: h ? [dayjs(h[0], FMT), dayjs(h[1], FMT)] : [dayjs('08:00', FMT), dayjs('17:30', FMT)] }]
@@ -39,7 +40,7 @@ export default function StoreSettings() {
     const businessHours = Object.fromEntries(DAYS.filter(([k]) => v.hours[k]?.open && v.hours[k]?.range)
       .map(([k]) => [k, [v.hours[k].range[0].format(FMT), v.hours[k].range[1].format(FMT)]]))
     const r = await call(api.put('/settings/tenant', {
-      name: v.name, industry: v.industry || null, phone: v.phone || null, address: v.address || null, timezone: v.timezone, businessHours,
+      name: v.name, autoMergeDuplicates: !!v.autoMergeDuplicates, industry: v.industry || null, phone: v.phone || null, address: v.address || null, timezone: v.timezone, businessHours,
     }), 'Đã lưu thông tin cửa hàng')
     if (r) { void reload(); reloadMe() }
   }
@@ -61,6 +62,12 @@ export default function StoreSettings() {
             <Form.Item name="timezone" label="Múi giờ" style={{ width: 240 }}><Select showSearch options={TIMEZONES.map((x) => ({ value: x, label: x }))} /></Form.Item>
           </Space>
           <Form.Item name="address" label="Địa chỉ"><Input.TextArea rows={2} maxLength={300} /></Form.Item>
+        </Card>
+        <Card size="small" title="Hồ sơ khách" style={{ marginBottom: 16 }}>
+          <Form.Item name="autoMergeDuplicates" valuePropName="checked" style={{ marginBottom: 4 }}
+            extra="Bật: hồ sơ trùng số điện thoại hoặc email được gộp tự động khi quét lúc 2 giờ sáng (giữ hồ sơ tạo trước, hoàn tác được trong 7 ngày). Tắt: mọi cặp trùng chờ quản lý duyệt ở màn Gộp hồ sơ trùng.">
+            <Switch checkedChildren="Tự gộp" unCheckedChildren="Chờ duyệt" />
+          </Form.Item>
         </Card>
         <Card size="small" title="Giờ làm việc">
           {DAYS.map(([k, label]) => (

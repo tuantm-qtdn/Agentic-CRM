@@ -21,3 +21,6 @@ export * from './custom-fields';
 export * from './attachments';
 export * from './import-export';
 export * from './tenants';
+export * from './segments';
+export * from './companies';
+export * from './duplicates';

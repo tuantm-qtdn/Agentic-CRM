@@ -603,6 +603,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách công ty (tìm theo tên, mã số thuế; sắp xếp: name, created_at)
+         * @description Quyền cần có: `contact:read`
+         */
+        get: operations["customers_companies"];
+        put?: never;
+        /**
+         * Tạo công ty
+         * @description Quyền cần có: `contact:write`
+         */
+        post: operations["customers_createCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Công ty: người liên hệ, tổng đơn, cơ hội đang mở
+         * @description Quyền cần có: `contact:read`
+         */
+        get: operations["customers_company"];
+        put?: never;
+        post?: never;
+        /**
+         * Xóa công ty (người liên hệ giữ nguyên, bỏ liên kết)
+         * @description Quyền cần có: `contact:delete`
+         */
+        delete: operations["customers_deleteCompany"];
+        options?: never;
+        head?: never;
+        /**
+         * Sửa công ty
+         * @description Quyền cần có: `contact:write`
+         */
+        patch: operations["customers_updateCompany"];
+        trace?: never;
+    };
     "/api/v1/contacts": {
         parameters: {
             query?: never;
@@ -683,6 +735,26 @@ export interface paths {
          * @description Quyền cần có: `contact:read`
          */
         get: operations["data_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contacts/{id}/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Các lần gộp vào hồ sơ này
+         * @description Quyền cần có: `contact:read`
+         */
+        get: operations["customers_merges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -948,6 +1020,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cặp hồ sơ nghi trùng (pending, merged, dismissed)
+         * @description Quyền cần có: `contact:merge`
+         */
+        get: operations["customers_duplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duplicates/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu không trùng
+         * @description Quyền cần có: `contact:merge`
+         */
+        post: operations["customers_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duplicates/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Số cặp trùng đang chờ xử lý
+         * @description Quyền cần có: `contact:merge`
+         */
+        get: operations["customers_duplicateCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duplicates/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quét ngay cặp trùng của cửa hàng (bình thường chạy hằng đêm); bật tự gộp thì gộp luôn cặp trùng chắc chắn
+         * @description Quyền cần có: `contact:merge`
+         */
+        post: operations["customers_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations": {
         parameters: {
             query?: never;
@@ -1010,6 +1162,46 @@ export interface paths {
          * @description Quyền cần có: `lead:write`
          */
         post: operations["crm_createLead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gộp hai hồ sơ khách (hoàn tác được trong 7 ngày)
+         * @description Quyền cần có: `contact:merge`
+         */
+        post: operations["customers_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/merges/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hoàn tác một lần gộp
+         * @description Quyền cần có: `contact:merge`
+         */
+        post: operations["customers_undo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1152,6 +1344,54 @@ export interface paths {
         /** Tạo cửa hàng mới (hệ thống bên ngoài, header X-Service-Key) */
         post: operations["provisioning_createTenant"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phân khúc dùng chung và của riêng mình
+         * @description Quyền cần có: `contact:read`
+         */
+        get: operations["customers_segments"];
+        put?: never;
+        /**
+         * Lưu bộ lọc thành phân khúc (chia sẻ cả cửa hàng cần segment:manage)
+         * @description Quyền cần có: `contact:read`
+         */
+        post: operations["customers_createSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/segments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa phân khúc
+         * @description Quyền cần có: `contact:read`
+         */
+        put: operations["customers_updateSegment"];
+        post?: never;
+        /**
+         * Xóa phân khúc
+         * @description Quyền cần có: `contact:read`
+         */
+        delete: operations["customers_deleteSegment"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2465,6 +2705,204 @@ export interface operations {
             };
         };
     };
+    customers_companies: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            tax_code: string | null;
+                            phone: string | null;
+                            email: string | null;
+                            address: string | null;
+                            industry: string | null;
+                            owner_id: string | null;
+                            owner_name: string | null;
+                            contact_count: number;
+                            /** @description ISO 8601 */
+                            created_at: string;
+                            /** @description ISO 8601 */
+                            updated_at: string;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_createCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    taxCode?: string | null;
+                    phone?: string | null;
+                    email?: (string | null) | "";
+                    address?: string | null;
+                    industry?: string | null;
+                    ownerId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_company: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_deleteCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_updateCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    taxCode?: string | null;
+                    phone?: string | null;
+                    email?: (string | null) | "";
+                    address?: string | null;
+                    industry?: string | null;
+                    ownerId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     crm_listContacts: {
         parameters: {
             query?: {
@@ -2472,9 +2910,20 @@ export interface operations {
                 pageSize?: number;
                 sort?: string;
                 q?: string;
-                tag?: string;
+                tags?: string[];
                 ownerId?: string;
                 branchId?: string;
+                companyId?: string;
+                source?: string;
+                gender?: "male" | "female" | "other";
+                minOrders?: number;
+                minSpentVnd?: number;
+                noOrderDays?: number;
+                createdDays?: number;
+                birthMonth?: number;
+                marketing?: "granted" | "none";
+                tag?: string;
+                segmentId?: string;
             };
             header?: never;
             path?: never;
@@ -2506,6 +2955,12 @@ export interface operations {
                             custom: {
                                 [key: string]: unknown;
                             };
+                            source: string | null;
+                            company_id: string | null;
+                            company_name: string | null;
+                            birthday: string | null;
+                            gender: string | null;
+                            address: string | null;
                         }[];
                         total: number;
                         page: number;
@@ -2542,6 +2997,15 @@ export interface operations {
                     custom?: {
                         [key: string]: unknown;
                     };
+                    address?: string;
+                    /** Format: date */
+                    birthday?: string;
+                    /** @enum {string} */
+                    gender?: "male" | "female" | "other";
+                    /** @enum {string} */
+                    source?: "manual" | "import" | "zalo" | "messenger" | "webchat" | "phone" | "email" | "web_form" | "api" | "referral" | "store";
+                    /** Format: uuid */
+                    companyId?: string;
                 };
             };
         };
@@ -2613,6 +3077,11 @@ export interface operations {
                     custom?: {
                         [key: string]: unknown;
                     };
+                    address?: string | null;
+                    birthday?: string | null;
+                    gender?: ("male" | "female" | "other") | null;
+                    source?: ("manual" | "import" | "zalo" | "messenger" | "webchat" | "phone" | "email" | "web_form" | "api" | "referral" | "store") | null;
+                    companyId?: string | null;
                 };
             };
         };
@@ -2734,6 +3203,51 @@ export interface operations {
             };
         };
     };
+    customers_merges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        kept_id: string;
+                        /** Format: uuid */
+                        merged_id: string;
+                        merged_name: string | null;
+                        merged_by_name: string | null;
+                        /** @description ISO 8601 */
+                        merged_at: string;
+                        /** @description ISO 8601 */
+                        undo_until: string;
+                        undone_at: string | null;
+                    }[];
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     data_exportContacts: {
         parameters: {
             query?: {
@@ -2741,9 +3255,20 @@ export interface operations {
                 pageSize?: number;
                 sort?: string;
                 q?: string;
-                tag?: string;
+                tags?: string[];
                 ownerId?: string;
                 branchId?: string;
+                companyId?: string;
+                source?: string;
+                gender?: "male" | "female" | "other";
+                minOrders?: number;
+                minSpentVnd?: number;
+                noOrderDays?: number;
+                createdDays?: number;
+                birthMonth?: number;
+                marketing?: "granted" | "none";
+                tag?: string;
+                segmentId?: string;
             };
             header?: never;
             path?: never;
@@ -3171,6 +3696,158 @@ export interface operations {
             };
         };
     };
+    customers_duplicates: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                status?: "pending" | "merged" | "dismissed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            reason: "phone" | "email" | "name";
+                            score: string;
+                            status: string;
+                            /** @description ISO 8601 */
+                            created_at: string;
+                            a: {
+                                [key: string]: unknown;
+                            };
+                            b: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_duplicateCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pending: number;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        found: number;
+                        merged: number;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     integrations_list: {
         parameters: {
             query?: never;
@@ -3330,6 +4007,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    keepId: string;
+                    /** Format: uuid */
+                    mergeId: string;
+                    /** @default [] */
+                    takeFromMerged?: ("full_name" | "phone" | "email" | "address" | "birthday" | "gender" | "source" | "company_id" | "owner_id" | "branch_id")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        keptId: string;
+                        /** Format: uuid */
+                        restoredId: string;
+                    };
+                };
             };
             /** @description Lỗi */
             default: {
@@ -3631,6 +4382,196 @@ export interface operations {
             };
         };
     };
+    customers_segments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        filter: {
+                            [key: string]: unknown;
+                        };
+                        shared: boolean;
+                        /** Format: uuid */
+                        created_by: string;
+                        created_by_name: string | null;
+                        /** @description ISO 8601 */
+                        created_at: string;
+                        /** @description ISO 8601 */
+                        updated_at: string;
+                    }[];
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_createSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    filter: {
+                        q?: string;
+                        tags?: string[];
+                        /** Format: uuid */
+                        ownerId?: string;
+                        /** Format: uuid */
+                        branchId?: string;
+                        /** Format: uuid */
+                        companyId?: string;
+                        source?: string;
+                        /** @enum {string} */
+                        gender?: "male" | "female" | "other";
+                        minOrders?: number;
+                        minSpentVnd?: number;
+                        noOrderDays?: number;
+                        createdDays?: number;
+                        birthMonth?: number;
+                        /** @enum {string} */
+                        marketing?: "granted" | "none";
+                    };
+                    /** @default false */
+                    shared?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_updateSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    filter: {
+                        q?: string;
+                        tags?: string[];
+                        /** Format: uuid */
+                        ownerId?: string;
+                        /** Format: uuid */
+                        branchId?: string;
+                        /** Format: uuid */
+                        companyId?: string;
+                        source?: string;
+                        /** @enum {string} */
+                        gender?: "male" | "female" | "other";
+                        minOrders?: number;
+                        minSpentVnd?: number;
+                        noOrderDays?: number;
+                        createdDays?: number;
+                        birthMonth?: number;
+                        /** @enum {string} */
+                        marketing?: "granted" | "none";
+                    };
+                    /** @default false */
+                    shared?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    customers_deleteSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     settings_tenant: {
         parameters: {
             query?: never;
@@ -3690,6 +4631,7 @@ export interface operations {
                         trial_ends_at: string | null;
                         created_at: string;
                         updated_at: string;
+                        auto_merge_duplicates: boolean;
                     };
                 };
             };
@@ -3749,6 +4691,7 @@ export interface operations {
                             string
                         ];
                     };
+                    autoMergeDuplicates?: boolean;
                 };
             };
         };
@@ -3803,6 +4746,7 @@ export interface operations {
                         trial_ends_at: string | null;
                         created_at: string;
                         updated_at: string;
+                        auto_merge_duplicates: boolean;
                     };
                 };
             };

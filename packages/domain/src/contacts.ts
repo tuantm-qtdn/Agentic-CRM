@@ -9,6 +9,12 @@ import { invalid, notFound } from './errors';
 import { audit, auditable } from './audit';
 import { resolveCustom } from './custom-fields';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
+import { getSegment, SegmentFilter, segmentWhere } from './segments';
+
+/** Nguồn khách: kênh tạo hồ sơ hoặc nhân viên nhập tay. */
+export const CONTACT_SOURCES = ['manual', 'import', 'zalo', 'messenger', 'webchat', 'phone', 'email', 'web_form', 'api', 'referral', 'store'] as const;
+const Gender = z.enum(['male', 'female', 'other']);
+const Birthday = z.string().date('Ngày sinh dạng YYYY-MM-DD').refine((d) => d >= '1900-01-01' && d <= new Date().toISOString().slice(0, 10), 'Ngày sinh không hợp lệ');
 
 export const CreateContactInput = z.object({
   fullName: z.string().min(1).max(200),
@@ -16,6 +22,11 @@ export const CreateContactInput = z.object({
   email: z.string().email().optional(),
   tags: z.array(z.string()).optional(),
   custom: z.record(z.string(), z.unknown()).optional(),
+  address: z.string().trim().max(300).optional(),
+  birthday: Birthday.optional(),
+  gender: Gender.optional(),
+  source: z.enum(CONTACT_SOURCES).optional(),
+  companyId: z.string().uuid().optional(),
 });
 export type CreateContactInput = z.infer<typeof CreateContactInput>;
 
@@ -23,10 +34,13 @@ export async function createContact(tx: Tx, tenantId: string, input: CreateConta
   const id = newId();
   const phone = normalizeVnPhone(input.phone);
   const custom = await resolveCustom(tx, 'contact', input.custom, {}, { checkRequired: actor.type === 'user' && !opts.skipRequired });
+  if (input.companyId) await assertCompany(tx, input.companyId);
   const row = await tx.insertInto('contacts').values({
-    tenant_id: tenantId, id, full_name: input.fullName, phone, email: input.email ?? null,
-    company_id: null, owner_id: actor.type === 'user' ? actor.id : null, branch_id: opts.branchId ?? null, summary: null,
+    tenant_id: tenantId, id, full_name: input.fullName, phone, email: input.email?.toLowerCase() ?? null,
+    company_id: input.companyId ?? null, owner_id: actor.type === 'user' ? actor.id : null, branch_id: opts.branchId ?? null, summary: null,
     tags: input.tags ?? [], custom: json(custom),
+    address: input.address || null, birthday: input.birthday ?? null, gender: input.gender ?? null,
+    source: input.source ?? (actor.type === 'user' ? 'manual' : null),
   }).returningAll().executeTakeFirstOrThrow();
   if (phone) await addIdentity(tx, tenantId, id, 'phone', phone);
   if (input.email) await addIdentity(tx, tenantId, id, 'email', input.email.toLowerCase());
@@ -34,6 +48,11 @@ export async function createContact(tx: Tx, tenantId: string, input: CreateConta
   if (actor.type === 'user') await audit(tx, tenantId, actor, 'contact.create', 'contacts', id, null, auditable(row));
   await enqueue(tx, Topics.ContactChanged, createEvent({ type: Topics.ContactChanged, tenantId, actor, data: { contactId: id, change: 'created' } }));
   return row;
+}
+
+async function assertCompany(tx: Tx, companyId: string) {
+  const c = await tx.selectFrom('companies').select('id').where('id', '=', companyId).where('deleted_at', 'is', null).executeTakeFirst();
+  if (!c) throw invalid('Công ty không tồn tại');
 }
 
 export async function addIdentity(tx: Tx, tenantId: string, contactId: string, kind: string, value: string) {
@@ -46,17 +65,46 @@ export async function findOrCreateByIdentity(tx: Tx, tenantId: string, kind: str
   const found = await tx.selectFrom('contact_identities').select('contact_id')
     .where('kind', '=', kind).where('value', '=', value).executeTakeFirst();
   if (found) return { contactId: found.contact_id, created: false };
-  const c = await createContact(tx, tenantId, { fullName: displayName ?? `Khách ${kind} ${value.slice(-4)}` }, actor);
+  const source = (CONTACT_SOURCES as readonly string[]).includes(kind) ? kind as (typeof CONTACT_SOURCES)[number] : undefined;
+  const c = await createContact(tx, tenantId, { fullName: displayName ?? `Khách ${kind} ${value.slice(-4)}`, source }, actor);
   await addIdentity(tx, tenantId, c.id, kind, value);
   return { contactId: c.id, created: true };
 }
 
+/** Đơn được tính là đã mua (loại nháp và đã hủy). Tổng chi tiêu chỉ tính đơn đã thanh toán trở đi (luật L13). */
+export const COUNTED_ORDER = ['confirmed', 'paid', 'shipping', 'completed'];
+export const SPENT_ORDER = ['paid', 'shipping', 'completed'];
+
+/** Số liệu đầu trang hồ sơ: số đơn, tổng chi tiêu, đơn gần nhất. Luôn tính từ bảng orders, không nhập tay. */
+export async function contactStats(tx: Tx, id: string) {
+  const r = await tx.selectFrom('orders').where('contact_id', '=', id).select([
+    sql<string>`count(*) filter (where status in ('confirmed','paid','shipping','completed'))`.as('order_count'),
+    sql<string>`coalesce(sum(total_vnd) filter (where status in ('paid','shipping','completed')), 0)`.as('total_spent'),
+    sql<Date | null>`max(created_at) filter (where status in ('confirmed','paid','shipping','completed'))`.as('last_order_at'),
+  ]).executeTakeFirst();
+  return { orderCount: Number(r?.order_count ?? 0), totalSpentVnd: Number(r?.total_spent ?? 0), lastOrderAt: r?.last_order_at ?? null };
+}
+
+/** Trạng thái đồng ý hiện tại theo từng kênh và mục đích: dòng mới nhất của mỗi cặp. */
+export async function consentStatus(tx: Tx, contactId: string) {
+  const rows = await sql<{ channel: string; purpose: string; granted: boolean; source: string; recorded_at: Date }>`
+    select distinct on (channel, purpose) channel, purpose, granted, source, recorded_at
+    from consents where contact_id = ${contactId} order by channel, purpose, recorded_at desc`.execute(tx);
+  return rows.rows;
+}
+
+/**
+ * Hồ sơ 360. Hồ sơ đã gộp trả về { mergedInto } để giao diện chuyển sang hồ sơ giữ lại (link cũ vẫn dùng được).
+ */
 export async function getContact(tx: Tx, id: string, access?: DataAccess) {
-  const c = await tx.selectFrom('contacts').selectAll().where('id', '=', id).where('deleted_at', 'is', null).where(contactScope(access)).executeTakeFirst();
-  if (!c) throw notFound('khách hàng');
+  const c = await tx.selectFrom('contacts').selectAll().where('id', '=', id).where(contactScope(access)).executeTakeFirst();
+  if (c?.merged_into) return { id, mergedInto: c.merged_into };
+  if (!c || c.deleted_at) throw notFound('khách hàng');
   const timeline = await tx.selectFrom('timeline_events').selectAll().where('contact_id', '=', id).orderBy('occurred_at', 'desc').limit(50).execute();
   const identities = await tx.selectFrom('contact_identities').select(['kind', 'value']).where('contact_id', '=', id).execute();
-  return { ...c, identities, timeline };
+  const company = c.company_id ? await tx.selectFrom('companies').select(['id', 'name', 'tax_code']).where('id', '=', c.company_id).executeTakeFirst() ?? null : null;
+  const owner = c.owner_id ? await tx.selectFrom('users').select(['id', 'full_name']).where('id', '=', c.owner_id).executeTakeFirst() ?? null : null;
+  return { ...c, identities, timeline, company, owner, stats: await contactStats(tx, id), consents: await consentStatus(tx, id) };
 }
 
 /** Thoát ký tự đại diện của LIKE trong chuỗi người dùng gõ. */
@@ -81,21 +129,26 @@ export async function searchContacts(tx: Tx, q: { query?: string; limit?: number
   return qb.orderBy('id', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();
 }
 
-export const ContactFilter = z.object({
+export const ContactFilter = SegmentFilter.extend({
   tag: z.string().max(60).optional(),
-  ownerId: z.string().uuid().optional(),
-  branchId: z.string().uuid().optional(),
+  segmentId: z.string().uuid().optional(),
 });
 
 /** Danh sách khách chuẩn K2: phân trang, sắp xếp, lọc phía server. */
-export async function listContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess): Promise<Page<Record<string, unknown>>> {
-  let qb = tx.selectFrom('contacts').leftJoin('users as owner', 'owner.id', 'contacts.owner_id')
-    .select(['contacts.id', 'contacts.full_name', 'contacts.phone', 'contacts.email', 'contacts.tags', 'contacts.owner_id', 'contacts.branch_id', 'contacts.created_at', 'contacts.updated_at', 'contacts.custom', 'owner.full_name as owner_name'])
+export async function listContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess, userId?: string): Promise<Page<Record<string, unknown>>> {
+  let qb = tx.selectFrom('contacts').leftJoin('users as owner', 'owner.id', 'contacts.owner_id').leftJoin('companies as company', 'company.id', 'contacts.company_id')
+    .select(['contacts.id', 'contacts.full_name', 'contacts.phone', 'contacts.email', 'contacts.tags', 'contacts.owner_id', 'contacts.branch_id', 'contacts.created_at', 'contacts.updated_at', 'contacts.custom',
+      'contacts.source', 'contacts.company_id', 'contacts.birthday', 'contacts.gender', 'contacts.address', 'owner.full_name as owner_name', 'company.name as company_name'])
     .where('contacts.deleted_at', 'is', null).where(contactScope(access));
   if (query.q) qb = qb.where(contactSearch(query.q));
   if (filter.tag) qb = qb.where(sql<boolean>`${filter.tag} = any(contacts.tags)`);
-  if (filter.ownerId) qb = qb.where('contacts.owner_id', '=', filter.ownerId);
-  if (filter.branchId) qb = qb.where('contacts.branch_id', '=', filter.branchId);
+  // Phân khúc lưu sẵn: áp bộ lọc của phân khúc, cộng thêm các điều kiện đang chọn trên màn hình
+  if (filter.segmentId) {
+    const seg = await getSegment(tx, filter.segmentId, userId);
+    qb = qb.where(segmentWhere(seg.filter as SegmentFilter));
+  }
+  // q đã áp ở trên (ô tìm kiếm của danh sách)
+  qb = qb.where(segmentWhere({ ...filter, q: undefined }));
   return paginate(qb, query, { full_name: 'contacts.full_name', created_at: 'contacts.created_at', updated_at: 'contacts.updated_at' }, { defaultSort: 'created_at:desc', tiebreak: 'contacts.id' });
 }
 
@@ -106,6 +159,11 @@ export const UpdateContactInput = z.object({
   tags: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
   ownerId: z.string().uuid().nullish(),
   custom: z.record(z.string(), z.unknown()).optional(),
+  address: z.string().trim().max(300).nullish(),
+  birthday: Birthday.nullish(),
+  gender: Gender.nullish(),
+  source: z.enum(CONTACT_SOURCES).nullish(),
+  companyId: z.string().uuid().nullish(),
 });
 
 /** Sửa hồ sơ khách: chuẩn hóa SĐT, thêm định danh mới, ghi dòng thời gian và sự kiện. */
@@ -122,6 +180,14 @@ export async function updateContact(tx: Tx, tenantId: string, id: string, input:
     set.owner_id = input.ownerId ?? null;
   }
   if (input.custom !== undefined) set.custom = json(await resolveCustom(tx, 'contact', input.custom, (before.custom ?? {}) as Record<string, unknown>));
+  if (input.address !== undefined) set.address = input.address || null;
+  if (input.birthday !== undefined) set.birthday = input.birthday ?? null;
+  if (input.gender !== undefined) set.gender = input.gender ?? null;
+  if (input.source !== undefined) set.source = input.source ?? null;
+  if (input.companyId !== undefined) {
+    if (input.companyId) await assertCompany(tx, input.companyId);
+    set.company_id = input.companyId ?? null;
+  }
   const after = await tx.updateTable('contacts').set(set).where('id', '=', id).returningAll().executeTakeFirstOrThrow();
   if (after.phone && after.phone !== before.phone) await addIdentity(tx, tenantId, id, 'phone', after.phone);
   if (after.email && after.email !== before.email) await addIdentity(tx, tenantId, id, 'email', after.email);

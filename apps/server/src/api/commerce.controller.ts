@@ -31,7 +31,7 @@ export class CommerceController extends TenantController {
   @Post('orders') @RequirePermission('order:write')
   @ApiDoc({ summary: 'Tạo đơn (giá, tồn kho lấy từ DB)', body: CreateOrderInput })
   create(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => createOrder(tx, p.tenantId, CreateOrderInput.parse(body), actorOf(p)));
+    return this.tx(p, (tx) => createOrder(tx, p.tenantId, CreateOrderInput.parse(body), actorOf(p), { branchId: p.branchId }));
   }
 
   /** Tạo link/QR thanh toán theo cổng tenant đã cấu hình (mặc định giả lập). */
