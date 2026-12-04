@@ -7,9 +7,19 @@ const raw = config.apiUrl
 export const API_URL = /^https?:\/\//.test(raw) ? raw : `https://${raw}`
 export const api = axios.create({ baseURL: `${API_URL}/api/v1` })
 
+/** Cửa hàng đang làm việc (một tài khoản có thể thuộc nhiều cửa hàng); gửi kèm mọi request. */
+export const TENANT_KEY = 'crm_tenant'
+export const currentTenant = () => localStorage.getItem(TENANT_KEY) || undefined
+export function switchTenant(tenantId: string | null) {
+  if (tenantId) localStorage.setItem(TENANT_KEY, tenantId)
+  else localStorage.removeItem(TENANT_KEY)
+}
+
 api.interceptors.request.use((cfg) => {
   const t = localStorage.getItem('crm_token')
   if (t) cfg.headers.Authorization = `Bearer ${t}`
+  const tenant = currentTenant()
+  if (tenant) cfg.headers['X-Tenant-Id'] = tenant
   return cfg
 })
 
@@ -25,10 +35,16 @@ export function errorText(e: any): string {
 api.interceptors.response.use(
   (r) => r,
   (e) => {
+    // Cửa hàng đã nhớ không còn dùng được (nghỉ việc, bị khóa ở đó): bỏ nhớ rồi thử lại để chọn cửa hàng khác
+    if (e?.response?.status === 401 && e.config?.headers?.['X-Tenant-Id'] && !e.config.__retried) {
+      switchTenant(null)
+      return api.request({ ...e.config, __retried: true, headers: { ...e.config.headers, 'X-Tenant-Id': undefined } })
+    }
     if (e?.response?.status === 401 && !location.pathname.startsWith('/login')) {
       // Lý do (tài khoản bị khóa, chưa được mời...) hiện ở trang đăng nhập.
       sessionStorage.setItem('crm_login_error', errorText(e))
       localStorage.removeItem('crm_token')
+      switchTenant(null)
       location.href = '/login'
     }
     return Promise.reject(e)
