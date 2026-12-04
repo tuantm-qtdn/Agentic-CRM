@@ -4,21 +4,20 @@ import { PlusOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
-import { PageTitle } from '../components/common'
-import { GridTable } from '../components/GridTable'
 import { dt, ORDER_STATUS, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
+import { ContactSelect, ListPage, useServerList, type ListColumn } from '../templates'
 
 type Product = { id: string; sku: string; name: string; priceVnd: number; stock: number }
 
 export default function Orders() {
   const { me } = useAuth()
-  const { data, loading, reload } = useLoad<any[]>('/orders')
-  const products = useLoad<Product[]>('/products')
-  const contacts = useLoad<any[]>('/contacts')
-  useRealtime((e) => { if (e.type.startsWith('order.') || e.type.startsWith('payment.')) void reload() })
   const [open, setOpen] = useState(false)
+  const list = useServerList<any>('/orders', { filters: ['status'] })
+  const reload = list.reload
+  const products = useLoad<Product[]>(open ? '/products' : null)
+  useRealtime((e) => { if (e.type.startsWith('order.') || e.type.startsWith('payment.')) void reload() })
   const [contactId, setContactId] = useState<string>()
   const [qty, setQty] = useState<Record<string, number>>({})
   const [pay, setPay] = useState<any>(null)
@@ -29,24 +28,26 @@ export default function Orders() {
     if (await call(api.post('/orders', { contactId, items }), 'Đã tạo đơn')) { setOpen(false); setQty({}); setContactId(undefined); void reload() }
   }
   const payLink = async (code: string) => { const r = await call(api.post(`/orders/${code}/payment-link`, {})); if (r) setPay({ code, ...r }) }
+  const columns: ListColumn<any>[] = [
+    { key: 'code', title: 'Mã đơn', dataIndex: 'code', width: 150, sortable: true },
+    { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', render: (v, r: any) => r.contact_id ? <Link to={`/contacts/${r.contact_id}`}>{v}</Link> : v },
+    { key: 'total_vnd', title: 'Tổng tiền', dataIndex: 'total_vnd', align: 'right', width: 150, sortable: true, render: vnd },
+    { key: 'status', title: 'Trạng thái', dataIndex: 'status', width: 140, render: (v) => <StatusTag map={ORDER_STATUS} value={v} /> },
+    { key: 'created_by_type', title: 'Tạo bởi', dataIndex: 'created_by_type', width: 110, render: (v) => v === 'agent' ? <Tag color="purple">AI</Tag> : 'Nhân viên' },
+    { key: 'created_at', title: 'Thời gian', dataIndex: 'created_at', width: 150, sortable: true, render: dt },
+    { key: 'act', width: 140, render: (_, o: any) => o.status === 'draft' && can(me, 'order:write') && <Button size="small" onClick={() => payLink(o.code)}>Link thanh toán</Button> },
+  ]
   return (
     <>
-      <PageTitle title="Đơn hàng" sub="Giá và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo"
-        extra={can(me, 'order:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Tạo đơn</Button>} />
-      <GridTable gridKey="orders" rowKey="id" size="small" loading={loading} dataSource={data} pagination={{ pageSize: 50, showSizeChanger: false }}
-        columns={[
-          { key: 'code', title: 'Mã đơn', dataIndex: 'code', width: 150 },
-          { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', render: (v, r: any) => r.contact_id ? <Link to={`/contacts/${r.contact_id}`}>{v}</Link> : v },
-          { key: 'total_vnd', title: 'Tổng tiền', dataIndex: 'total_vnd', align: 'right', width: 150, render: vnd },
-          { key: 'status', title: 'Trạng thái', dataIndex: 'status', width: 140, render: (v) => <StatusTag map={ORDER_STATUS} value={v} /> },
-          { key: 'created_by_type', title: 'Tạo bởi', dataIndex: 'created_by_type', width: 110, render: (v) => v === 'agent' ? <Tag color="purple">AI</Tag> : 'Nhân viên' },
-          { key: 'created_at', title: 'Thời gian', dataIndex: 'created_at', width: 150, render: dt },
-          { key: 'act', width: 140, render: (_, o: any) => o.status === 'draft' && can(me, 'order:write') && <Button size="small" onClick={() => payLink(o.code)}>Link thanh toán</Button> },
-        ]} />
+      <ListPage title="Đơn hàng" sub="Giá và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo" gridKey="orders" list={list} columns={columns}
+        searchPlaceholder="Mã đơn, tên hoặc SĐT khách"
+        filters={<Select allowClear placeholder="Trạng thái" style={{ width: 150 }} value={list.params.status}
+          options={Object.entries(ORDER_STATUS).map(([value, [label]]) => ({ value, label }))} onChange={(status) => list.set({ status })} />}
+        actions={can(me, 'order:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Tạo đơn</Button>} />
       <Modal title="Tạo đơn hàng" open={open} width={720} onOk={create} okText="Tạo đơn" okButtonProps={{ disabled: !contactId || !items.length }} onCancel={() => setOpen(false)} cancelText="Hủy" destroyOnHidden>
         <Form layout="vertical">
           <Form.Item label="Khách hàng" required>
-            <Select showSearch optionFilterProp="label" value={contactId} onChange={setContactId} options={contacts.data?.map((c) => ({ value: c.id, label: c.full_name }))} />
+            <ContactSelect value={contactId} onChange={setContactId} />
           </Form.Item>
         </Form>
         <Table size="small" rowKey="id" pagination={false} dataSource={products.data} scroll={{ y: 320 }}

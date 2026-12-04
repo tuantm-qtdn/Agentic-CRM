@@ -1,0 +1,36 @@
+import type { ReactNode } from 'react'
+import { Alert, Input } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import { PageTitle } from '../components/common'
+import { GridTable } from '../components/GridTable'
+import type { useServerList } from './useServerList'
+
+export type ListColumn<T> = ColumnsType<T>[number] & { key: string; /** Cho phép sắp xếp phía server theo cột này. */ sortable?: boolean }
+
+/**
+ * Mẫu trang danh sách chuẩn: tiêu đề + ô tìm + bộ lọc + nút thao tác, bảng GridTable
+ * (ẩn/hiện, kéo cột, ghim) với phân trang/sắp xếp phía server, trạng thái trên URL.
+ */
+export function ListPage<T extends object>(props: {
+  title: ReactNode; sub?: ReactNode; gridKey: string; list: ReturnType<typeof useServerList<T>>
+  columns: ListColumn<T>[]; searchPlaceholder?: string; filters?: ReactNode; actions?: ReactNode; rowKey?: string
+}) {
+  const { list } = props
+  const { sortOrderOf, ...table } = list.tableProps
+  const columns = props.columns.map(({ sortable, ...c }) => (sortable ? { ...c, sorter: true, sortOrder: sortOrderOf(c.key) } : c))
+  return (
+    <>
+      <PageTitle title={props.title} sub={props.sub}
+        extra={<>
+          {props.filters}
+          {props.searchPlaceholder !== undefined && (
+            <Input.Search key={list.params.q ?? ''} allowClear placeholder={props.searchPlaceholder} defaultValue={list.params.q}
+              style={{ width: 280 }} onSearch={(q) => list.set({ q })} />
+          )}
+          {props.actions}
+        </>} />
+      {list.error && <Alert type="error" showIcon title={list.error} style={{ marginBottom: 12 }} />}
+      <GridTable<T> gridKey={props.gridKey} rowKey={props.rowKey ?? 'id'} size="small" columns={columns as any} {...table} />
+    </>
+  )
+}

@@ -7,6 +7,7 @@ import { AuthGuard, bootstrap, BUS, CoreModule, DB, HealthController } from '@cr
 import { createLogger } from '@crm/observability';
 import { startRoles, type Role } from '@crm/workers';
 import { ApiModule } from './api/api.module.js';
+import { API_PREFIX } from './api/openapi.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { LlmGatewayModule } from './llm/llm.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
@@ -38,7 +39,7 @@ function rootModule(): DynamicModule {
 
 await bootstrap(name, rootModule(), {
   beforeListen: async (app) => {
-    app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz', 'webhooks/{*path}', 'v1/{*path}'] });
+    app.setGlobalPrefix(API_PREFIX, { exclude: ['healthz', 'readyz', 'webhooks/{*path}', 'v1/{*path}'] });
     const db = app.get<Db>(DB);
     if (process.env.MIGRATE_ON_START === 'true') {
       const applied = await migrate(db, { citus: process.env.CITUS_ENABLED === 'true' });

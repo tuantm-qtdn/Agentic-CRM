@@ -1,9 +1,10 @@
-import { inScopedContacts, type DataAccess } from './scope';
+import { contactScope, inScopedContacts, type DataAccess } from './scope';
+import { paginate, type ListQuery, type Page } from './list';
 import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
-import { addTimeline } from './contacts';
+import { addTimeline, contactSearch } from './contacts';
 import { invalid, notFound } from './errors';
 
 export const CreateLeadInput = z.object({ contactId: z.string().uuid(), source: z.string().min(1), ownerId: z.string().uuid().optional() });
@@ -50,4 +51,16 @@ export async function pipelineBoard(tx: Tx, pipelineId: string, access?: DataAcc
   const stages = await tx.selectFrom('pipeline_stages').selectAll().where('pipeline_id', '=', pipelineId).orderBy('position').execute();
   const deals = await tx.selectFrom('deals').selectAll().where('pipeline_id', '=', pipelineId).where(inScopedContacts(access, 'deals.contact_id')).orderBy('updated_at', 'desc').execute();
   return stages.map((s) => ({ ...s, deals: deals.filter((d) => d.stage_id === s.id) }));
+}
+
+export const LeadFilter = z.object({ status: z.string().max(30).optional(), source: z.string().max(60).optional() });
+
+/** Danh sách lead phân trang phía server, theo phạm vi dữ liệu của người xem. */
+export async function listLeads(tx: Tx, query: ListQuery, filter: z.infer<typeof LeadFilter>, access?: DataAccess): Promise<Page<Record<string, unknown>>> {
+  let qb = tx.selectFrom('leads').innerJoin('contacts', 'contacts.id', 'leads.contact_id').where(contactScope(access))
+    .select(['leads.id', 'leads.source', 'leads.status', 'leads.score', 'leads.score_reason', 'leads.created_at', 'contacts.full_name', 'contacts.id as contact_id']);
+  if (filter.status) qb = qb.where('leads.status', '=', filter.status);
+  if (filter.source) qb = qb.where('leads.source', '=', filter.source);
+  if (query.q) qb = qb.where(contactSearch(query.q));
+  return paginate(qb, query, { created_at: 'leads.created_at', score: 'leads.score', full_name: 'contacts.full_name' }, { defaultSort: 'created_at:desc', tiebreak: 'leads.id' });
 }

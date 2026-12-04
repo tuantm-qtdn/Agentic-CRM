@@ -1,8 +1,9 @@
 import { Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
-import { contactScope, createOrder, CreateOrderInput, notFound, searchProducts } from '@crm/domain';
+import { createOrder, CreateOrderInput, ListQuery, listOrders, notFound, OrderFilter, searchProducts } from '@crm/domain';
 import type { IntegrationRegistry, PaymentProvider } from '@crm/integrations';
-import { accessOf, actorOf, Auth, RequirePermission } from '@crm/nest-common';
+import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
+import { listQueryWith, OrderRow } from './schemas.js';
 import { resolveAdapter } from '@crm/workers';
 import { TenantController } from './base.js';
 import { INTEGRATIONS } from '../tokens.js';
@@ -20,13 +21,15 @@ export class CommerceController extends TenantController {
   }
 
   @Get('orders') @RequirePermission('order:read')
-  orders(@Auth() p: Principal) {
-    return this.tx(p, (tx) => tx.selectFrom('orders').innerJoin('contacts', 'contacts.id', 'orders.contact_id').where(contactScope(accessOf(p)))
-      .select(['orders.id', 'orders.code', 'orders.status', 'orders.total_vnd', 'orders.created_by_type', 'orders.created_at', 'contacts.full_name', 'orders.contact_id'])
-      .orderBy('orders.created_at', 'desc').limit(100).execute());
+  @ApiDoc({ summary: 'Danh sách đơn hàng (phân trang, sắp xếp: created_at, total_vnd, code)', query: listQueryWith(OrderFilter.shape), response: PageOf(OrderRow) })
+  orders(@Auth() p: Principal, @Query() query: Record<string, string>) {
+    const q = ListQuery.parse(query);
+    const f = OrderFilter.parse(query);
+    return this.tx(p, (tx) => listOrders(tx, q, f, accessOf(p)));
   }
 
   @Post('orders') @RequirePermission('order:write')
+  @ApiDoc({ summary: 'Tạo đơn (giá, tồn kho lấy từ DB)', body: CreateOrderInput })
   create(@Auth() p: Principal, @Body() body: unknown) {
     return this.tx(p, (tx) => createOrder(tx, p.tenantId, CreateOrderInput.parse(body), actorOf(p)));
   }

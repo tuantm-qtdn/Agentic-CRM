@@ -7,8 +7,8 @@ import type { Actor } from '@crm/contracts';
 import type { AppConfig } from './config.js';
 import { CONFIG, DB, VERIFIER } from './tokens.js';
 
-const PUBLIC = 'crm:public';
-const PERMISSION = 'crm:permission';
+export const PUBLIC = 'crm:public';
+export const PERMISSION = 'crm:permission';
 
 /** Bỏ qua xác thực (health, webhook có chữ ký riêng, đăng nhập dev). */
 export const Public = () => SetMetadata(PUBLIC, true);

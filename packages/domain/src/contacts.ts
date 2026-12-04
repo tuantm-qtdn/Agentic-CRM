@@ -1,10 +1,11 @@
 import { json } from './json';
 import { contactScope, type DataAccess } from './scope';
+import { paginate, type ListQuery, type Page } from './list';
 import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
-import { notFound } from './errors';
+import { invalid, notFound } from './errors';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
 
 export const CreateContactInput = z.object({
@@ -54,20 +55,73 @@ export async function getContact(tx: Tx, id: string, access?: DataAccess) {
   return { ...c, identities, timeline };
 }
 
+/** Thoát ký tự đại diện của LIKE trong chuỗi người dùng gõ. */
+export const likeEsc = (s: string) => s.replace(/[\\%_]/g, '\\$&');
+
+/** Điều kiện tìm khách theo tên (bỏ dấu), số điện thoại, email. Dùng lại cho danh sách có join contacts. */
+export function contactSearch(query: string) {
+  const phone = normalizeVnPhone(query);
+  const plain = `%${likeEsc(removeVietnameseTones(query).toLowerCase())}%`;
+  return (eb: any) => eb.or([
+    eb('contacts.name_plain', 'like', plain),
+    ...(phone ? [eb('contacts.phone', '=', phone)] : []),
+    eb(sql`lower(contacts.email)`, 'like', `%${likeEsc(query.toLowerCase())}%`),
+  ]);
+}
+
+/** Tìm nhanh (agent tool, ô chọn khách): tối đa 200 bản ghi, không đếm tổng. */
 export async function searchContacts(tx: Tx, q: { query?: string; limit?: number; cursor?: string }, access?: DataAccess) {
   let qb = tx.selectFrom('contacts').selectAll().where('deleted_at', 'is', null).where(contactScope(access));
-  if (q.query) {
-    const phone = normalizeVnPhone(q.query);
-    const plain = `%${removeVietnameseTones(q.query).toLowerCase()}%`;
-    // Dev/demo tìm bằng SQL; production đi qua OpenSearch (analyzer tiếng Việt + bỏ dấu).
-    qb = qb.where((eb) => eb.or([
-      eb(sql`lower(translate(full_name, 'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ', 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyydAAAAAAAAAAAAAAAAAEEEEEEEEEEEIIIIIOOOOOOOOOOOOOOOOOUUUUUUUUUUUYYYYYD'))`, 'like', plain),
-      ...(phone ? [eb('phone', '=', phone)] : []),
-      eb('email', 'ilike', `%${q.query}%`),
-    ]));
-  }
+  if (q.query) qb = qb.where(contactSearch(q.query));
   if (q.cursor) qb = qb.where('id', '<', q.cursor);
   return qb.orderBy('id', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();
+}
+
+export const ContactFilter = z.object({
+  tag: z.string().max(60).optional(),
+  ownerId: z.string().uuid().optional(),
+  branchId: z.string().uuid().optional(),
+});
+
+/** Danh sách khách chuẩn K2: phân trang, sắp xếp, lọc phía server. */
+export async function listContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess): Promise<Page<Record<string, unknown>>> {
+  let qb = tx.selectFrom('contacts').leftJoin('users as owner', 'owner.id', 'contacts.owner_id')
+    .select(['contacts.id', 'contacts.full_name', 'contacts.phone', 'contacts.email', 'contacts.tags', 'contacts.owner_id', 'contacts.branch_id', 'contacts.created_at', 'contacts.updated_at', 'owner.full_name as owner_name'])
+    .where('contacts.deleted_at', 'is', null).where(contactScope(access));
+  if (query.q) qb = qb.where(contactSearch(query.q));
+  if (filter.tag) qb = qb.where(sql<boolean>`${filter.tag} = any(contacts.tags)`);
+  if (filter.ownerId) qb = qb.where('contacts.owner_id', '=', filter.ownerId);
+  if (filter.branchId) qb = qb.where('contacts.branch_id', '=', filter.branchId);
+  return paginate(qb, query, { full_name: 'contacts.full_name', created_at: 'contacts.created_at', updated_at: 'contacts.updated_at' }, { defaultSort: 'created_at:desc', tiebreak: 'contacts.id' });
+}
+
+export const UpdateContactInput = z.object({
+  fullName: z.string().trim().min(1).max(200).optional(),
+  phone: z.string().nullish(),
+  email: z.string().email().nullish(),
+  tags: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
+  ownerId: z.string().uuid().nullish(),
+});
+
+/** Sửa hồ sơ khách: chuẩn hóa SĐT, thêm định danh mới, ghi dòng thời gian và sự kiện. */
+export async function updateContact(tx: Tx, tenantId: string, id: string, input: z.infer<typeof UpdateContactInput>, actor: Actor, access?: DataAccess) {
+  const before = await tx.selectFrom('contacts').selectAll().where('id', '=', id).where('deleted_at', 'is', null).where(contactScope(access)).executeTakeFirst();
+  if (!before) throw notFound('khách hàng');
+  const set: Record<string, unknown> = { updated_at: new Date() };
+  if (input.fullName !== undefined) set.full_name = input.fullName;
+  if (input.phone !== undefined) set.phone = normalizeVnPhone(input.phone);
+  if (input.email !== undefined) set.email = input.email?.toLowerCase() ?? null;
+  if (input.tags !== undefined) set.tags = [...new Set(input.tags)];
+  if (input.ownerId !== undefined) {
+    if (input.ownerId && !(await tx.selectFrom('users').select('id').where('id', '=', input.ownerId).executeTakeFirst())) throw invalid('Người phụ trách không tồn tại');
+    set.owner_id = input.ownerId ?? null;
+  }
+  const after = await tx.updateTable('contacts').set(set).where('id', '=', id).returningAll().executeTakeFirstOrThrow();
+  if (after.phone && after.phone !== before.phone) await addIdentity(tx, tenantId, id, 'phone', after.phone);
+  if (after.email && after.email !== before.email) await addIdentity(tx, tenantId, id, 'email', after.email);
+  await addTimeline(tx, tenantId, id, 'contact.updated', 'Cập nhật hồ sơ khách', actor);
+  await enqueue(tx, Topics.ContactChanged, createEvent({ type: Topics.ContactChanged, tenantId, actor, data: { contactId: id, change: 'updated' } }));
+  return after;
 }
 
 export async function addTimeline(tx: Tx, tenantId: string, contactId: string, kind: string, summary: string, actor: Actor, refId?: string) {
