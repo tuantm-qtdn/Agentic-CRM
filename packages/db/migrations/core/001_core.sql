@@ -412,7 +412,11 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format('CREATE POLICY tenant_isolation ON %I USING (tenant_id = current_tenant_id()) WITH CHECK (tenant_id = current_tenant_id())', t);
+    -- crm_app (mọi request nghiệp vụ) chỉ thấy tenant hiện tại.
+    EXECUTE format('CREATE POLICY tenant_isolation ON %I TO crm_app USING (tenant_id = current_tenant_id()) WITH CHECK (tenant_id = current_tenant_id())', t);
+    -- Vai trò chủ sở hữu (dịch vụ nội bộ: outbox relay, scheduler, migration) đọc được mọi tenant.
+    -- Cần vì FORCE RLS áp cả lên owner, và trên Supabase/managed Postgres owner không phải superuser.
+    EXECUTE format('CREATE POLICY system_access ON %I TO %I USING (true) WITH CHECK (true)', t, current_user);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO crm_app', t);
   END LOOP;
 END $$;

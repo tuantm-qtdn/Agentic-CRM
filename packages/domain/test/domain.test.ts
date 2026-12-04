@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, migrate, seedDemo, withTenant, DEMO_TENANT_ID, type Db } from '@crm/db';
+import { InMemoryEventBus, relayOutboxOnce } from '@crm/kafka';
 import { Topics, type Actor } from '@crm/contracts';
 import { canContact, createContact, createOrder, markOrderPaid, normalizeVnPhone, recordConsent, recordInbound, removeVietnameseTones, searchContacts } from '../src';
 
@@ -66,5 +67,13 @@ describe.skipIf(!url)('nghiệp vụ trên Postgres (cần TEST_DATABASE_URL)', 
       await recordConsent(tx, DEMO_TENANT_ID, { contactId: c.id, channel: 'sms', purpose: 'marketing', granted: true, source: 'form' });
       expect(await canContact(tx, c.id, 'sms', 'marketing')).toBe(true);
     });
+  });
+
+  it('outbox relay (vai trò owner, không phải superuser) đẩy được sự kiện của mọi tenant', async () => {
+    const bus = new InMemoryEventBus();
+    let n = 0;
+    while ((n = await relayOutboxOnce(db, bus)) > 0) { /* hết lô */ }
+    expect(bus.published.length).toBeGreaterThan(0);
+    expect(n).toBe(0);
   });
 });

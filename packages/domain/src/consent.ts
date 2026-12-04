@@ -1,10 +1,11 @@
+import { json } from './json';
 import { newId, type Tx } from '@crm/db';
 
 export type Purpose = 'transactional' | 'care' | 'marketing';
 
 /** Ghi nhận đồng ý có bằng chứng (Luật BVDLCN): thời điểm, kênh, mục đích, nguồn. */
 export async function recordConsent(tx: Tx, tenantId: string, p: { contactId: string; channel: string; purpose: Purpose; granted: boolean; source: string; evidence?: Record<string, unknown> }) {
-  await tx.insertInto('consents').values({ tenant_id: tenantId, id: newId(), contact_id: p.contactId, channel: p.channel, purpose: p.purpose, granted: p.granted, source: p.source, evidence: (p.evidence ?? {}) as never }).execute();
+  await tx.insertInto('consents').values({ tenant_id: tenantId, id: newId(), contact_id: p.contactId, channel: p.channel, purpose: p.purpose, granted: p.granted, source: p.source, evidence: json(p.evidence ?? {}) }).execute();
 }
 
 /**

@@ -1,0 +1,54 @@
+import 'reflect-metadata';
+import { Module, type DynamicModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { migrate, seedDemo, type Db } from '@crm/db';
+import type { EventBus } from '@crm/kafka';
+import { AuthGuard, bootstrap, BUS, CoreModule, DB, HealthController } from '@crm/nest-common';
+import { createLogger } from '@crm/observability';
+import { startRoles, type Role } from '@crm/workers';
+import { ApiModule } from './api/api.module.js';
+import { IngestModule } from './ingest/ingest.module.js';
+import { LlmGatewayModule } from './llm/llm.module.js';
+import { RealtimeModule } from './realtime/realtime.module.js';
+import { SharedModule } from './shared.module.js';
+
+/**
+ * Một image, nhiều dịch vụ. K8s: mỗi Deployment đặt SERVICES khác nhau để scale độc lập
+ * (api | ingest | realtime | llm-gateway). Render/demo: SERVICES=all + EMBED_WORKERS=true chạy gọn một tiến trình.
+ */
+const MODULES = { api: ApiModule, ingest: IngestModule, realtime: RealtimeModule, 'llm-gateway': LlmGatewayModule } as const;
+type Service = keyof typeof MODULES;
+
+const raw = (process.env.SERVICES ?? 'all').split(',').map((s) => s.trim());
+const services = (raw.includes('all') ? Object.keys(MODULES) : raw) as Service[];
+for (const s of services) if (!(s in MODULES)) throw new Error(`SERVICES không hợp lệ: ${s}`);
+const name = services.length === 1 ? services[0] : 'server';
+const log = createLogger(name);
+
+function rootModule(): DynamicModule {
+  @Module({})
+  class Root {}
+  return {
+    module: Root,
+    imports: [CoreModule.forRoot(name), SharedModule, ...services.map((s) => MODULES[s])],
+    controllers: [HealthController],
+    providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+  };
+}
+
+await bootstrap(name, rootModule(), {
+  beforeListen: async (app) => {
+    app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz', 'webhooks/{*path}', 'v1/{*path}'] });
+    const db = app.get<Db>(DB);
+    if (process.env.MIGRATE_ON_START === 'true') {
+      const applied = await migrate(db, { citus: process.env.CITUS_ENABLED === 'true' });
+      log.info({ applied }, 'migration');
+      if (process.env.SEED_DEMO === 'true') await seedDemo(db);
+    }
+    if (process.env.EMBED_WORKERS === 'true') {
+      const roles = (process.env.WORKER_ROLES ?? 'relay,sender,agent,scheduler').split(',') as Role[];
+      const stop = await startRoles(roles, { db, bus: app.get<EventBus>(BUS), log });
+      process.once('SIGTERM', () => void stop());
+    }
+  },
+});

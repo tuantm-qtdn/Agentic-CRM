@@ -1,6 +1,6 @@
 import type { AutonomyLevel } from '@crm/contracts';
 import { can, type Principal } from '@crm/auth';
-import type { LlmGateway, LlmTask, Message, ToolCall } from '@crm/llm';
+import type { ChatGateway, LlmTask, Message, ToolCall } from '@crm/llm';
 import { decide, type ToolRegistry } from './tools';
 
 export interface AgentStep {
@@ -37,7 +37,7 @@ export interface RunResult {
  * Vòng lặp agent: gọi LLM → nếu có tool call thì kiểm tra chính sách → thực thi/duyệt → lặp lại.
  * Không phụ thuộc nhà cung cấp LLM; mọi bước được trả về để ghi nhật ký (agent_steps).
  */
-export async function runAgent(gw: LlmGateway, tools: ToolRegistry, input: RunInput): Promise<RunResult> {
+export async function runAgent(gw: ChatGateway, tools: ToolRegistry, input: RunInput): Promise<RunResult> {
   const steps: AgentStep[] = [];
   const usage = { inputTokens: 0, outputTokens: 0 };
   if (input.autonomy === 'off') return { status: 'off', steps, usage };

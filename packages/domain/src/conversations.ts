@@ -46,3 +46,39 @@ export async function requestReply(tx: Tx, tenantId: string, conversationId: str
 export function humanIsActive(lastHumanReplyAt: Date | null, now = new Date(), windowMinutes = 30): boolean {
   return !!lastHumanReplyAt && now.getTime() - new Date(lastHumanReplyAt).getTime() < windowMinutes * 60_000;
 }
+
+/** Agent ở chế độ nháp: lưu câu trả lời đề xuất để nhân viên xem, sửa rồi gửi. */
+export async function saveDraftReply(tx: Tx, tenantId: string, conversationId: string, text: string, agentKey: string) {
+  const messageId = newId();
+  await tx.insertInto('messages').values({ tenant_id: tenantId, id: messageId, conversation_id: conversationId, direction: 'out', sender_type: 'agent', sender_id: agentKey, text, external_id: null, status: 'draft' }).execute();
+  return { messageId };
+}
+
+/** Nhân viên duyệt bản nháp của agent (có thể sửa nội dung) rồi gửi đi. */
+export async function sendDraft(tx: Tx, tenantId: string, messageId: string, actor: Actor, editedText?: string) {
+  const m = await tx.selectFrom('messages').selectAll().where('id', '=', messageId).where('status', '=', 'draft').executeTakeFirst();
+  if (!m) throw notFound('bản nháp');
+  await tx.deleteFrom('messages').where('id', '=', messageId).execute();
+  return requestReply(tx, tenantId, m.conversation_id, editedText ?? m.text, actor);
+}
+
+/** Chuyển hội thoại cho người: đánh dấu chờ nhân viên và tạo việc cần làm. */
+export async function handoffToHuman(tx: Tx, tenantId: string, conversationId: string, reason: string, actor: Actor) {
+  const conv = await tx.selectFrom('conversations').selectAll().where('id', '=', conversationId).executeTakeFirst();
+  if (!conv) throw notFound('hội thoại');
+  await tx.updateTable('conversations').set({ status: 'pending' }).where('id', '=', conversationId).execute();
+  await tx.insertInto('tasks').values({ tenant_id: tenantId, id: newId(), title: `Hỗ trợ khách: ${reason}`.slice(0, 200), contact_id: conv.contact_id, assignee_id: conv.assignee_id, due_at: new Date(Date.now() + 15 * 60_000), created_by_type: actor.type }).execute();
+  await addTimeline(tx, tenantId, conv.contact_id, 'conversation.handoff', `Chuyển nhân viên: ${reason}`, actor, conversationId);
+}
+
+export async function listConversations(tx: Tx, q: { status?: string; limit?: number }) {
+  let qb = tx.selectFrom('conversations').innerJoin('contacts', 'contacts.id', 'conversations.contact_id')
+    .select(['conversations.id', 'conversations.channel', 'conversations.status', 'conversations.last_message_at', 'conversations.assignee_id', 'contacts.id as contact_id', 'contacts.full_name']);
+  if (q.status) qb = qb.where('conversations.status', '=', q.status);
+  return qb.orderBy('conversations.last_message_at', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();
+}
+
+export async function conversationMessages(tx: Tx, conversationId: string, limit = 100) {
+  const rows = await tx.selectFrom('messages').selectAll().where('conversation_id', '=', conversationId).orderBy('created_at', 'desc').limit(limit).execute();
+  return rows.reverse();
+}

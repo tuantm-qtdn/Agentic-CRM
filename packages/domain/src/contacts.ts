@@ -1,3 +1,4 @@
+import { json } from './json';
 import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
@@ -20,7 +21,7 @@ export async function createContact(tx: Tx, tenantId: string, input: CreateConta
   const row = await tx.insertInto('contacts').values({
     tenant_id: tenantId, id, full_name: input.fullName, phone, email: input.email ?? null,
     company_id: null, owner_id: actor.type === 'user' ? actor.id : null, branch_id: null, summary: null,
-    tags: input.tags ?? [], custom: (input.custom ?? {}) as never,
+    tags: input.tags ?? [], custom: json(input.custom ?? {}),
   }).returningAll().executeTakeFirstOrThrow();
   if (phone) await addIdentity(tx, tenantId, id, 'phone', phone);
   if (input.email) await addIdentity(tx, tenantId, id, 'email', input.email.toLowerCase());

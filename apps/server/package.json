@@ -1,0 +1,37 @@
+{
+  "name": "@crm/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Các dịch vụ HTTP (api, ingest, realtime, llm-gateway) trong một image; chọn bằng biến SERVICES.",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput & node --watch dist/main.js",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@crm/agent-core": "workspace:*",
+    "@crm/auth": "workspace:*",
+    "@crm/contracts": "workspace:*",
+    "@crm/db": "workspace:*",
+    "@crm/domain": "workspace:*",
+    "@crm/integrations": "workspace:*",
+    "@crm/kafka": "workspace:*",
+    "@crm/llm": "workspace:*",
+    "@crm/nest-common": "workspace:*",
+    "@crm/observability": "workspace:*",
+    "@crm/workers": "workspace:*",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
+    "@nestjs/platform-socket.io": "12.6.3",
+    "@nestjs/websockets": "12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "socket.io": "^4.8.4",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": { "@types/express": "^5.0.0", "typescript": "5.9.3", "vitest": "^5.1.2" }
+}

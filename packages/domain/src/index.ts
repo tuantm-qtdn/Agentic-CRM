@@ -5,3 +5,5 @@ export * from './sales';
 export * from './commerce';
 export * from './conversations';
 export * from './consent';
+export * from './agents';
+export * from './json';

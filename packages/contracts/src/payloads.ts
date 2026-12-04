@@ -24,6 +24,7 @@ export type MessageReceived = z.infer<typeof MessageReceivedSchema>;
 
 export const MessageSendRequestedSchema = z.object({
   conversationId: z.string().uuid(),
+  messageId: z.string().uuid(),
   channel: ChannelKind,
   to: z.string(),
   text: z.string(),

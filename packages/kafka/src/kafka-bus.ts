@@ -107,7 +107,7 @@ export function createBusFromEnv(clientId: string, logger?: Logger): EventBus {
     logger?.warn('KAFKA_BROKERS trống: dùng bus in-memory (chỉ dành cho dev)');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { InMemoryEventBus } = require('./bus');
-    return new InMemoryEventBus();
+    return new InMemoryEventBus({ async: true, onError: (err: unknown, topic: string) => logger?.error({ err, topic }, 'handler lỗi (in-memory DLQ)') });
   }
   const sasl = process.env.KAFKA_SASL_USERNAME
     ? {
