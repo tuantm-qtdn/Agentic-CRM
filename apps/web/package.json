@@ -2,23 +2,30 @@
   "name": "@crm/web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "description": "Giao diện Agentic CRM. Dùng chung design system với Dashboard Line QTDN (Vite + React + Ant Design).",
   "scripts": {
-    "dev": "next dev -p 3001",
-    "build": "next build",
-    "start": "next start -p ${PORT:-3001}",
-    "typecheck": "tsc --noEmit",
+    "dev": "vite --port 3001",
+    "build": "vite build",
+    "start": "node serve.mjs",
+    "typecheck": "tsc --noEmit -p .",
     "test": "echo 'web: chưa có test'"
   },
   "dependencies": {
-    "next": "16.5.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
+    "@ant-design/icons": "^6.3.4",
+    "antd": "^6.7.2",
+    "axios": "^1.21.1",
+    "dayjs": "^1.11.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "typescript": "5.9.3"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "5.9.3",
+    "vite": "^8.4.0"
   }
 }

@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { Alert, Button, Form, InputNumber, Modal, Select, Table, Tag, Typography } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
+import { Link } from 'react-router-dom'
+import { api, call } from '../api'
+import { can, useAuth } from '../auth'
+import { PageTitle } from '../components/common'
+import { GridTable } from '../components/GridTable'
+import { dt, ORDER_STATUS, StatusTag, vnd } from '../format'
+import { useLoad } from '../useLoad'
+import { useRealtime } from '../realtime'
+
+type Product = { id: string; sku: string; name: string; priceVnd: number; stock: number }
+
+export default function Orders() {
+  const { me } = useAuth()
+  const { data, loading, reload } = useLoad<any[]>('/orders')
+  const products = useLoad<Product[]>('/products')
+  const contacts = useLoad<any[]>('/contacts')
+  useRealtime((e) => { if (e.type.startsWith('order.') || e.type.startsWith('payment.')) void reload() })
+  const [open, setOpen] = useState(false)
+  const [contactId, setContactId] = useState<string>()
+  const [qty, setQty] = useState<Record<string, number>>({})
+  const [pay, setPay] = useState<any>(null)
+  const items = Object.entries(qty).filter(([, q]) => q > 0).map(([productId, quantity]) => ({ productId, quantity }))
+  // Chỉ để xem trước; tổng tiền thật do server tính từ giá trong DB
+  const preview = items.reduce((a, i) => a + (products.data?.find((p) => p.id === i.productId)?.priceVnd ?? 0) * i.quantity, 0)
+  const create = async () => {
+    if (await call(api.post('/orders', { contactId, items }), 'Đã tạo đơn')) { setOpen(false); setQty({}); setContactId(undefined); void reload() }
+  }
+  const payLink = async (code: string) => { const r = await call(api.post(`/orders/${code}/payment-link`, {})); if (r) setPay({ code, ...r }) }
+  return (
+    <>
+      <PageTitle title="Đơn hàng" sub="Giá và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo"
+        extra={can(me, 'order:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Tạo đơn</Button>} />
+      <GridTable gridKey="orders" rowKey="id" size="small" loading={loading} dataSource={data} pagination={{ pageSize: 50, showSizeChanger: false }}
+        columns={[
+          { key: 'code', title: 'Mã đơn', dataIndex: 'code', width: 150 },
+          { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', render: (v, r: any) => r.contact_id ? <Link to={`/contacts/${r.contact_id}`}>{v}</Link> : v },
+          { key: 'total_vnd', title: 'Tổng tiền', dataIndex: 'total_vnd', align: 'right', width: 150, render: vnd },
+          { key: 'status', title: 'Trạng thái', dataIndex: 'status', width: 140, render: (v) => <StatusTag map={ORDER_STATUS} value={v} /> },
+          { key: 'created_by_type', title: 'Tạo bởi', dataIndex: 'created_by_type', width: 110, render: (v) => v === 'agent' ? <Tag color="purple">AI</Tag> : 'Nhân viên' },
+          { key: 'created_at', title: 'Thời gian', dataIndex: 'created_at', width: 150, render: dt },
+          { key: 'act', width: 140, render: (_, o: any) => o.status === 'draft' && can(me, 'order:write') && <Button size="small" onClick={() => payLink(o.code)}>Link thanh toán</Button> },
+        ]} />
+      <Modal title="Tạo đơn hàng" open={open} width={720} onOk={create} okText="Tạo đơn" okButtonProps={{ disabled: !contactId || !items.length }} onCancel={() => setOpen(false)} cancelText="Hủy" destroyOnHidden>
+        <Form layout="vertical">
+          <Form.Item label="Khách hàng" required>
+            <Select showSearch optionFilterProp="label" value={contactId} onChange={setContactId} options={contacts.data?.map((c) => ({ value: c.id, label: c.full_name }))} />
+          </Form.Item>
+        </Form>
+        <Table size="small" rowKey="id" pagination={false} dataSource={products.data} scroll={{ y: 320 }}
+          columns={[
+            { title: 'Sản phẩm', dataIndex: 'name', render: (v, p) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · tồn {p.stock}</div></> },
+            { title: 'Đơn giá', dataIndex: 'priceVnd', align: 'right', width: 130, render: vnd },
+            { title: 'Số lượng', width: 110, render: (_, p) => <InputNumber size="small" min={0} max={p.stock} value={qty[p.id] ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: Number(v ?? 0) })} /> },
+          ]} />
+        <Typography.Paragraph style={{ marginTop: 12, textAlign: 'right' }}>Tạm tính: <b>{vnd(preview)}</b></Typography.Paragraph>
+      </Modal>
+      <Modal title={`Thanh toán đơn ${pay?.code ?? ''}`} open={!!pay} footer={null} onCancel={() => setPay(null)}>
+        {pay && <>
+          <Tag>{pay.provider}</Tag>
+          {pay.payUrl && <p style={{ marginTop: 12 }}><a href={pay.payUrl} target="_blank" rel="noreferrer">{pay.payUrl}</a></p>}
+          {pay.qrPayload && <Alert style={{ marginTop: 12, wordBreak: 'break-all' }} type="info" title="Chuỗi VietQR" description={pay.qrPayload} />}
+        </>}
+      </Modal>
+    </>
+  )
+}

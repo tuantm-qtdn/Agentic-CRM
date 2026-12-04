@@ -86,7 +86,7 @@ Một monorepo, nhiều Docker image. Mỗi dịch vụ không giữ trạng th�
 
 | Dịch vụ | Trách nhiệm | Giao tiếp | Tự giãn theo | Bản sao tối thiểu |
 | --- | --- | --- | --- | --- |
-| `web` | Giao diện Next.js (SSR nhẹ + tĩnh qua CDN) | HTTPS → `api` | CPU, RPS | 3 |
+| `web` | Giao diện Vite + React + antd (SPA tĩnh qua CDN, xem ADR-0004) | HTTPS → `api` | CPU, RPS | 3 |
 | `api` | REST/OpenAPI cho UI và đối tác; xác thực, RBAC; ghi DB; phát sự kiện qua outbox | HTTP, PG, Redis, Kafka | CPU, RPS, p95 | 3 |
 | `realtime` | WebSocket (Socket.IO, chỉ transport websocket) cho inbox, thông báo | Redis pub/sub, Kafka | Số kết nối | 3 |
 | `ingest` | Nhận webhook (Zalo, Facebook, tổng đài, SMS DLR, email events, thanh toán); xác minh chữ ký; ghi Kafka rồi trả 200 | HTTP → Kafka | RPS | 3 |
@@ -105,7 +105,7 @@ Adapter tích hợp (Zalo, SMS, email, tổng đài, thanh toán) là thư việ
 ```
 Agentic-CRM/
 ├─ apps/
-│  ├─ web/              # Next.js
+│  ├─ web/              # Vite + React + antd
 │  ├─ api/              # NestJS HTTP
 │  ├─ realtime/         # NestJS WebSocket
 │  ├─ ingest/           # NestJS webhook receiver
@@ -520,7 +520,7 @@ Rate limit theo tenant ở API và ở từng loại job; ngân sách token LLM 
 
 | Thành phần | Giấy phép | Ghi chú |
 | --- | --- | --- |
-| NestJS, Next.js, React, Prisma, Socket.IO | MIT | |
+| NestJS, Vite, React, Ant Design, Prisma, Socket.IO | MIT | |
 | PostgreSQL | PostgreSQL License | |
 | Citus | AGPL-3.0 | Dùng nguyên bản như máy chủ DB, không sửa |
 | Apache Kafka, Strimzi, Apicurio, Debezium | Apache-2.0 | |

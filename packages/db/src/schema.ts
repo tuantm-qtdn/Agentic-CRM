@@ -8,7 +8,7 @@ interface TenantScoped { tenant_id: string; id: Id }
 
 export interface TenantsTable { id: Id; slug: string; name: string; plan: Generated<string>; cell: Generated<string>; status: Generated<string>; created_at: Generated<Date> }
 export interface BranchesTable extends TenantScoped { name: string; created_at: Generated<Date> }
-export interface UsersTable extends TenantScoped { email: string; full_name: string; role: string; branch_id: string | null; external_id: string | null; active: Generated<boolean>; created_at: Generated<Date> }
+export interface UsersTable extends TenantScoped { email: string; full_name: string; role: string; branch_id: string | null; external_id: string | null; active: Generated<boolean>; ui_prefs: Generated<Json>; grid_prefs: Generated<Json>; created_at: Generated<Date> }
 export interface CompaniesTable extends TenantScoped { name: string; tax_code: string | null; custom: Generated<Json>; created_at: Generated<Date> }
 export interface ContactsTable extends TenantScoped {
   full_name: string; phone: string | null; email: string | null; company_id: string | null; owner_id: string | null;

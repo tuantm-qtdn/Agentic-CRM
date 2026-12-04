@@ -1,0 +1,254 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Badge, Dropdown, Input, Layout, List, Menu, Modal, Popover, Spin } from 'antd'
+import {
+  ApiOutlined, BellOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
+  SearchOutlined, ShoppingCartOutlined, TeamOutlined,
+} from '@ant-design/icons'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { api } from './api'
+import { can, useAuth } from './auth'
+import { getNumFmt, ROLE_LABEL, setNumFmt } from './format'
+import Login from './pages/Login'
+import { ThemeToggle } from './appearance'
+import { CrumbCtx } from './crumb'
+import { useRealtime } from './realtime'
+
+const AppearanceModal = lazy(() => import('./appearanceModal'))
+
+// Mỗi trang một chunk riêng để lần mở đầu nhẹ hơn
+const Overview = lazy(() => import('./pages/Overview'))
+const Inbox = lazy(() => import('./pages/Inbox'))
+const Contacts = lazy(() => import('./pages/Contacts'))
+const ContactDetail = lazy(() => import('./pages/ContactDetail'))
+const Leads = lazy(() => import('./pages/Leads'))
+const Pipeline = lazy(() => import('./pages/Pipeline'))
+const Orders = lazy(() => import('./pages/Orders'))
+const Products = lazy(() => import('./pages/Products'))
+const Tasks = lazy(() => import('./pages/Tasks'))
+const Agents = lazy(() => import('./pages/ai/Agents'))
+const Approvals = lazy(() => import('./pages/ai/Approvals'))
+const Runs = lazy(() => import('./pages/ai/Runs'))
+const Integrations = lazy(() => import('./pages/Integrations'))
+
+const { Sider } = Layout
+
+type MenuNode = { key: string; label: string; icon?: any; children?: MenuNode[] }
+/** Trải phẳng menu nhiều cấp, mỗi lá mang theo đường dẫn nhóm cha (dùng cho breadcrumb và ô tìm chức năng). */
+function flatten(items: MenuNode[], path: { key: string; label: string }[] = []): any[] {
+  return items.flatMap((i) => i.children ? flatten(i.children, [...path, { key: i.key, label: i.label }]) : [{ ...i, path, group: path.map((x) => x.label).join(' › ') || 'Chức năng' }])
+}
+
+/** Chuông thông báo: hội thoại chờ nhân viên và việc agent chờ duyệt, tự làm mới khi có sự kiện. */
+function Notifications() {
+  const { me } = useAuth()
+  const [d, setD] = useState<any>({})
+  const nav = useNavigate()
+  const load = () => { if (can(me, 'report:read')) api.get('/dashboard').then((r) => setD(r.data)).catch(() => {}) }
+  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t) }, [])
+  useRealtime((e) => { if (e.type.startsWith('agent.') || e.type.startsWith('conversation.')) load() })
+  const items = [
+    { n: d.pendingConversations, title: 'Hội thoại chờ nhân viên', link: '/inbox' },
+    { n: d.pendingApprovals, title: 'Việc AI Agent chờ duyệt', link: '/ai/approvals' },
+    { n: d.openTasks, title: 'Công việc đang mở', link: '/tasks' },
+  ].filter((x) => x.n > 0)
+  const unread = (d.pendingConversations || 0) + (d.pendingApprovals || 0)
+  const content = (
+    <div style={{ width: 320 }}>
+      <List size="small" dataSource={items} locale={{ emptyText: 'Không có việc cần xử lý' }}
+        renderItem={(x: any) => (
+          <List.Item style={{ cursor: 'pointer' }} onClick={() => nav(x.link)} extra={<Badge count={x.n} color="var(--p)" />}>
+            <span style={{ fontSize: 13 }}>{x.title}</span>
+          </List.Item>
+        )} />
+    </div>
+  )
+  return (
+    <Popover content={content} title="Cần xử lý" trigger="click" placement="bottomRight">
+      <button className="icon-btn" aria-label="Thông báo" title="Thông báo"><Badge count={unread} size="small" offset={[2, -2]}><BellOutlined style={{ fontSize: 18, color: 'var(--nav-icon)' }} /></Badge></button>
+    </Popover>
+  )
+}
+
+const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
+
+function CommandPalette({ open, onClose, entries }: { open: boolean; onClose: () => void; entries: { key: string; label: string; group: string }[] }) {
+  const [q, setQ] = useState('')
+  const [idx, setIdx] = useState(0)
+  const nav = useNavigate()
+  const list = entries.filter((e) => norm(e.label + ' ' + e.group).includes(norm(q)))
+  const go = (k: string) => { nav(k); onClose(); setQ('') }
+  return (
+    <Modal open={open} onCancel={onClose} footer={null} closable={false} width={600} className="cmdk" style={{ top: '12vh' }} destroyOnHidden>
+      <Input autoFocus className="cmdk-inp" prefix={<SearchOutlined style={{ color: 'var(--muted)' }} />} placeholder={`Tìm trong ${entries.length} chức năng…`}
+        value={q} onChange={(e) => { setQ(e.target.value); setIdx(0) }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') { setIdx((i) => Math.min(i + 1, list.length - 1)); e.preventDefault() }
+          if (e.key === 'ArrowUp') { setIdx((i) => Math.max(i - 1, 0)); e.preventDefault() }
+          if (e.key === 'Enter' && list[idx]) go(list[idx].key)
+        }} />
+      <div className="cmdk-list">
+        {list.length ? list.map((e, i) => (
+          <div key={e.key} className={`cmdk-i ${i === idx ? 'on' : ''}`} onClick={() => go(e.key)}>
+            <RightOutlined style={{ fontSize: 11, color: 'var(--subtle)' }} />{e.label}<small>{e.group}</small>
+          </div>
+        )) : <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>Không tìm thấy chức năng phù hợp</div>}
+      </div>
+    </Modal>
+  )
+}
+
+/** Menu theo quyền của vai trò (mã quyền từ @crm/auth). */
+function buildMenu(me: any): MenuNode[] {
+  const has = (p: string) => can(me, p)
+  return [
+    ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }] : []),
+    ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }] : []),
+    ...(has('contact:read') ? [{ key: '/contacts', icon: <TeamOutlined />, label: 'Khách hàng' }] : []),
+    ...(has('lead:read') || has('deal:read') ? [{ key: 'grp-sales', icon: <FundOutlined />, label: 'Bán hàng', children: [
+      ...(has('lead:read') ? [{ key: '/sales/leads', label: 'Lead' }] : []),
+      ...(has('deal:read') ? [{ key: '/sales/pipeline', label: 'Cơ hội (pipeline)' }] : []),
+    ] }] : []),
+    ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
+      { key: '/orders', label: 'Đơn hàng' },
+      { key: '/products', label: 'Sản phẩm & tồn kho' },
+    ] }] : []),
+    ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }] : []),
+    ...(has('agent:read_logs') || has('agent:approve') ? [{ key: 'grp-ai', icon: <RobotOutlined />, label: 'AI Agent', children: [
+      ...(has('agent:read_logs') ? [{ key: '/ai/agents', label: 'Cấu hình agent' }] : []),
+      ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
+      ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký lượt chạy' }] : []),
+    ] }] : []),
+    ...(has('integration:configure') ? [{ key: '/integrations', icon: <ApiOutlined />, label: 'Tích hợp' }] : []),
+  ]
+}
+
+export default function App() {
+  const { me, logout } = useAuth()
+  const [crumbTail, setCrumbTail] = useState<string>()
+  const [apOpen, setApOpen] = useState(false)
+  const [mobile, setMobile] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
+  const [cmdOpen, setCmdOpen] = useState(false)
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen(true) } }
+    document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h)
+  }, [])
+  const loc = useLocation()
+  const nav = useNavigate()
+  // Nhóm menu đang mở trong panel liền sidebar (null = đóng)
+  const [panel, setPanel] = useState<string | null>(null)
+  useEffect(() => {
+    if (!panel) return
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(null) }
+    document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h)
+  }, [panel])
+  useEffect(() => { setPanel(null) }, [loc.pathname])
+  if (!me) return <Routes><Route path="*" element={<Login />} /></Routes>
+  const items = buildMenu(me)
+  const flat: any[] = flatten(items)
+  // Mục menu khớp dài nhất với đường dẫn hiện tại: /contacts/abc → "Khách hàng"
+  const path = loc.pathname
+  const cur = flat.filter((i) => i.key === path || (i.key !== '/' && path.startsWith(i.key + '/') && !flat.some((j) => j.key === path)))
+    .sort((a, b) => b.key.length - a.key.length)[0]
+  const selKey = cur?.key || path
+  // Cấp 1 hiện trên sidebar; nhóm có cấp con mở panel liền bên phải sidebar
+  const topKey = cur?.path?.[0]?.key || cur?.key || path
+  const sideItems = (items as any[]).map((i) => i.children ? {
+    key: i.key, icon: i.icon, className: panel === i.key ? 'sb-grp sb-grp-open' : 'sb-grp',
+    label: <span className="sb-grp-lbl">{i.label}<RightOutlined className="sb-chev" /></span>,
+  } : i)
+  const panelGroup: any = panel ? (items as any[]).find((i) => i.key === panel) : null
+  const go = (k: string) => { nav(k); setPanel(null); setNavOpen(false) }
+  const initials = me.full_name.split(' ').filter((w) => /^\p{L}/u.test(w)).slice(-2).map((w) => w[0]).join('').toUpperCase()
+  const home = items[0]?.key ?? '/'
+  return (
+    <>
+      <header className="topbar">
+        {mobile && <button className="icon-btn nav-toggle" aria-label="Mở menu" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}><MenuOutlined style={{ fontSize: 18 }} /></button>}
+        <div className="brand" onClick={() => nav(home)}>
+          <span className="logo-mark">CRM</span>
+          <span className="brand-text"><b>Agentic CRM</b><span>{me.tenant?.name ?? 'Bán hàng & chăm sóc khách hàng'}</span></span>
+        </div>
+        <button className="search" onClick={() => setCmdOpen(true)} aria-label="Tìm chức năng">
+          <SearchOutlined /><span className="lbl">Tìm chức năng…</span><span className="kbd">Ctrl K</span>
+        </button>
+        <div className="spacer" />
+        <ThemeToggle />
+        <Notifications />
+        <Dropdown trigger={['click']} placement="bottomRight" menu={{ items: [
+          { key: 'h', type: 'group', label: 'Tài khoản', children: [
+            { key: 'ap', icon: <BgColorsOutlined />, label: 'Giao diện (sáng, tối, tùy chỉnh)', onClick: () => setApOpen(true) },
+          ] },
+          { key: 'nf', type: 'group', label: 'Định dạng số', children: ([['vi', '1.234.567,89 (phẩy thập phân)'], ['en', '1,234,567.89 (chấm thập phân)']] as const).map(([k, l]) => ({
+            key: `nf_${k}`, icon: getNumFmt() === k ? <CheckOutlined style={{ color: 'var(--p)' }} /> : <span style={{ display: 'inline-block', width: 14 }} />, label: l,
+            onClick: () => { if (getNumFmt() !== k) { setNumFmt(k); window.location.reload() } },
+          })) },
+          { type: 'divider' },
+          { key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', danger: true, onClick: logout },
+        ] }}>
+          <div className="profile">
+            <span className="av">{initials || 'U'}</span>
+            <span className="pname"><b>{me.full_name}</b><small>{ROLE_LABEL[me.role] ?? me.role}</small></span>
+            <DownOutlined style={{ fontSize: 11, color: 'var(--subtle)' }} />
+          </div>
+        </Dropdown>
+        {apOpen && <Suspense fallback={null}><AppearanceModal open={apOpen} onClose={() => setApOpen(false)} /></Suspense>}
+        <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} entries={flat.map((f) => ({ key: f.key, label: f.label, group: f.group }))} />
+      </header>
+      {mobile && navOpen && <div className="sb-backdrop" onClick={() => setNavOpen(false)} />}
+      <Sider className="sidebar" breakpoint="lg" collapsedWidth={0} width={248} theme="light" trigger={null}
+        collapsed={mobile && !navOpen} onBreakpoint={(b) => { setMobile(b); setNavOpen(false) }}>
+        <div className="sb-scroll">
+          <Menu mode="inline" selectedKeys={[topKey]} items={sideItems}
+            onClick={(e) => { const g = (items as any[]).find((i) => i.key === e.key && i.children); if (g) setPanel((p) => p === g.key ? null : g.key); else go(e.key) }} />
+        </div>
+        <div className="sb-foot"><InfoCircleOutlined /> Agentic CRM · v0.1</div>
+      </Sider>
+      {panelGroup && (!mobile || navOpen) && <>
+        {!mobile && <div className="sb-panel-mask" onClick={() => setPanel(null)} />}
+        <aside className="sb-panel" aria-label={panelGroup.label}>
+          <div className="sb-panel-head">
+            {mobile && <button className="icon-btn" aria-label="Quay lại" onClick={() => setPanel(null)}><LeftOutlined /></button>}
+            <span className="sb-panel-ic">{panelGroup.icon}</span><b>{panelGroup.label}</b>
+            {!mobile && <button className="icon-btn" aria-label="Đóng" title="Đóng (Esc)" onClick={() => setPanel(null)}><CloseOutlined style={{ fontSize: 13 }} /></button>}
+          </div>
+          <div className="sb-panel-body">
+            {panelGroup.children.map((c: any) => <button key={c.key} className={`sb-link sb-link-top ${c.key === selKey ? 'on' : ''}`} onClick={() => go(c.key)}>{c.icon}{c.label}</button>)}
+          </div>
+        </aside>
+      </>}
+      <CrumbCtx.Provider value={setCrumbTail}>
+        <main className="main">
+          {cur && cur.key !== '/' && (
+            <div className="crumb"><a onClick={() => nav(home)}><HomeOutlined /> Trang chủ</a><RightOutlined style={{ fontSize: 9 }} />
+              {cur.path.map((g: any) => <span key={g.key} style={{ display: 'contents' }}><span>{g.label}</span><RightOutlined style={{ fontSize: 9 }} /></span>)}
+              {crumbTail && cur.key !== loc.pathname
+                ? <><a onClick={() => nav(cur.key)}>{cur.label}</a><RightOutlined style={{ fontSize: 9 }} /><span style={{ color: 'var(--text)' }}>{crumbTail}</span></>
+                : <span style={{ color: 'var(--text)' }}>{cur.label}</span>}</div>
+          )}
+          <Suspense fallback={<div style={{ padding: 60, textAlign: 'center' }}><Spin /></div>}>
+            <Routes>
+              <Route path="/" element={can(me, 'report:read') ? <Overview /> : <Navigate replace to={home === '/' ? '/inbox' : home} />} />
+              <Route path="/inbox" element={<Inbox />} />
+              <Route path="/contacts" element={<Contacts />} />
+              <Route path="/contacts/:id" element={<ContactDetail />} />
+              <Route path="/sales/leads" element={<Leads />} />
+              <Route path="/sales/pipeline" element={<Pipeline />} />
+              <Route path="/orders" element={<Orders />} />
+              <Route path="/products" element={<Products />} />
+              <Route path="/tasks" element={<Tasks />} />
+              <Route path="/ai" element={<Navigate replace to="/ai/agents" />} />
+              <Route path="/ai/agents" element={<Agents />} />
+              <Route path="/ai/approvals" element={<Approvals />} />
+              <Route path="/ai/runs" element={<Runs />} />
+              <Route path="/integrations" element={<Integrations />} />
+              <Route path="/login" element={<Navigate to={home} />} />
+              <Route path="*" element={<Navigate to={home} />} />
+            </Routes>
+          </Suspense>
+        </main>
+      </CrumbCtx.Provider>
+    </>
+  )
+}

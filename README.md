@@ -16,7 +16,7 @@ CRM có AI agent cho doanh nghiệp Việt Nam: hộp thư hợp nhất (Zalo OA
 | Tích hợp | Zalo OA, Messenger, tổng đài (SIP/webhook), SMS HTTP, SMTP email, VietQR, VNPay, cùng adapter giả lập cho từng loại |
 | Server | NestJS: `api`, `ingest` (webhook), `realtime` (socket.io), `llm-gateway` |
 | Worker | `relay`, `sender` (kiểm tra đồng ý + cửa sổ 7 ngày của Zalo), `agent`, `scheduler` |
-| Web | Next.js: tổng quan, hộp thư, khách hàng 360°, cơ hội, đơn hàng, công việc, AI Agent, tích hợp |
+| Web | Vite + React + antd (giao diện thống nhất với tool QTDN: theme VNPT, menu, GridTable): tổng quan, hộp thư, khách hàng 360°, cơ hội, đơn hàng, công việc, AI Agent, tích hợp |
 | Triển khai | Docker, docker-compose (Citus, Kafka KRaft, Valkey, OpenSearch, Keycloak, MinIO, Mailpit), Helm (HPA, KEDA theo lag Kafka, PDB, rải zone), Render (demo) |
 
 ## Cấu trúc
@@ -25,7 +25,7 @@ CRM có AI agent cho doanh nghiệp Việt Nam: hộp thư hợp nhất (Zalo OA
 apps/
   server/   NestJS: api | ingest | realtime | llm-gateway (chọn bằng SERVICES)
   worker/   tiến trình nền (chọn bằng WORKER_ROLES)
-  web/      Next.js
+  web/      Vite + React + antd
 packages/
   contracts/      topic Kafka, envelope sự kiện, schema
   db/             Kysely, migration SQL, RLS, seed demo

@@ -34,10 +34,9 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @crm/web build && cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/
-    startCommand: cd apps/web && node .next/standalone/apps/web/server.js
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @crm/web build
+    startCommand: node apps/web/serve.mjs
     envVars:
       - { key: NODE_VERSION, value: "22" }
-      - { key: HOSTNAME, value: 0.0.0.0 }
-      # URL công khai của agentic-crm-server (sửa nếu Render gán tên khác). Biến này được nhúng lúc build.
-      - { key: NEXT_PUBLIC_API_URL, value: "https://agentic-crm-server.onrender.com" }
+      # URL công khai của agentic-crm-server (sửa nếu Render gán tên khác). Vite nhúng biến này lúc build.
+      - { key: VITE_API_URL, value: "https://agentic-crm-server-13yp.onrender.com" }
