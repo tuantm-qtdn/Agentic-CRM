@@ -15,6 +15,9 @@ export interface Principal {
   permissions?: readonly string[];
   dataScope?: DataScope;
   branchId?: string | null;
+  teamId?: string | null;
+  /** Tài khoản toàn cục (một người có thể thuộc nhiều cửa hàng). */
+  accountId?: string | null;
 }
 
 /** Kiểm tra quyền: ưu tiên quyền đã nạp từ DB, không có thì dùng mặc định của vai trò hệ thống (agent, dịch vụ). */
@@ -43,9 +46,12 @@ export function createVerifier(o: VerifierOptions) {
     const { payload } = jwks
       ? await jwtVerify<CrmClaims>(token, jwks, { issuer: o.issuer, audience: o.audience })
       : await jwtVerify<CrmClaims>(token, secret!, { issuer: o.issuer ?? 'agentic-crm-dev' });
-    if (!payload.tenant_id || !payload.sub) throw new Error('Token thiếu tenant_id hoặc sub');
+    const kind = payload.kind ?? 'user';
+    if (!payload.sub) throw new Error('Token thiếu sub');
+    // Người dùng có thể thuộc nhiều cửa hàng: token SSO không cần tenant_id, cửa hàng chọn qua header X-Tenant-Id.
+    if (!payload.tenant_id && kind !== 'user') throw new Error('Token thiếu tenant_id');
     // Vai trò trong token chỉ là gợi ý: với người dùng thật, vai trò và quyền được nạp lại từ DB.
-    return { tenantId: payload.tenant_id, userId: payload.sub, role: payload.role ?? '', kind: payload.kind ?? 'user', email: payload.email, emailVerified: payload.email_verified };
+    return { tenantId: payload.tenant_id ?? '', userId: payload.sub, role: payload.role ?? '', kind, email: payload.email, emailVerified: payload.email_verified };
   };
 }
 

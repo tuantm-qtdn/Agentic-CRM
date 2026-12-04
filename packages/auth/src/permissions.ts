@@ -15,7 +15,8 @@ export type Permission = (typeof Permissions)[number];
 const all = [...Permissions];
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: all,
-  manager: all.filter((p) => p !== 'user:manage' && p !== 'compliance:manage'),
+  // Quản lý: mời/sửa nhân viên vai trò thấp hơn mình (luật ở @crm/domain), không chỉnh cài đặt cửa hàng và vai trò.
+  manager: all.filter((p) => p !== 'settings:manage' && p !== 'compliance:manage'),
   sales: ['contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'deal:write', 'order:read', 'order:write', 'payment:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'agent:approve', 'report:read'],
   support: ['contact:read', 'contact:write', 'order:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'agent:approve'],
   accountant: ['contact:read', 'order:read', 'payment:read', 'payment:refund', 'report:read'],
@@ -23,8 +24,9 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   agent: ['contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'order:read', 'order:write', 'payment:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write'],
 };
 
-export type DataScope = 'all' | 'branch' | 'own';
-export const DataScopes: readonly DataScope[] = ['all', 'branch', 'own'];
+/** Phạm vi dữ liệu: toàn cửa hàng, chi nhánh mình, nhóm mình, bản ghi mình phụ trách. */
+export type DataScope = 'all' | 'branch' | 'team' | 'own';
+export const DataScopes: readonly DataScope[] = ['all', 'branch', 'team', 'own'];
 
 /** Vai trò có sẵn ở mọi tenant: tên hiển thị và phạm vi dữ liệu mặc định. Tenant sửa được quyền và phạm vi (bảng roles). */
 export const SYSTEM_ROLES: Record<Role, { name: string; dataScope: DataScope }> = {

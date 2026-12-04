@@ -1,4 +1,5 @@
 import type { Db } from './client';
+import { sql } from 'kysely';
 import { newId, withSystem, withTenant } from './client';
 
 export const DEMO_TENANT_ID = '0193a0b2-7c1e-7000-8000-000000000001';
@@ -15,6 +16,8 @@ export async function seedDemo(db: Db): Promise<string> {
     const t = DEMO_TENANT_ID;
     const ownerId = newId();
     await tx.insertInto('users').values({ tenant_id: t, id: ownerId, email: 'chu@shop-demo.vn', full_name: 'Chủ shop', role: 'owner', branch_id: null, external_id: null }).execute();
+    // Tài khoản toàn cục (migration 007) để chủ shop dùng được nhiều cửa hàng.
+    await sql`update users set account_id = crm_ensure_account(email, full_name) where account_id is null and role <> 'agent'`.execute(tx);
     const pipelineId = newId();
     await tx.insertInto('pipelines').values({ tenant_id: t, id: pipelineId, name: 'Bán hàng' }).execute();
     const stages = ['Mới', 'Đang tư vấn', 'Đã báo giá', 'Thắng', 'Thua'];

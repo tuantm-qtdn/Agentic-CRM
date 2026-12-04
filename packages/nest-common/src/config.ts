@@ -27,6 +27,8 @@ const Schema = z.object({
   METRICS_TOKEN: z.string().optional(),
   /** Kho tệp đính kèm: db (Postgres, demo) hoặc s3 (S3/MinIO/Supabase Storage). */
   FILE_STORE: z.enum(['db', 's3']).default('db'),
+  /** Cho người dùng tự đăng ký cửa hàng trên giao diện (M1 Q1: ẩn sau cờ). API cho hệ thống ngoài luôn bật, dùng khóa dịch vụ. */
+  SELF_SIGNUP: z.enum(['true', 'false']).default('false'),
   /** Phiên bản và mã commit đang chạy (CI/Render điền). */
   APP_VERSION: z.string().default('0.0.0-dev'),
   GIT_COMMIT: z.string().optional(),

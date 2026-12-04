@@ -25,6 +25,8 @@ export const Topics = {
   SchedulerTick: 'scheduler.tick.v1',
   AuditEvent: 'audit.event.v1',
   UserInvited: 'iam.user.invited.v1',
+  UserLeft: 'iam.user.left.v1',
+  TenantCreated: 'iam.tenant.created.v1',
   ComplianceErasureRequested: 'compliance.erasure.requested.v1',
 } as const;
 

@@ -3,10 +3,12 @@ import type { Expression, ExpressionBuilder, SqlBool, Tx } from '@crm/db';
 type Where = (eb: ExpressionBuilder<any, any>) => Expression<SqlBool>;
 
 /**
- * Phạm vi dữ liệu của người đang thao tác (từ vai trò): all = toàn tenant, branch = chi nhánh mình, own = khách mình phụ trách.
+ * Phạm vi dữ liệu của người đang thao tác (từ vai trò): all = toàn tenant, branch = chi nhánh mình,
+ * team = bản ghi do người cùng nhóm phụ trách, own = bản ghi mình phụ trách.
  * `undefined` = không giới hạn (agent, dịch vụ nội bộ). RLS vẫn luôn chặn theo tenant.
+ * Chưa có chi nhánh/nhóm thì phạm vi branch/team thu về own.
  */
-export interface DataAccess { scope: 'all' | 'branch' | 'own'; userId: string; branchId?: string | null }
+export interface DataAccess { scope: 'all' | 'branch' | 'team' | 'own'; userId: string; branchId?: string | null; teamId?: string | null }
 
 const limited = (a?: DataAccess): a is DataAccess => !!a && a.scope !== 'all';
 
@@ -15,9 +17,14 @@ export function contactScope(a: DataAccess | undefined, table = 'contacts'): Whe
   return (eb: ExpressionBuilder<any, any>) => {
     if (!limited(a)) return eb.lit(true);
     if (a.scope === 'branch' && a.branchId) return eb(`${table}.branch_id`, '=', a.branchId);
+    if (a.scope === 'team' && a.teamId) return eb(`${table}.owner_id`, 'in', teamMembers(eb, a.teamId));
     return eb(`${table}.owner_id`, '=', a.userId);
   };
 }
+
+/** Id người dùng thuộc một nhóm (truy vấn con). */
+const teamMembers = (eb: ExpressionBuilder<any, any>, teamId: string) =>
+  (eb.selectFrom('users') as any).select('users.id').where('users.team_id', '=', teamId);
 
 /** Điều kiện "contact_id thuộc phạm vi" cho bảng con của khách (deals, orders, conversations, leads). */
 export function inScopedContacts(a: DataAccess | undefined, column: string): Where {
@@ -27,11 +34,12 @@ export function inScopedContacts(a: DataAccess | undefined, column: string): Whe
   };
 }
 
-/** Công việc: own = việc giao cho mình, branch = việc giao cho người cùng chi nhánh. */
+/** Công việc: own = việc giao cho mình, branch/team = việc giao cho người cùng chi nhánh/nhóm. */
 export function taskScope(a: DataAccess | undefined): Where {
   return (eb: ExpressionBuilder<any, any>) => {
     if (!limited(a)) return eb.lit(true);
     if (a.scope === 'branch' && a.branchId) return eb('tasks.assignee_id', 'in', (eb.selectFrom('users') as any).select('users.id').where('users.branch_id', '=', a.branchId));
+    if (a.scope === 'team' && a.teamId) return eb('tasks.assignee_id', 'in', teamMembers(eb, a.teamId));
     return eb('tasks.assignee_id', '=', a.userId);
   };
 }

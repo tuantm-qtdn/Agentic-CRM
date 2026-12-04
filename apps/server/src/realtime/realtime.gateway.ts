@@ -4,7 +4,8 @@ import { hostname } from 'node:os';
 import type { Principal } from '@crm/auth';
 import { Topics } from '@crm/contracts';
 import type { EventBus } from '@crm/kafka';
-import { BUS, VERIFIER } from '@crm/nest-common';
+import type { Db } from '@crm/db';
+import { BUS, CONFIG, DB, resolvePrincipal, VERIFIER, type AppConfig } from '@crm/nest-common';
 import type { Server, Socket } from 'socket.io';
 
 const PUSHED = [Topics.MessageReceived, Topics.MessageSent, Topics.MessageFailed, Topics.AgentApprovalRequested, Topics.OrderCreated, Topics.PaymentSucceeded, Topics.VoiceCallMissed, Topics.DealStageChanged];
@@ -18,7 +19,12 @@ const PUSHED = [Topics.MessageReceived, Topics.MessageSent, Topics.MessageFailed
 export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
   @WebSocketServer() server!: Server;
 
-  constructor(@Inject(BUS) private readonly bus: EventBus, @Inject(VERIFIER) private readonly verify: (t: string) => Promise<Principal>) {}
+  constructor(
+    @Inject(BUS) private readonly bus: EventBus,
+    @Inject(VERIFIER) private readonly verify: (t: string) => Promise<Principal>,
+    @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly cfg: AppConfig,
+  ) {}
 
   async onModuleInit() {
     await this.bus.subscribe(`realtime-${hostname()}`, PUSHED, async (ev) => {
@@ -29,7 +35,9 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
   async handleConnection(client: Socket) {
     try {
       const token = (client.handshake.auth?.token as string | undefined) ?? '';
-      const p = await this.verify(token);
+      const tenant = client.handshake.auth?.tenantId as string | undefined;
+      // Cùng luật chọn cửa hàng và kiểm tra thành viên như API HTTP (tài khoản khóa/nghỉ việc bị ngắt).
+      const p = await resolvePrincipal(this.db, this.cfg, await this.verify(token), tenant || undefined);
       await client.join(`tenant:${p.tenantId}`);
     } catch {
       client.disconnect(true);
