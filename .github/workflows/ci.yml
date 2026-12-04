@@ -27,6 +27,10 @@ jobs:
           psql postgresql://crm_owner:crm@localhost:5432/crm_test -c "create role app_owner login password 'app' createrole" -c "alter database crm_test owner to app_owner" -c "alter schema public owner to app_owner"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: OpenAPI và kiểu API của web phải khớp code
+        run: |
+          pnpm gen:api
+          git diff --exit-code docs/api apps/web/src/api-schema.d.ts || { echo "::error::Chạy 'pnpm build && pnpm gen:api' rồi commit docs/api và apps/web/src/api-schema.d.ts"; exit 1; }
       - run: pnpm typecheck
       - run: pnpm test
 

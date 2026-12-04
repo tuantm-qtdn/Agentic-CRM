@@ -1,10 +1,13 @@
-import { Button, Card, Col, Descriptions, Empty, Row, Space, Tag, Timeline } from 'antd'
+import { useState } from 'react'
+import { Button, Card, Col, Descriptions, Empty, Row, Space, Table, Tag, Timeline } from 'antd'
+import { EditOutlined } from '@ant-design/icons'
 import { useParams } from 'react-router-dom'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
-import { PageTitle } from '../components/common'
+import { DetailPage, FormDrawer } from '../templates'
+import { ContactFields } from './Contacts'
 import { useCrumbTail } from '../crumb'
-import { CHANNEL_LABEL, dt } from '../format'
+import { CHANNEL_LABEL, dt, ORDER_STATUS, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
 
 const ACTOR: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống' }
@@ -13,13 +16,11 @@ const ACTOR: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contac
 export default function ContactDetail() {
   const { id } = useParams()
   const { me } = useAuth()
-  const { data, reload } = useLoad<any>(`/contacts/${id}`)
+  const { data, error, loading, reload } = useLoad<any>(`/contacts/${id}`)
+  const [edit, setEdit] = useState(false)
   useCrumbTail(data?.full_name)
   const consent = (granted: boolean) => call(api.post(`/contacts/${id}/consents`, { channel: 'sms', purpose: 'marketing', granted }), granted ? 'Đã ghi nhận đồng ý' : 'Đã ghi nhận rút đồng ý').then(reload)
-  if (!data) return null
-  return (
-    <>
-      <PageTitle title={data.full_name} sub={data.summary} />
+  const overview = data && (
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={9}>
           <Card size="small" title="Thông tin">
@@ -50,6 +51,36 @@ export default function ContactDetail() {
           </Card>
         </Col>
       </Row>
+  )
+  return (
+    <>
+      <DetailPage title={data?.full_name} sub={data?.summary} loading={loading} error={error}
+        actions={data && can(me, 'contact:write') && <Button icon={<EditOutlined />} onClick={() => setEdit(true)}>Sửa</Button>}
+        tabs={[
+          { key: 'overview', label: 'Tổng quan', children: overview },
+          { key: 'orders', label: 'Đơn hàng', children: <ContactOrders contactId={id!} /> },
+        ]} />
+      {data && (
+        <FormDrawer title="Sửa khách hàng" open={edit} onClose={() => setEdit(false)}
+          initialValues={{ fullName: data.full_name, phone: data.phone, email: data.email, tags: data.tags }}
+          onSubmit={async (v: any) => { await api.patch(`/contacts/${id}`, { fullName: v.fullName, phone: v.phone || null, email: v.email || null, tags: v.tags ?? [] }); void reload() }}>
+          <ContactFields />
+        </FormDrawer>
+      )}
     </>
+  )
+}
+
+function ContactOrders({ contactId }: { contactId: string }) {
+  const { data, loading } = useLoad<any>('/orders', { contactId, pageSize: 50 })
+  return (
+    <Table size="small" rowKey="id" loading={loading} dataSource={data?.items} pagination={false}
+      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có đơn" /> }}
+      columns={[
+        { title: 'Mã đơn', dataIndex: 'code', width: 150 },
+        { title: 'Tổng tiền', dataIndex: 'total_vnd', align: 'right', width: 150, render: vnd },
+        { title: 'Trạng thái', dataIndex: 'status', width: 140, render: (v) => <StatusTag map={ORDER_STATUS} value={v} /> },
+        { title: 'Thời gian', dataIndex: 'created_at', width: 150, render: dt },
+      ]} />
   )
 }

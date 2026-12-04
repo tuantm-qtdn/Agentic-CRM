@@ -9,6 +9,7 @@
     "build": "vite build",
     "start": "node serve.mjs",
     "typecheck": "tsc --noEmit -p .",
+    "gen:api": "openapi-typescript ../../docs/api/openapi.json -o src/api-schema.d.ts",
     "test": "echo 'web: chưa có test'"
   },
   "dependencies": {
@@ -26,6 +27,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "openapi-typescript": "^7.13.0",
     "typescript": "5.9.3",
     "vite": "^8.4.0"
   }

@@ -1,3 +1,8 @@
+import { z } from 'zod';
+
+// Thông điệp lỗi kiểm tra dữ liệu bằng tiếng Việt cho mọi nơi dùng zod (cấu hình toàn cục, dùng chung giữa CJS và ESM).
+z.config(z.locales.vi());
+
 export * from './errors';
 export * from './phone';
 export * from './contacts';
@@ -10,3 +15,4 @@ export * from './json';
 export * from './prefs';
 export * from './scope';
 export * from './access';
+export * from './list';

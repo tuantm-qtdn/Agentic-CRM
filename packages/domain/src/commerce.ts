@@ -2,7 +2,9 @@ import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
-import { addTimeline } from './contacts';
+import { addTimeline, contactSearch, likeEsc } from './contacts';
+import { paginate, type ListQuery, type Page } from './list';
+import { contactScope, type DataAccess } from './scope';
 import { DomainError, invalid, notFound } from './errors';
 import { removeVietnameseTones } from './phone';
 
@@ -67,4 +69,16 @@ export function orderCode(now = new Date()): string {
   let r = '';
   for (let i = 0; i < 5; i++) r += alphabet[Math.floor(Math.random() * alphabet.length)];
   return `DH${d}${r}`;
+}
+
+export const OrderFilter = z.object({ status: z.string().max(30).optional(), contactId: z.string().uuid().optional() });
+
+/** Danh sách đơn phân trang phía server; `q` tìm theo mã đơn hoặc tên/SĐT khách. */
+export async function listOrders(tx: Tx, query: ListQuery, filter: z.infer<typeof OrderFilter>, access?: DataAccess): Promise<Page<Record<string, unknown>>> {
+  let qb = tx.selectFrom('orders').innerJoin('contacts', 'contacts.id', 'orders.contact_id').where(contactScope(access))
+    .select(['orders.id', 'orders.code', 'orders.status', 'orders.total_vnd', 'orders.created_by_type', 'orders.created_at', 'contacts.full_name', 'orders.contact_id']);
+  if (filter.status) qb = qb.where('orders.status', '=', filter.status);
+  if (filter.contactId) qb = qb.where('orders.contact_id', '=', filter.contactId);
+  if (query.q) { const q = query.q; qb = qb.where((eb) => eb.or([eb('orders.code', 'ilike', `%${likeEsc(q)}%`), contactSearch(q)(eb)])); }
+  return paginate(qb, query, { created_at: 'orders.created_at', total_vnd: 'orders.total_vnd', code: 'orders.code' }, { defaultSort: 'created_at:desc', tiebreak: 'orders.id' });
 }

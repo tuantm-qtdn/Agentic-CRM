@@ -17,6 +17,8 @@ export interface ContactsTable extends TenantScoped {
   full_name: string; phone: string | null; email: string | null; company_id: string | null; owner_id: string | null;
   branch_id: string | null; tags: Generated<string[]>; custom: Generated<Json>; summary: string | null;
   created_at: Generated<Date>; updated_at: Generated<Date>; deleted_at: Ts | null;
+  /** Tên không dấu, chữ thường (cột sinh tự động, migration 005) để tìm kiếm. */
+  name_plain: Generated<string>;
 }
 export interface ContactIdentitiesTable extends TenantScoped { contact_id: string; kind: string; value: string; created_at: Generated<Date> }
 export interface TimelineEventsTable extends TenantScoped { contact_id: string; kind: string; ref_id: string | null; summary: string; actor_type: Generated<string>; actor_id: string | null; occurred_at: Generated<Date> }

@@ -6,6 +6,7 @@ import { can, useAuth } from '../auth'
 import { PageTitle } from '../components/common'
 import { numInputProps, vnd } from '../format'
 import { useLoad } from '../useLoad'
+import { ContactSelect } from '../templates'
 
 type Deal = { id: string; title: string; amount_vnd: string; stage_id: string }
 type Stage = { id: string; name: string; is_won: boolean; is_lost: boolean; deals: Deal[] }
@@ -17,7 +18,6 @@ export default function Pipeline() {
   const [pid, setPid] = useState<string>()
   const curPid = pid ?? pipelines.data?.[0]?.id
   const board = useLoad<Stage[]>(curPid ? `/pipelines/${curPid}/board` : null)
-  const contacts = useLoad<any[]>('/contacts')
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm()
   const edit = can(me, 'deal:write')
@@ -63,7 +63,7 @@ export default function Pipeline() {
         <Form form={form} layout="vertical">
           <Form.Item name="title" label="Tên cơ hội" rules={[{ required: true, message: 'Nhập tên cơ hội' }]}><Input autoFocus /></Form.Item>
           <Form.Item name="contactId" label="Khách hàng" rules={[{ required: true, message: 'Chọn khách hàng' }]}>
-            <Select showSearch optionFilterProp="label" options={contacts.data?.map((c) => ({ value: c.id, label: c.full_name }))} />
+            <ContactSelect />
           </Form.Item>
           <Form.Item name="amountVnd" label="Giá trị dự kiến (₫)"><InputNumber min={0} style={{ width: '100%' }} {...numInputProps(0)} /></Form.Item>
         </Form>
