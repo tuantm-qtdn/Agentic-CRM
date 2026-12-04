@@ -51,9 +51,8 @@ describe.skipIf(!url)('M3: lead (cần TEST_DATABASE_URL)', () => {
       }
       await tx.updateTable('teams').set({ leader_id: sales[2]! }).where('id', '=', teamId).execute();
       sales = [...sales].sort();
-      // Giờ làm việc cả tuần để hạn liên hệ đầu tính đúng 15 phút khi chạy test bất kỳ lúc nào
-      const all = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-      await tx.updateTable('tenants').set({ business_hours: JSON.stringify(Object.fromEntries(all.map((d) => [d, ['00:00', '23:59']]))) as any }).where('id', '=', tenantId).execute();
+      // Hạn liên hệ đầu tính theo phút thường để test chạy đúng ở mọi giờ (giờ làm việc có test riêng ở workflow)
+      await tx.updateTable('tenants').set({ sales_settings: JSON.stringify({ firstContact: { businessHoursOnly: false } }) as any }).where('id', '=', tenantId).execute();
     });
   });
   afterAll(async () => { await db?.destroy(); });
@@ -84,9 +83,8 @@ describe.skipIf(!url)('M3: lead (cần TEST_DATABASE_URL)', () => {
       const { lead: l } = await run((tx) => captureLead(tx, tenantId, { contactId: c.id, source: 'zalo' }, owner));
       got.push(l.owner_id);
       expect(l.assignment_rule_id).toBeTruthy();
-      // Giờ làm việc tính theo phút tròn nên hạn có thể sớm hơn tối đa 1 phút
       const mins = (new Date(l.first_contact_due_at).getTime() - t0) / 60_000;
-      expect(mins).toBeGreaterThan(13.9);
+      expect(mins).toBeGreaterThanOrEqual(14.99);
       expect(mins).toBeLessThanOrEqual(15.01);
       // Khách chưa có người phụ trách thì nhận luôn người của lead
       const contact = await run((tx) => tx.selectFrom('contacts').select('owner_id').where('id', '=', c.id).executeTakeFirstOrThrow());
