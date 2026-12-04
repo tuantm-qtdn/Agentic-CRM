@@ -1,5 +1,6 @@
 export * from './deps';
 export * from './adapters';
+export * from './payment-request';
 export * from './relay';
 export * from './sender';
 export * from './tools';
@@ -9,3 +10,4 @@ export * from './demo-script';
 export * from './start';
 export * from './workflow';
 export * from './lead-agent';
+export * from './collections-agent';

@@ -1,13 +1,13 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
-import type { Db, Tx } from '@crm/db';
+import type { Db } from '@crm/db';
 import {
-  BankTxnFilter, IgnoreBankTxnInput, ignoreBankTransaction, invalid, listBankTransactions, listPayments, ListQuery, listReceivables, MatchBankTxnInput, matchBankTransaction,
-  orderForPaymentRequest, PaymentLogFilter, paymentSummary, RecordPaymentInput, recordPayment, RefundInput, refundPayment, savePaymentRequest,
+  BankTxnFilter, IgnoreBankTxnInput, ignoreBankTransaction, listBankTransactions, listPayments, ListQuery, listReceivables, MatchBankTxnInput, matchBankTransaction,
+  PaymentLogFilter, paymentSummary, RecordPaymentInput, recordPayment, RefundInput, refundPayment,
 } from '@crm/domain';
-import type { IntegrationRegistry, PaymentProvider } from '@crm/integrations';
+import type { IntegrationRegistry } from '@crm/integrations';
 import { accessOf, actorOf, ApiDoc, Auth, DB, RequirePermission } from '@crm/nest-common';
-import { resolveAdapter } from '@crm/workers';
+import { requestPayment } from '@crm/workers';
 import { z } from 'zod';
 import { TenantController } from './base.js';
 import { listQueryWith } from './schemas.js';
@@ -38,26 +38,7 @@ export class PaymentsController extends TenantController {
   @ApiDoc({ summary: 'Tạo QR hoặc link thanh toán cho số còn phải thu', body: RequestBody })
   request(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
     const b = RequestBody.parse(body ?? {});
-    return this.tx(p, async (tx) => {
-      const o = await orderForPaymentRequest(tx, uuid.parse(id), accessOf(p));
-      const { adapter, ctx } = await this.paymentAdapter(tx, p.tenantId);
-      let out;
-      try {
-        out = await adapter.createPayment(ctx, { orderCode: o.code, amountVnd: o.dueVnd, description: `Thanh toan ${o.code}`, expireMinutes: b.expireMinutes });
-      } catch (e) { throw invalid(`Không tạo được yêu cầu thanh toán qua ${adapter.displayName}: ${(e as Error).message}`); }
-      const req = await savePaymentRequest(tx, p.tenantId, { orderId: o.id, provider: adapter.id, amountVnd: o.dueVnd, billId: out.billId, qrPayload: out.qrPayload, payUrl: out.payUrl, expiresAt: out.expiresAt }, actorOf(p));
-      return {
-        id: req.id, provider: adapter.id, providerName: adapter.displayName, orderCode: o.code, amountVnd: o.dueVnd, qrPayload: out.qrPayload ?? null, payUrl: out.payUrl ?? null,
-        expiresAt: out.expiresAt ?? null, account: { bankBin: ctx.settings.bankBin ?? null, accountNo: ctx.settings.accountNo ?? ctx.settings.vaAccountNumber ?? null, accountName: ctx.settings.accountName ?? null },
-      };
-    });
-  }
-
-  private async paymentAdapter(tx: Tx, tenantId: string) {
-    for (const id of ['tingee', 'vietqr']) {
-      try { return await resolveAdapter<PaymentProvider>(tx, this.integrations, tenantId, 'payment', (a) => a.id === id); } catch { /* chưa bật, thử cổng sau */ }
-    }
-    return resolveAdapter<PaymentProvider>(tx, this.integrations, tenantId, 'payment');
+    return this.tx(p, (tx) => requestPayment(tx, this.integrations, p.tenantId, uuid.parse(id), actorOf(p), { access: accessOf(p), expireMinutes: b.expireMinutes }));
   }
 
   @Get('payments/summary') @RequirePermission('payment:read')

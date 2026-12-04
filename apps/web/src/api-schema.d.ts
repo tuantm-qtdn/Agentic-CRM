@@ -2611,6 +2611,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quotes/ai-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo báo giá nháp từ câu lệnh (trợ lý AI); trả về báo giá và các sản phẩm chưa tìm thấy
+         * @description Quyền cần có: `order:write`
+         */
+        post: operations["quoteAi_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/assignment-rules": {
         parameters: {
             query?: never;
@@ -4552,6 +4572,8 @@ export interface operations {
                     pricesIncludeVat?: boolean;
                     lowStockThreshold?: number;
                     quoteValidDays?: number;
+                    debtReminderDays?: number;
+                    quoteFollowUpDays?: number;
                     quoteTerms?: string;
                     storeAddress?: string;
                     storePhone?: string;
@@ -8966,6 +8988,40 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    quoteAi_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    contactId?: string | null;
+                };
+            };
+        };
         responses: {
             /** @description Thành công */
             201: {

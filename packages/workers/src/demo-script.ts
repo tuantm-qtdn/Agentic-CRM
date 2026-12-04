@@ -1,4 +1,4 @@
-import { LEAD_SCORING_MARKER } from '@crm/agent-core';
+import { LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER } from '@crm/agent-core';
 import type { ChatRequest, Message } from '@crm/llm';
 
 /**
@@ -7,6 +7,7 @@ import type { ChatRequest, Message } from '@crm/llm';
  */
 export function salesDemoScript(req: ChatRequest): Message {
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(LEAD_SCORING_MARKER)) return leadScoringDemo(req);
+  if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(QUOTE_DRAFT_MARKER)) return quoteDraftDemo(req);
   const last = req.messages[req.messages.length - 1];
   if (last?.role === 'tool') {
     const out = safeParse(last.content);
@@ -37,4 +38,24 @@ function leadScoringDemo(req: ChatRequest): Message {
   const delta = Math.max(-20, Math.min(20, buy * 5 - cold * 8));
   const reason = delta > 0 ? 'Khách hỏi cụ thể về giá, số lượng hoặc giao hàng' : delta < 0 ? 'Khách còn do dự hoặc chỉ tham khảo' : 'Chưa đủ thông tin để đánh giá thêm';
   return reply(JSON.stringify({ delta, reason }));
+}
+
+/**
+ * A4 giả lập: tách câu lệnh kiểu "báo giá cho chị Lan 0912345678: 2 kem chống nắng, 1 sữa rửa mặt, giảm 10%, hiệu lực 7 ngày".
+ * Đủ cho demo và test đầu-cuối; LLM thật hiểu được câu tự do hơn.
+ */
+export function quoteDraftDemo(req: ChatRequest): Message {
+  const text = req.messages.find((m) => m.role === 'user')?.content ?? '';
+  // Gateway che SĐT thành <PHONE_n> trước khi gửi LLM và khôi phục ở câu trả lời: giữ nguyên token
+  const phone = text.match(/<PHONE_\d+>|(?:\+?84|0)\d{9,10}/)?.[0] ?? null;
+  const pct = text.match(/(?:giảm|giam|ck|chiết khấu|chiet khau)\s*(\d{1,2}(?:[.,]\d+)?)\s*%/i)?.[1];
+  const vnd = text.match(/(?:giảm|giam|bớt|bot)\s*(\d+)\s*(k|nghìn|nghin|tr|triệu|trieu)\b/i);
+  const days = text.match(/(?:hiệu lực|hieu luc|trong)\s*(\d{1,3})\s*(?:ngày|ngay)/i)?.[1];
+  const customer = text.match(/(?:cho|khách|khach)\s+((?:anh|chị|chi|cô|co|chú|chu|em)?\s*[^\d,:;<]+?)(?=\s*(?:\d|<|,|:|;|$|sđt|sdt))/i)?.[1]?.trim() ?? null;
+  const body = text.includes(':') ? text.slice(text.indexOf(':') + 1) : text;
+  const items = [...body.matchAll(/(\d{1,4})\s+(?:x\s+)?([^\d,;.]+?)(?=\s*(?:,|;|\.|$)|\s+(?:và|va)\s)/gi)]
+    .map((m) => ({ name: m[2]!.trim(), quantity: Number(m[1]), discountPct: pct ? Number(pct.replace(',', '.')) : null }))
+    .filter((i) => i.name && !/^(ngày|ngay|%|k|tr|triệu|trieu|nghìn|nghin)(\s|$)/i.test(i.name) && !/(giảm|giam|hiệu lực|hieu luc)/i.test(i.name));
+  const discountVnd = vnd ? Number(vnd[1]) * (/^(tr|triệu|trieu)$/i.test(vnd[2]!) ? 1_000_000 : 1_000) : null;
+  return reply(JSON.stringify({ customer, phone, items, discountVnd, validDays: days ? Number(days) : null, note: null }));
 }

@@ -14,7 +14,7 @@ import { contactScope, type DataAccess } from './scope';
 export function vnToday(now = new Date()) {
   return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 }
-function addDays(date: string, days: number) {
+export function addDays(date: string, days: number) {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);

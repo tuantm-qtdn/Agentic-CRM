@@ -115,7 +115,7 @@ export interface BankTransactionsTable extends TenantScoped {
   received_at: Generated<Date>; status: Generated<string>; order_id?: string | null; payment_id?: string | null; note?: string | null; resolved_by?: string | null; resolved_at?: Date | null;
   raw: Generated<Json>; created_at: Generated<Date>;
 }
-export interface TasksTable extends TenantScoped { title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date> }
+export interface TasksTable extends TenantScoped { title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date>; kind?: string | null; ref_type?: string | null; ref_id?: string | null }
 export interface ChannelAccountsTable extends TenantScoped { channel: string; adapter: string; external_id: string; name: string }
 export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date> }
 export interface MessagesTable extends TenantScoped { conversation_id: string; direction: 'in' | 'out'; sender_type: string; sender_id: string | null; text: string; external_id: string | null; status: Generated<string>; created_at: Generated<Date> }

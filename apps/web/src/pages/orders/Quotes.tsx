@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, DatePicker, Descriptions, Drawer, Form, Input, Modal, Select, Space, Spin, Table, Typography } from 'antd'
-import { PlusOutlined, PrinterOutlined } from '@ant-design/icons'
+import { PlusOutlined, PrinterOutlined, RobotOutlined } from '@ant-design/icons'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { api, call, errorText } from '../../api'
@@ -121,11 +121,44 @@ function QuoteDrawer({ id, onClose, onChanged, onOpen }: { id: string | null; on
 }
 
 /** M5: danh sách báo giá; in hoặc lưu PDF từ trang in của trình duyệt. */
+/** A4: tạo báo giá nháp bằng câu lệnh; giá luôn theo danh mục, nhân viên xem lại rồi mới gửi. */
+function AiQuoteModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (q: any) => void }) {
+  const [form] = Form.useForm()
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    let v: any
+    try { v = await form.validateFields() } catch { return }
+    setBusy(true)
+    try {
+      const r = (await api.post('/quotes/ai-draft', { text: v.text, contactId: v.contactId || null })).data
+      if (r.unmatched?.length) message.warning(`Đã tạo báo giá ${r.quote.code}. Chưa tìm thấy: ${r.unmatched.join(', ')}`)
+      else message.success(`Đã tạo báo giá nháp ${r.quote.code} cho ${r.contact.fullName}`)
+      form.resetFields()
+      onCreated(r.quote)
+    } catch (e) { message.error(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Modal open={open} onCancel={onClose} title="Tạo báo giá bằng AI" okText="Tạo báo giá nháp" onOk={submit} confirmLoading={busy} destroyOnHidden>
+      <Form form={form} layout="vertical" name="ai-quote">
+        <Form.Item name="text" label="Câu lệnh" rules={[{ required: true, message: 'Nhập câu lệnh báo giá' }]}
+          extra="Ví dụ: báo giá cho chị Lan 0912345678: 2 kem chống nắng, 1 sữa rửa mặt, giảm 10%, hiệu lực 7 ngày">
+          <Input.TextArea rows={3} maxLength={2000} autoFocus />
+        </Form.Item>
+        <Form.Item name="contactId" label="Khách hàng" extra="Bỏ trống: trợ lý tìm khách theo SĐT hoặc tên trong câu lệnh">
+          <ContactSelect allowClear placeholder="Tìm theo tên hoặc SĐT" />
+        </Form.Item>
+        <Typography.Text type="secondary">Giá, VAT và hạn mức chiết khấu theo danh mục. Báo giá tạo ra là bản nháp để anh/chị xem lại trước khi gửi.</Typography.Text>
+      </Form>
+    </Modal>
+  )
+}
+
 export default function Quotes() {
   const { me } = useAuth()
   const [sp, setSp] = useSearchParams()
   const list = useServerList<any>('/quotes', { filters: ['status', 'owner'] })
   const [creating, setCreating] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
   const openId = sp.get('open')
   const setOpen = (id: string | null) => setSp((prev) => { const n = new URLSearchParams(prev); if (id) n.set('open', id); else n.delete('open'); return n }, { replace: true })
   const columns: ListColumn<any>[] = [
@@ -146,7 +179,11 @@ export default function Quotes() {
             options={Object.entries(QUOTE_STATUS).map(([value, [label]]) => ({ value, label }))} onChange={(status) => list.set({ status })} />
           <Select allowClear placeholder="Người báo giá" style={{ width: 150 }} value={list.params.owner} options={[{ value: 'me', label: 'Của tôi' }]} onChange={(owner) => list.set({ owner })} />
         </>}
-        actions={can(me, 'order:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Tạo báo giá</Button>} />
+        actions={can(me, 'order:write') && <Space>
+          <Button icon={<RobotOutlined />} onClick={() => setAiOpen(true)}>Tạo bằng AI</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Tạo báo giá</Button>
+        </Space>} />
+      <AiQuoteModal open={aiOpen} onClose={() => setAiOpen(false)} onCreated={(q) => { setAiOpen(false); void list.reload(); setOpen(q.id) }} />
       <QuoteForm open={creating} onClose={() => setCreating(false)} onSaved={(q) => { setCreating(false); void list.reload(); setOpen(q.id) }} />
       <QuoteDrawer id={openId} onClose={() => setOpen(null)} onChanged={() => void list.reload()} onOpen={setOpen} />
     </>
