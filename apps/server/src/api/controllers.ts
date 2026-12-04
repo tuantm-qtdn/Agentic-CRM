@@ -10,8 +10,9 @@ import { DataController } from './data.controller.js';
 import { IntegrationsController } from './integrations.controller.js';
 import { ProvisioningController } from './provisioning.controller.js';
 import { PrivacyController, PublicController } from './privacy.controller.js';
+import { ProductsController } from './products.controller.js';
 import { SalesController, WebFormController } from './sales.controller.js';
 import { SettingsController } from './settings.controller.js';
 
 /** Danh sách controller của dịch vụ api; dùng chung cho module và cho việc sinh OpenAPI. */
-export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, CommerceController, ConversationsController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController, SalesController, WebFormController];
+export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, CommerceController, ProductsController, ConversationsController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController, SalesController, WebFormController];

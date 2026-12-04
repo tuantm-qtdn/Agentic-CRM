@@ -39,11 +39,21 @@ export async function seedDemo(db: Db): Promise<string> {
     await tx.insertInto('pipeline_stages').values(stages.map(([name, probability, rot], i) => ({
       tenant_id: t, id: newId(), pipeline_id: pipelineId, name, position: i, probability, rot_days: rot, is_won: name === 'Thắng', is_lost: name === 'Thua',
     }))).execute();
-    await tx.insertInto('products').values([
-      { tenant_id: t, id: newId(), sku: 'SRM-01', name: 'Sữa rửa mặt dịu nhẹ 150ml', price_vnd: 189000, stock: 120 },
-      { tenant_id: t, id: newId(), sku: 'KCN-02', name: 'Kem chống nắng SPF50 50ml', price_vnd: 265000, stock: 80 },
-      { tenant_id: t, id: newId(), sku: 'TONER-03', name: 'Nước hoa hồng 200ml', price_vnd: 159000, stock: 0 },
-    ]).execute();
+    // Kho = chi nhánh (M5): tồn đầu nằm ở chi nhánh đầu tiên, có dòng lịch sử "Số dư đầu kỳ"
+    let branchId = (await tx.selectFrom('branches').select('id').orderBy('created_at').executeTakeFirst())?.id;
+    if (!branchId) { branchId = newId(); await tx.insertInto('branches').values({ tenant_id: t, id: branchId, name: 'Cửa hàng chính' }).execute(); }
+    const catId = newId();
+    await tx.insertInto('product_categories').values({ tenant_id: t, id: catId, name: 'Chăm sóc da', position: 0 }).execute();
+    const products: [string, string, number, number, number][] = [
+      ['SRM-01', 'Sữa rửa mặt dịu nhẹ 150ml', 189000, 120, 95000], ['KCN-02', 'Kem chống nắng SPF50 50ml', 265000, 80, 140000], ['TONER-03', 'Nước hoa hồng 200ml', 159000, 0, 70000],
+    ];
+    for (const [sku, name, price, stock, cost] of products) {
+      const id = newId();
+      await tx.insertInto('products').values({ tenant_id: t, id, sku, name, price_vnd: price, stock, cost_vnd: cost, unit: 'chai', vat_rate: 8, category_id: catId }).execute();
+      if (!stock) continue;
+      await tx.insertInto('stock_levels').values({ tenant_id: t, product_id: id, branch_id: branchId, on_hand: stock }).execute();
+      await tx.insertInto('stock_movements').values({ tenant_id: t, id: newId(), product_id: id, branch_id: branchId, kind: 'opening', on_hand_delta: stock, on_hand_after: stock, reason: 'Số dư đầu kỳ', actor_type: 'system' }).execute();
+    }
     await tx.insertInto('contacts').values([
       { tenant_id: t, id: newId(), full_name: 'Nguyễn Thị Lan', phone: '0901234567', email: null, company_id: null, owner_id: ownerId, branch_id: null, summary: null },
       { tenant_id: t, id: newId(), full_name: 'Trần Văn Minh', phone: '0912345678', email: 'minh@example.vn', company_id: null, owner_id: ownerId, branch_id: null, summary: null },

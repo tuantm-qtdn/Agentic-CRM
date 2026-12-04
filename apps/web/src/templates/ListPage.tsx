@@ -16,6 +16,8 @@ export function ListPage<T extends object>(props: {
   columns: ListColumn<T>[]; searchPlaceholder?: string; filters?: ReactNode; actions?: ReactNode; rowKey?: string
   /** Bấm một dòng (trừ khi bấm vào link/nút trong dòng). */
   onRowClick?: (row: T) => void
+  /** Nội dung giữa tiêu đề và bảng, ví dụ các nút lọc nhanh có số đếm. */
+  above?: ReactNode
 }) {
   const { list } = props
   const { sortOrderOf, ...table } = list.tableProps
@@ -31,6 +33,7 @@ export function ListPage<T extends object>(props: {
           )}
           {props.actions}
         </>} />
+      {props.above}
       {list.error && <Alert type="error" showIcon title={list.error} style={{ marginBottom: 12 }} />}
       <GridTable<T> gridKey={props.gridKey} rowKey={props.rowKey ?? 'id'} size="small" columns={columns as any} {...table}
         onRow={props.onRowClick ? (r) => ({ style: { cursor: 'pointer' }, onClick: (e) => { if (!(e.target as HTMLElement).closest('a,button')) props.onRowClick!(r) } }) : undefined} />

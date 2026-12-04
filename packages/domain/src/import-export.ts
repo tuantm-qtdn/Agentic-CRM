@@ -9,6 +9,7 @@ import { DomainError, invalid } from './errors';
 import { captureLead } from './leads';
 import type { ListQuery } from './list';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
+import { createProduct, CreateProductInput, saveCategory, updateProduct, UpdateProductInput } from './products';
 import { contactScope, type DataAccess } from './scope';
 
 /** Giới hạn mỗi lần: xuất tối đa 50.000 dòng, nhập tối đa 5.000 dòng. */
@@ -212,6 +213,132 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
           if (opts.leadSource) await captureLead(tx, tenantId, { contactId: c.id, source: opts.leadSource, ownerId: ownerId ?? undefined }, actor, { branchId: opts.branchId });
           if (key) seen.set(key, c.id);
         } else if (key) seen.set(key, `new-${r}`);
+        result.created++;
+      }
+    } catch (e) {
+      if (!(e instanceof DomainError)) throw e;
+      out.action = 'error';
+      out.message = e.message;
+      result.errors++;
+    }
+    result.rows.push(out);
+  }
+  if (!result.total) throw invalid('Tệp không có dòng dữ liệu nào');
+  return result;
+}
+
+// ===== Sản phẩm (M5) =====
+
+const PRODUCT_COLS: { header: string; key: string; width: number; note: string; required?: boolean }[] = [
+  { header: 'Mã SKU', key: 'sku', width: 16, required: true, note: 'Không dấu cách. Trùng mã đã có thì cập nhật sản phẩm đó' },
+  { header: 'Tên sản phẩm', key: 'name', width: 36, required: true, note: 'Tên hiển thị trên đơn và cho AI tư vấn' },
+  { header: 'Danh mục', key: 'category', width: 18, note: 'Chưa có thì hệ thống tạo mới' },
+  { header: 'Đơn vị', key: 'unit', width: 10, note: 'Ví dụ: cái, hộp, thùng, kg. Bỏ trống = cái' },
+  { header: 'Giá bán', key: 'price', width: 14, required: true, note: 'Số nguyên đồng, không có dấu chấm phẩy lạ' },
+  { header: 'Giá vốn', key: 'cost', width: 14, note: 'Chỉ người quản lý sản phẩm thấy' },
+  { header: 'Thuế VAT (%)', key: 'vat', width: 12, note: '0, 5, 8 hoặc 10. Bỏ trống = 0' },
+  { header: 'Quản tồn', key: 'track', width: 10, note: 'Có/Không. Dịch vụ thì ghi Không. Bỏ trống = Có' },
+  { header: 'Tồn đầu', key: 'opening', width: 10, note: 'Chỉ dùng khi tạo sản phẩm mới, nhập vào kho chi nhánh của người nhập. Sản phẩm đã có thì nhập kho ở trang sản phẩm' },
+  { header: 'Đang bán', key: 'active', width: 10, note: 'Có/Không. Bỏ trống = Có' },
+  { header: 'Mô tả', key: 'description', width: 40, note: 'Thông tin để AI tư vấn khách' },
+];
+
+export async function productImportTemplate() {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Sản phẩm');
+  ws.columns = PRODUCT_COLS.map((c) => ({ header: c.header, key: c.key, width: c.width }));
+  styleHeader(ws);
+  const guide = wb.addWorksheet('Hướng dẫn');
+  guide.columns = [{ header: 'Cột', width: 18 }, { header: 'Bắt buộc', width: 10 }, { header: 'Ghi chú', width: 90 }];
+  styleHeader(guide);
+  guide.addRows([
+    ...PRODUCT_COLS.map((c) => [c.header, c.required ? 'Có' : '', c.note]),
+    [],
+    ['Ví dụ một dòng', '', 'KCN-02 | Kem chống nắng SPF50 50ml | Chăm sóc da | chai | 265000 | 140000 | 8 | Có | 80 | Có | Chống nắng phổ rộng'],
+    ['Mỗi lần nhập tối đa', '', `${IMPORT_MAX_ROWS.toLocaleString('vi-VN')} dòng. Hệ thống kiểm tra trước, anh/chị xem lại rồi mới ghi.`],
+  ]);
+  return toBuffer(wb);
+}
+
+const yesNo = (v: string, dflt: boolean) => {
+  if (!v) return dflt;
+  const n = norm(v);
+  if (['co', 'c', 'yes', 'y', 'true', '1', 'x'].includes(n)) return true;
+  if (['khong', 'k', 'no', 'n', 'false', '0'].includes(n)) return false;
+  throw invalid(`Giá trị "${v}" phải là Có hoặc Không`);
+};
+const intOf = (v: unknown, label: string) => {
+  if (v === null || v === undefined || v === '') return undefined;
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/[.,\s₫đ]/g, ''));
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) throw invalid(`${label} "${String(v)}" không phải số nguyên không âm`);
+  return n;
+};
+
+/** Nhập sản phẩm từ Excel theo mã SKU: có thì cập nhật, chưa có thì tạo. `dryRun` chỉ kiểm tra. */
+export async function importProducts(tx: Tx, tenantId: string, file: Buffer, actor: Actor, opts: { dryRun: boolean; branchId?: string | null }): Promise<ImportResult> {
+  const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(file as any); } catch { throw invalid('Không đọc được tệp; hãy dùng tệp .xlsx (Excel)'); }
+  const ws = wb.worksheets[0];
+  if (!ws || ws.rowCount < 2) throw invalid('Tệp không có dữ liệu');
+  if (ws.rowCount - 1 > IMPORT_MAX_ROWS) throw invalid(`Tệp có ${ws.rowCount - 1} dòng, tối đa ${IMPORT_MAX_ROWS} dòng mỗi lần`);
+  const byHeader = new Map(PRODUCT_COLS.map((c) => [norm(c.header), c.key]));
+  const colOf = new Map<number, string>();
+  ws.getRow(1).eachCell((cell, i) => { const k = byHeader.get(norm(String(cellValue(cell.value) ?? ''))); if (k) colOf.set(i, k); });
+  for (const k of ['sku', 'name', 'price']) if (![...colOf.values()].includes(k)) throw invalid(`Thiếu cột "${PRODUCT_COLS.find((c) => c.key === k)!.header}". Hãy tải tệp mẫu để đúng tiêu đề cột`);
+
+  const cats = new Map((await tx.selectFrom('product_categories').select(['id', 'name']).execute()).map((c) => [norm(c.name), c.id as string]));
+  const existing = new Map((await tx.selectFrom('products').select(['id', 'sku']).execute()).map((p) => [p.sku.toLowerCase(), p.id as string]));
+  const seen = new Set<string>();
+  const result: ImportResult = { total: 0, created: 0, updated: 0, errors: 0, rows: [], dryRun: opts.dryRun };
+
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const raw: Record<string, unknown> = {};
+    for (const [i, k] of colOf) raw[k] = cellValue(row.getCell(i).value);
+    if (Object.values(raw).every((v) => v === null || v === '')) continue;
+    result.total++;
+    const str = (k: string) => { const v = raw[k]; return v === null || v === undefined ? '' : String(v).trim(); };
+    const out: ImportRowResult = { row: r, action: 'error', fullName: str('name'), phone: str('sku') || null };
+    try {
+      const sku = str('sku');
+      if (!sku) throw invalid('Thiếu mã SKU');
+      if (seen.has(sku.toLowerCase())) throw invalid(`Mã SKU ${sku} lặp lại trong tệp`);
+      seen.add(sku.toLowerCase());
+      const catName = str('category');
+      let categoryId: string | null | undefined;
+      if (catName) {
+        categoryId = cats.get(norm(catName));
+        if (!categoryId) {
+          if (opts.dryRun) categoryId = null; // tạo khi ghi thật
+          else { const c = await saveCategory(tx, tenantId, null, { name: catName }, actor); categoryId = c.id; cats.set(norm(catName), c.id); }
+        }
+      }
+      const fields = {
+        sku, name: str('name') || undefined, priceVnd: intOf(raw.price, 'Giá bán'), costVnd: intOf(raw.cost, 'Giá vốn'),
+        unit: str('unit') || undefined, vatRate: intOf(raw.vat, 'Thuế VAT'), description: str('description') || undefined,
+        ...(str('track') ? { trackStock: yesNo(str('track'), true) } : {}), ...(str('active') ? { active: yesNo(str('active'), true) } : {}),
+        ...(categoryId !== undefined && categoryId !== null ? { categoryId } : {}),
+      };
+      const clean = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+      const id = existing.get(sku.toLowerCase());
+      const zerr = (e: unknown) => e instanceof z.ZodError ? invalid(e.issues.map((i) => i.message).join('; ')) : e;
+      if (id) {
+        out.action = 'update';
+        const parsed = UpdateProductInput.safeParse(clean);
+        if (!parsed.success) throw zerr(parsed.error);
+        if (!opts.dryRun) await updateProduct(tx, tenantId, id, parsed.data, actor);
+        result.updated++;
+      } else {
+        if (!clean.name) throw invalid('Thiếu tên sản phẩm');
+        if (clean.priceVnd === undefined) throw invalid('Thiếu giá bán');
+        const opening = intOf(raw.opening, 'Tồn đầu');
+        const parsed = CreateProductInput.safeParse({ ...clean, ...(opening ? { openingStock: opening } : {}) });
+        if (!parsed.success) throw zerr(parsed.error);
+        out.action = 'create';
+        if (!opts.dryRun) {
+          const p = await createProduct(tx, tenantId, parsed.data, actor, { branchId: opts.branchId });
+          existing.set(sku.toLowerCase(), p.id);
+        }
         result.created++;
       }
     } catch (e) {

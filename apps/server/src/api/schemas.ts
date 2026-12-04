@@ -30,6 +30,12 @@ export const OrderRow = z.object({
   created_at: ts, full_name: z.string(), contact_id: uuid,
 });
 
+export const ProductRow = z.object({
+  id: uuid, sku: z.string(), name: z.string(), unit: z.string(), price_vnd: z.string(), cost_vnd: z.string().nullable().optional(), vat_rate: z.number(),
+  track_stock: z.boolean(), active: z.boolean(), image_url: z.string().nullable(), category_id: uuid.nullable(), category_name: z.string().nullable(), updated_at: ts,
+  on_hand: z.number(), reserved: z.number(), available: z.number(), stock_state: z.enum(['untracked', 'out', 'low', 'in']),
+});
+
 export const Ok = z.object({ ok: z.literal(true) });
 
 /** Tham số danh sách chuẩn kèm bộ lọc riêng của từng API (để mô tả query trong OpenAPI). */

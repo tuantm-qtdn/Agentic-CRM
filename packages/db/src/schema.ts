@@ -15,6 +15,7 @@ export interface TenantsTable {
   auto_merge_duplicates: Generated<boolean>;
   workflow_max_active: Generated<number | null>; pipeline_max: Generated<number | null>; workflow_max_runs_month: Generated<number | null>;
   sales_settings: Generated<Json>;
+  commerce_settings: Generated<Json>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
 export interface AccountsTable { id: Id; email: string; full_name: string; oidc_subject: Generated<string | null>; created_at: Generated<Date>; last_login_at: TsOpt }
@@ -67,7 +68,18 @@ export interface DealsTable extends TenantScoped {
 }
 export interface DealItemsTable extends TenantScoped { deal_id: string; product_id: string; quantity: number; unit_price_vnd: string | number; discount_pct: Generated<string | number>; created_at: Generated<Date> }
 export interface DealStageHistoryTable extends TenantScoped { deal_id: string; pipeline_id: string; from_stage_id: string | null; to_stage_id: string; seconds_in_from: number | string | null; actor_type: string; actor_id: string | null; changed_at: Generated<Date> }
-export interface ProductsTable extends TenantScoped { sku: string; name: string; price_vnd: string | number; stock: Generated<number>; active: Generated<boolean> }
+export interface ProductsTable extends TenantScoped {
+  sku: string; name: string; price_vnd: string | number; stock: Generated<number>; active: Generated<boolean>;
+  category_id?: string | null; unit: Generated<string>; cost_vnd?: string | number | null; vat_rate: Generated<number>; image_url?: string | null; description?: string | null;
+  track_stock: Generated<boolean>; created_at: Generated<Date>; updated_at: Generated<Date>; name_plain: Generated<string>;
+}
+export interface ProductCategoriesTable extends TenantScoped { name: string; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
+export interface StockLevelsTable { tenant_id: string; product_id: string; branch_id: string; on_hand: Generated<number>; reserved: Generated<number>; updated_at: Generated<Date> }
+export interface StockMovementsTable extends TenantScoped {
+  product_id: string; branch_id: string; kind: 'opening' | 'receive' | 'adjust' | 'reserve' | 'release' | 'ship' | 'return';
+  on_hand_delta: Generated<number>; reserved_delta: Generated<number>; on_hand_after: number; unit_cost_vnd?: string | number | null; reason?: string | null; order_id?: string | null;
+  actor_type: Generated<string>; actor_id?: string | null; created_at: Generated<Date>;
+}
 export interface OrdersTable extends TenantScoped { code: string; contact_id: string; branch_id?: string | null; status: Generated<string>; total_vnd: Generated<string | number>; created_by_type: Generated<string>; created_at: Generated<Date> }
 export interface OrderItemsTable extends TenantScoped { order_id: string; product_id: string; quantity: number; unit_price_vnd: string | number }
 export interface PaymentsTable extends TenantScoped { order_id: string; provider: string; provider_txn_id: string | null; amount_vnd: string | number; status: Generated<string>; pay_url: string | null; created_at: Generated<Date> }
@@ -153,6 +165,9 @@ export interface Database {
   deal_items: DealItemsTable;
   deal_stage_history: DealStageHistoryTable;
   products: ProductsTable;
+  product_categories: ProductCategoriesTable;
+  stock_levels: StockLevelsTable;
+  stock_movements: StockMovementsTable;
   orders: OrdersTable;
   order_items: OrderItemsTable;
   payments: PaymentsTable;

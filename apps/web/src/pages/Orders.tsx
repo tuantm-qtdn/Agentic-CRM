@@ -4,19 +4,19 @@ import { PlusOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
-import { dt, ORDER_STATUS, StatusTag, vnd } from '../format'
+import { dt, ORDER_STATUS, StatusTag, stockText, vnd } from '../format'
 import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
 import { ContactSelect, ListPage, useServerList, type ListColumn } from '../templates'
 
-type Product = { id: string; sku: string; name: string; priceVnd: number; stock: number }
+type Product = { id: string; sku: string; name: string; priceVnd: number; stock: number | null }
 
 export default function Orders() {
   const { me } = useAuth()
   const [open, setOpen] = useState(false)
   const list = useServerList<any>('/orders', { filters: ['status'] })
   const reload = list.reload
-  const products = useLoad<Product[]>(open ? '/products' : null)
+  const products = useLoad<Product[]>(open ? '/products/picker?limit=200' : null)
   useRealtime((e) => { if (e.type.startsWith('order.') || e.type.startsWith('payment.')) void reload() })
   const [contactId, setContactId] = useState<string>()
   const [qty, setQty] = useState<Record<string, number>>({})
@@ -52,9 +52,9 @@ export default function Orders() {
         </Form>
         <Table size="small" rowKey="id" pagination={false} dataSource={products.data} scroll={{ y: 320 }}
           columns={[
-            { title: 'Sản phẩm', dataIndex: 'name', render: (v, p) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · tồn {p.stock}</div></> },
+            { title: 'Sản phẩm', dataIndex: 'name', render: (v, p) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · {stockText(p.stock)}</div></> },
             { title: 'Đơn giá', dataIndex: 'priceVnd', align: 'right', width: 130, render: vnd },
-            { title: 'Số lượng', width: 110, render: (_, p) => <InputNumber size="small" min={0} max={p.stock} value={qty[p.id] ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: Number(v ?? 0) })} /> },
+            { title: 'Số lượng', width: 110, render: (_, p) => <InputNumber size="small" min={0} max={p.stock ?? undefined} value={qty[p.id] ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: Number(v ?? 0) })} /> },
           ]} />
         <Typography.Paragraph style={{ marginTop: 12, textAlign: 'right' }}>Tạm tính: <b>{vnd(preview)}</b></Typography.Paragraph>
       </Modal>

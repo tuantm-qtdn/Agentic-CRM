@@ -35,6 +35,7 @@ export default function SalesSettings() {
         { key: 'rules', label: 'Giao lead', children: <RulesTab /> },
         { key: 'reasons', label: 'Lý do', children: <ReasonsTab /> },
         { key: 'forms', label: 'Form web', children: <FormsTab /> },
+        { key: 'commerce', label: 'Sản phẩm & kho', children: <CommerceTab /> },
       ]} />
     </>
   )
@@ -290,6 +291,77 @@ function ReasonsTab() {
         <Form.Item name="label" label="Lý do" rules={[{ required: true, min: 2, message: 'Nhập lý do từ 2 ký tự' }]}><Input maxLength={100} /></Form.Item>
         <Form.Item name="needs_note" label="Bắt ghi chú thêm" valuePropName="checked"><Switch /></Form.Item>
         <Form.Item name="active" label="Đang dùng" valuePropName="checked" extra="Ẩn lý do không xóa dữ liệu cũ đã chọn lý do này"><Switch /></Form.Item>
+      </FormDrawer>
+    </>
+  )
+}
+
+type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number }
+type Category = { id: string; name: string; position: number; active: boolean; product_count: number }
+
+/** M5: cấu hình kho, VAT (Q2, Q4) và danh mục sản phẩm. */
+function CommerceTab() {
+  const settings = useLoad<Commerce>('/commerce/settings')
+  const cats = useLoad<Category[]>('/product-categories', { all: 'true' })
+  const [form] = Form.useForm()
+  const [saving, setSaving] = useState(false)
+  const [edit, setEdit] = useState<Partial<Category> | null>(null)
+  useEffect(() => { if (settings.data) form.setFieldsValue(settings.data) }, [settings.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async () => {
+    const v = await form.validateFields()
+    setSaving(true)
+    try { if (await call(api.patch('/commerce/settings', v), 'Đã lưu cấu hình')) void settings.reload() } finally { setSaving(false) }
+  }
+  const move = async (c: Category, dir: -1 | 1) => {
+    const list = cats.data ?? []
+    const i = list.findIndex((x) => x.id === c.id)
+    const other = list[i + dir]
+    if (!other) return
+    await api.put(`/product-categories/${c.id}`, { name: c.name, position: other.position })
+    await api.put(`/product-categories/${other.id}`, { name: other.name, position: c.position })
+    void cats.reload()
+  }
+  return (
+    <>
+      <Card size="small" title="Kho và giá" style={{ marginBottom: 16, maxWidth: 820 }} className="commerce-settings"
+        extra={<Button type="primary" size="small" loading={saving} onClick={save}>Lưu</Button>}>
+        <Alert type="info" showIcon style={{ marginBottom: 12 }} title="Mỗi chi nhánh là một kho. Đơn của chi nhánh nào giữ và trừ hàng ở kho chi nhánh đó." />
+        <Form form={form} layout="vertical">
+          <Form.Item name="pricesIncludeVat" label="Giá trong danh mục đã gồm thuế VAT" valuePropName="checked"
+            extra="Bật: giá niêm yết là giá khách trả, hóa đơn tách VAT ra từ giá này. Tắt: VAT cộng thêm vào giá khi lên đơn."><Switch /></Form.Item>
+          <Form.Item name="allowNegativeStock" label="Cho bán khi hết hàng (tồn âm)" valuePropName="checked"
+            extra="Dùng khi hàng về liên tục hoặc bán đặt trước. Tắt: không xác nhận được đơn khi kho không đủ."><Switch /></Form.Item>
+          <Form.Item name="lowStockThreshold" label="Báo sắp hết khi tồn có thể bán còn" style={{ maxWidth: 260 }}>
+            <InputNumber min={0} max={100000} style={{ width: '100%' }} {...num0} />
+          </Form.Item>
+        </Form>
+      </Card>
+      <Card size="small" title="Danh mục sản phẩm" style={{ maxWidth: 820 }} className="product-categories"
+        extra={<Button size="small" icon={<PlusOutlined />} onClick={() => setEdit({ active: true })}>Thêm danh mục</Button>}>
+        <Table size="small" rowKey="id" pagination={false} dataSource={cats.data} loading={cats.loading}
+          columns={[
+            { title: 'Tên', dataIndex: 'name', render: (v, c) => <a onClick={() => setEdit(c)} style={{ opacity: c.active ? 1 : 0.5 }}>{v}</a> },
+            { title: 'Số sản phẩm', dataIndex: 'product_count', width: 120, align: 'right' },
+            { title: '', width: 220, render: (_, c, i) => <Space size={4}>
+              {!c.active && <Tag>Đã ẩn</Tag>}
+              <Button size="small" type="text" icon={<ArrowUpOutlined />} disabled={i === 0} onClick={() => move(c, -1)} />
+              <Button size="small" type="text" icon={<ArrowDownOutlined />} disabled={i === (cats.data?.length ?? 0) - 1} onClick={() => move(c, 1)} />
+              <Popconfirm title="Xóa danh mục này?" description={c.product_count ? 'Danh mục còn sản phẩm, hãy ẩn thay vì xóa' : undefined}
+                onConfirm={async () => { if (await call(api.delete(`/product-categories/${c.id}`), 'Đã xóa danh mục')) void cats.reload() }}>
+                <Button size="small" type="text" danger disabled={c.product_count > 0}>Xóa</Button>
+              </Popconfirm>
+            </Space> },
+          ]} />
+      </Card>
+      <FormDrawer title={edit?.id ? 'Sửa danh mục' : 'Thêm danh mục'} open={!!edit} onClose={() => setEdit(null)} initialValues={edit ?? {}}
+        onSubmit={async (v: any) => {
+          const body = { name: v.name, active: v.active ?? true }
+          if (edit?.id) await api.put(`/product-categories/${edit.id}`, { ...body, position: edit.position })
+          else await api.post('/product-categories', body)
+          void cats.reload()
+        }}>
+        <Form.Item name="name" label="Tên danh mục" rules={[{ required: true, message: 'Nhập tên danh mục' }]}><Input maxLength={80} /></Form.Item>
+        <Form.Item name="active" label="Đang dùng" valuePropName="checked" extra="Ẩn danh mục: sản phẩm vẫn giữ, chỉ không chọn được cho sản phẩm mới"><Switch /></Form.Item>
       </FormDrawer>
     </>
   )
