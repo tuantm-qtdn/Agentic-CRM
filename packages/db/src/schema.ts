@@ -55,7 +55,13 @@ export interface TasksTable extends TenantScoped { title: string; contact_id: st
 export interface ChannelAccountsTable extends TenantScoped { channel: string; adapter: string; external_id: string; name: string }
 export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date> }
 export interface MessagesTable extends TenantScoped { conversation_id: string; direction: 'in' | 'out'; sender_type: string; sender_id: string | null; text: string; external_id: string | null; status: Generated<string>; created_at: Generated<Date> }
-export interface ConsentsTable extends TenantScoped { contact_id: string; channel: string; purpose: string; granted: boolean; source: string; evidence: Generated<Json>; recorded_at: Generated<Date> }
+export interface ConsentsTable extends TenantScoped { contact_id: string; channel: string; purpose: string; granted: boolean; source: string; evidence: Generated<Json>; recorded_at: Generated<Date>; recorded_by?: string | null }
+export interface DataSubjectRequestsTable extends TenantScoped {
+  code: string; contact_id: string; kind: string; status: Generated<string>; received_via: string; verification: string; note: string | null;
+  verified_at: Generated<Date>; due_at: Ts; created_by: string | null; handled_by: Generated<string | null>; completed_at: TsOpt; result: Generated<string | null>;
+  overdue_notified_at: TsOpt; created_at: Generated<Date>;
+}
+export interface DataAccessLogsTable extends TenantScoped { user_id: string; contact_id: string | null; action: string; detail: Generated<Json>; at: Generated<Date> }
 export interface CustomFieldDefsTable extends TenantScoped {
   entity: string; key: string; label: string; type: string; options: Generated<Json>;
   required: Generated<boolean>; position: Generated<number>; updated_at: Generated<Date>;
@@ -110,6 +116,8 @@ export interface Database {
   conversations: ConversationsTable;
   messages: MessagesTable;
   consents: ConsentsTable;
+  data_subject_requests: DataSubjectRequestsTable;
+  data_access_logs: DataAccessLogsTable;
   audit_logs: AuditLogsTable;
   custom_field_defs: CustomFieldDefsTable;
   attachments: AttachmentsTable;

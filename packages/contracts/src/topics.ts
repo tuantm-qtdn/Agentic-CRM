@@ -29,6 +29,12 @@ export const Topics = {
   UserLeft: 'iam.user.left.v1',
   TenantCreated: 'iam.tenant.created.v1',
   ComplianceErasureRequested: 'compliance.erasure.requested.v1',
+  ConsentGranted: 'compliance.consent.granted.v1',
+  ConsentWithdrawn: 'compliance.consent.withdrawn.v1',
+  ContactAnonymized: 'compliance.contact.anonymized.v1',
+  DsrCreated: 'compliance.dsr.created.v1',
+  DsrOverdue: 'compliance.dsr.overdue.v1',
+  DsrCompleted: 'compliance.dsr.completed.v1',
 } as const;
 
 export type Topic = (typeof Topics)[keyof typeof Topics];

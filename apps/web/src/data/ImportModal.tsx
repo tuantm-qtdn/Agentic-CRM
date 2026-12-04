@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { message } from '../feedback'
-import { Alert, Button, Modal, Space, Statistic, Table, Tag, Upload } from 'antd'
+import { Alert, Button, Checkbox, Input, Modal, Space, Statistic, Table, Tag, Upload } from 'antd'
 import { DownloadOutlined, InboxOutlined } from '@ant-design/icons'
 import { api, download, errorText } from '../api'
+import { CONSENT_CHANNEL } from './contacts'
 
 type Result = { total: number; created: number; updated: number; errors: number; dryRun: boolean; rows: { row: number; action: 'create' | 'update' | 'error'; fullName?: string; phone?: string | null; message?: string }[] }
 
@@ -13,10 +14,15 @@ export function ImportModal({ open, onClose, onDone }: { open: boolean; onClose:
   const [file, setFile] = useState<File>()
   const [result, setResult] = useState<Result>()
   const [busy, setBusy] = useState(false)
-  const reset = () => { setFile(undefined); setResult(undefined) }
+  // Khách trong tệp đã đồng ý nhận quảng cáo (có bằng chứng chung); để trống = "Chưa rõ"
+  const [channels, setChannels] = useState<string[]>([])
+  const [evidence, setEvidence] = useState('')
+  const reset = () => { setFile(undefined); setResult(undefined); setChannels([]); setEvidence('') }
+  const consentInvalid = channels.length > 0 && evidence.trim().length < 5
   const send = async (dryRun: boolean) => {
     if (!file) return
     const fd = new FormData(); fd.append('file', file)
+    if (channels.length) { fd.append('consentChannels', channels.join(',')); fd.append('consentEvidence', evidence.trim()) }
     setBusy(true)
     try {
       const r = await api.post<Result>(`/contacts/import?dryRun=${dryRun}`, fd)
@@ -29,7 +35,7 @@ export function ImportModal({ open, onClose, onDone }: { open: boolean; onClose:
     <Modal open={open} width={760} title="Nhập khách hàng từ Excel" onCancel={() => { reset(); onClose() }} destroyOnHidden
       footer={<Space>
         <Button onClick={() => { reset(); onClose() }}>{committed ? 'Đóng' : 'Hủy'}</Button>
-        {!result && <Button type="primary" disabled={!file} loading={busy} onClick={() => send(true)}>Kiểm tra</Button>}
+        {!result && <Button type="primary" disabled={!file || consentInvalid} loading={busy} onClick={() => send(true)}>Kiểm tra</Button>}
         {result?.dryRun && <Button type="primary" disabled={!result.created && !result.updated} loading={busy} onClick={() => send(false)}>
           Ghi {result.created + result.updated} dòng</Button>}
       </Space>}>
@@ -41,6 +47,13 @@ export function ImportModal({ open, onClose, onDone }: { open: boolean; onClose:
           <p className="ant-upload-drag-icon"><InboxOutlined /></p>
           <p>Kéo thả hoặc bấm để chọn tệp .xlsx (tối đa 5.000 dòng)</p>
         </Upload.Dragger>
+        <div style={{ marginTop: 16 }}>
+          <div style={{ marginBottom: 6 }}>Khách trong tệp đã đồng ý nhận quảng cáo qua (bỏ trống nếu chưa rõ, khi đó không gửi quảng cáo được):</div>
+          <Checkbox.Group value={channels} onChange={(v) => setChannels(v as string[])}
+            options={Object.entries(CONSENT_CHANNEL).map(([value, label]) => ({ value, label }))} />
+          {channels.length > 0 && <Input.TextArea style={{ marginTop: 8 }} rows={2} maxLength={500} value={evidence} onChange={(e) => setEvidence(e.target.value)}
+            status={consentInvalid ? 'error' : undefined} placeholder="Bằng chứng khách đã đồng ý, ví dụ: phiếu đăng ký thành viên có ô đồng ý, lưu tại cửa hàng" />}
+        </div>
       </>}
       {result && <>
         {committed && <Alert type="success" showIcon style={{ marginBottom: 12 }} title="Đã ghi xong. Các dòng lỗi không được ghi; sửa trong tệp rồi nhập lại." />}

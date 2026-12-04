@@ -60,7 +60,7 @@ describe('cấu hình theo môi trường', () => {
     expect(() => loadConfig({ ...base, APP_ENV: 'production', AUTH_DEV_SECRET: 's', SEED_DEMO: 'true' })).toThrow(/OIDC[\s\S]*đăng nhập dev[\s\S]*seed[\s\S]*METRICS_TOKEN[\s\S]*CORS/);
   });
   it('production đúng chuẩn thì không còn lỗi', () => {
-    const ok = loadConfig({ ...base, APP_ENV: 'production', OIDC_JWKS_URL: 'https://id/jwks', METRICS_TOKEN: 'm', CORS_ORIGINS: 'https://crm.vidu.vn', FILE_STORE: 's3' });
+    const ok = loadConfig({ ...base, APP_ENV: 'production', OIDC_JWKS_URL: 'https://id/jwks', METRICS_TOKEN: 'm', CORS_ORIGINS: 'https://crm.vidu.vn', FILE_STORE: 's3', UNSUBSCRIBE_SECRET: 'khoa-ky-link-huy-tin-0123' });
     expect(environmentProblems(ok)).toEqual([]);
   });
   it('staging nghiêm như production về đăng nhập và seed, nhưng cho lưu tệp ở Postgres', () => {

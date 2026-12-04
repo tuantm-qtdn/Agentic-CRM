@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App as AntApp } from 'antd'
 import viVN from 'antd/locale/vi_VN'
@@ -11,6 +12,8 @@ import './styles.css'
 import { ErrorBoundary, installErrorReporting } from './errorReporting'
 import { FeedbackBinder } from './feedback'
 
+const Unsubscribe = lazy(() => import('./pages/Unsubscribe'))
+
 dayjs.locale('vi')
 installErrorReporting()
 
@@ -19,9 +22,12 @@ createRoot(document.getElementById('root')!).render(
     <AntApp>
       <FeedbackBinder />
       <BrowserRouter>
-        <AuthProvider>
-          <ErrorBoundary><App /></ErrorBoundary>
-        </AuthProvider>
+        {/* Trang hủy nhận tin công khai: không qua đăng nhập */}
+        {location.pathname === '/unsubscribe' ? <Suspense fallback={null}><Unsubscribe /></Suspense> : (
+          <AuthProvider>
+            <ErrorBoundary><App /></ErrorBoundary>
+          </AuthProvider>
+        )}
       </BrowserRouter>
     </AntApp>
   </AppearanceProvider>,

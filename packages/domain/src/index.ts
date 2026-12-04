@@ -24,3 +24,4 @@ export * from './tenants';
 export * from './segments';
 export * from './companies';
 export * from './duplicates';
+export * from './privacy';

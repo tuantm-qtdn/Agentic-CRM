@@ -5,7 +5,7 @@ import type { Db } from '@crm/db';
 import {
   addAttachment, AttachmentEntities, AuditFilter, ContactFilter, contactImportTemplate, CustomEntities, deleteAttachment,
   entityInScope, exportContacts, getAttachment, importContacts, invalid, listAttachments, listAuditLogs, listCustomFields, ListQuery,
-  notFound, readAttachment,
+  notFound, readAttachment, logAccess, ImportConsent,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, DB, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
@@ -45,7 +45,12 @@ export class DataController extends TenantController {
   async exportContacts(@Auth() p: Principal, @Query() query: Record<string, string>) {
     const q = ListQuery.parse({ ...query, page: 1 });
     const f = ContactFilter.parse(query);
-    const r = await this.tx(p, (tx) => exportContacts(tx, q, f, accessOf(p), p.userId));
+    const r = await this.tx(p, async (tx) => {
+      const out = await exportContacts(tx, q, f, accessOf(p), p.userId);
+      // Nhật ký truy cập dữ liệu cá nhân (L11): ai xuất, bộ lọc nào, bao nhiêu dòng
+      if (p.kind === 'user') await logAccess(tx, p.tenantId, p.userId, 'export', null, { rows: out.rows, filter: { ...f, q: q.q } });
+      return out;
+    });
     return new StreamableFile(r.buffer, { type: XLSX, disposition: disposition('attachment', `khach-hang-${stamp()}.xlsx`) });
   }
 
@@ -58,10 +63,12 @@ export class DataController extends TenantController {
 
   @Post('contacts/import') @RequirePermission('contact:import')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * MB } }))
-  @ApiDoc({ summary: 'Nhập khách từ Excel (multipart, trường file). dryRun=true chỉ kiểm tra, không ghi', query: z.object({ dryRun: z.enum(['true', 'false']).optional() }), response: ImportResultSchema })
-  importContacts(@Auth() p: Principal, @UploadedFile() file: Upload | undefined, @Query('dryRun') dryRun?: string) {
+  @ApiDoc({ summary: 'Nhập khách từ Excel (multipart: file; consentChannels, consentEvidence nếu khách đã đồng ý nhận tin). dryRun=true chỉ kiểm tra, không ghi', query: z.object({ dryRun: z.enum(['true', 'false']).optional() }), response: ImportResultSchema })
+  importContacts(@Auth() p: Principal, @UploadedFile() file: Upload | undefined, @Query('dryRun') dryRun?: string, @Body() body?: Record<string, string>) {
     if (!file?.buffer?.length) throw invalid('Chưa chọn tệp Excel');
-    return this.tx(p, (tx) => importContacts(tx, p.tenantId, file.buffer, actorOf(p), { dryRun: dryRun !== 'false', access: accessOf(p), branchId: p.branchId }));
+    // Trạng thái đồng ý cho cả tệp: không gửi = "Chưa rõ" (không nhắn quảng cáo được)
+    const consent = body?.consentChannels ? ImportConsent.parse({ channels: body.consentChannels.split(',').filter(Boolean), evidenceNote: body.consentEvidence ?? '' }) : undefined;
+    return this.tx(p, (tx) => importContacts(tx, p.tenantId, file.buffer, actorOf(p), { dryRun: dryRun !== 'false', access: accessOf(p), branchId: p.branchId, consent }));
   }
 
   // ---- Lịch sử thay đổi của một khách ----
@@ -115,7 +122,10 @@ export class DataController extends TenantController {
   async download(@Auth() p: Principal, @Param('id') id: string, @Query('inline') inline?: string) {
     const meta = await this.tx(p, (tx) => getAttachment(tx, id));
     await this.checkEntity(p, meta.entity, meta.entity_id, false);
-    const { data } = await this.tx(p, (tx) => readAttachment(tx, id, stores.forRead(meta.storage)));
+    const { data } = await this.tx(p, async (tx) => {
+      if (p.kind === 'user' && meta.entity === 'contact') await logAccess(tx, p.tenantId, p.userId, 'download', meta.entity_id, { attachmentId: id, fileName: meta.file_name });
+      return readAttachment(tx, id, stores.forRead(meta.storage));
+    });
     // Chỉ hiển thị trực tiếp ảnh và PDF; loại khác luôn tải về.
     const canInline = inline === '1' && /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(meta.content_type);
     return new StreamableFile(data, { type: meta.content_type, length: data.length, disposition: disposition(canInline ? 'inline' : 'attachment', meta.file_name) });

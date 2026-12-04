@@ -2,7 +2,8 @@ import { Descriptions, Drawer, Table, Tag, Typography } from 'antd'
 import { dt } from '../format'
 
 export const ACTION_LABEL: Record<string, string> = {
-  'contact.create': 'Tạo khách', 'contact.update': 'Sửa khách', 'contact.merge': 'Gộp hồ sơ', 'contact.merge_undo': 'Hoàn tác gộp', 'contact.duplicate_dismiss': 'Đánh dấu không trùng',
+  'contact.create': 'Tạo khách', 'contact.update': 'Sửa khách', 'contact.merge': 'Gộp hồ sơ', 'contact.merge_undo': 'Hoàn tác gộp', 'contact.duplicate_dismiss': 'Đánh dấu không trùng', 'contact.anonymize': 'Ẩn danh hồ sơ',
+  'dsr.create': 'Tạo phiếu yêu cầu dữ liệu', 'dsr.complete': 'Hoàn tất phiếu yêu cầu', 'dsr.reject': 'Từ chối phiếu yêu cầu',
   'company.create': 'Tạo công ty', 'company.update': 'Sửa công ty', 'company.delete': 'Xóa công ty',
   'segment.create': 'Tạo phân khúc', 'segment.update': 'Sửa phân khúc', 'segment.delete': 'Xóa phân khúc',
   'tenant.update': 'Sửa thông tin cửa hàng',
@@ -16,7 +17,7 @@ export const ACTION_LABEL: Record<string, string> = {
 
 export const ENTITY_LABEL: Record<string, string> = {
   contacts: 'Khách hàng', contact: 'Khách hàng', companies: 'Công ty', segments: 'Phân khúc', users: 'Người dùng', roles: 'Vai trò', branches: 'Chi nhánh',
-  custom_field_defs: 'Trường tùy biến', agent_configs: 'Cấu hình agent', approval_requests: 'Duyệt AI',
+  custom_field_defs: 'Trường tùy biến', agent_configs: 'Cấu hình agent', approval_requests: 'Duyệt AI', data_subject_requests: 'Phiếu yêu cầu dữ liệu',
   lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', task: 'Công việc', company: 'Công ty',
 }
 
