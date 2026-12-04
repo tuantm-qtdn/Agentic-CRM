@@ -4,7 +4,7 @@ import { withTenant, type Db } from '@crm/db';
 import {
   cancelRunByUser, createWorkflow, CreateWorkflowInput, exportWorkflow, getRunDetail, getWorkflow, importWorkflow, ImportWorkflowInput, ListQuery, listNotifications,
   listWorkflowRuns, listWorkflows, manualWorkflows, markNotificationsRead, ManualRunInput, publishWorkflow, restoreVersion, retryRun, runManually, RunFilter, saveDraft,
-  SaveDraftInput, setWorkflowStatus, startFromWebhook, testWorkflow, TestRunInput, workflowCatalog, WorkflowFilter, workflowStats,
+  SaveDraftInput, setWorkflowStatus, startFromWebhook, testWorkflow, TestRunInput, workflowCatalog, workflowPickers, WorkflowFilter, workflowStats,
 } from '@crm/domain';
 import { actorOf, ApiDoc, Auth, DB, PageOf, Public, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
@@ -31,6 +31,10 @@ export class AutomationController extends TenantController {
   @Get('workflows/catalog') @RequirePermission('workflow:read')
   @ApiDoc({ summary: 'Danh mục cho trình dựng: trigger, loại bước, trường điều kiện, biến chèn, 10 mẫu' })
   catalog() { return workflowCatalog(); }
+
+  @Get('workflows/pickers') @RequirePermission('workflow:manage')
+  @ApiDoc({ summary: 'Người, nhóm, vai trò, giai đoạn, phân khúc để chọn trong trình dựng' })
+  pickers(@Auth() p: Principal) { return this.tx(p, (tx) => workflowPickers(tx, p.userId)); }
 
   @Get('workflows/stats') @RequirePermission('workflow:read')
   @ApiDoc({ summary: 'Số workflow đang bật, lần chạy 7 ngày, lỗi, chờ duyệt; giới hạn theo gói (null = không giới hạn)' })

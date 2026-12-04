@@ -38,7 +38,7 @@ export const dt = (v: any) => (v ? dayjs(v).format('DD/MM/YYYY HH:mm') : '—')
 export const vnd = (v: any) => (v === null || v === undefined ? '—' : `${num(v)} ₫`)
 
 export const ROLE_LABEL: Record<string, string> = {
-  owner: 'Chủ cửa hàng', manager: 'Quản lý', sales: 'Nhân viên bán hàng', support: 'Chăm sóc khách hàng', accountant: 'Kế toán', agent: 'AI Agent',
+  owner: 'Chủ cửa hàng', manager: 'Quản lý', sales: 'Nhân viên bán hàng', support: 'Chăm sóc khách hàng', accountant: 'Kế toán', agent: 'AI Agent', workflow: 'Workflow tự động',
 }
 export const ORDER_STATUS: Record<string, [string, string]> = {
   draft: ['Nháp', 'default'], confirmed: ['Đã xác nhận', 'processing'], paid: ['Đã thanh toán', 'success'],

@@ -35,7 +35,7 @@ export default function Users() {
   const roleName = (k: string) => roles.data?.find((r) => r.key === k)?.name ?? k
   const branchName = (id: string | null) => (id ? branches.data?.find((b) => b.id === id)?.name ?? '—' : 'Không thuộc chi nhánh')
   const teamName = (id: string | null) => (id ? teams.data?.find((t) => t.id === id)?.name ?? '—' : '—')
-  const roleOptions = roles.data?.map((r) => ({ value: r.key, label: r.name }))
+  const roleOptions = roles.data?.filter((r) => r.key !== 'workflow').map((r) => ({ value: r.key, label: r.name }))
   const branchOptions = [{ value: '', label: 'Không thuộc chi nhánh' }, ...(branches.data?.map((b) => ({ value: b.id, label: b.name })) ?? [])]
   // Nhóm luôn nằm trong một chi nhánh: chỉ cho chọn nhóm của chi nhánh đang chọn
   const teamOptions = [{ value: '', label: 'Không thuộc nhóm' }, ...(teams.data?.filter((t) => t.branch_id === formBranch).map((t) => ({ value: t.id, label: t.name })) ?? [])]

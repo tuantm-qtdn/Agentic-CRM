@@ -7,6 +7,7 @@ import { audit } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { paginate, type ListQuery, type Page } from './list';
+import { SYSTEM_ROLES } from '@crm/auth';
 import { getRole } from './access';
 import { canContact } from './consent';
 import { cancelRun, CONDITION_FIELDS, evaluateCondition, loadFacts, render, startWorkflowRun, TEMPLATE_VARS, triggerConfigOf, type StartResult } from './workflow-engine';
@@ -368,5 +369,21 @@ export function workflowCatalog() {
     nodes: Object.entries(NODE_CATALOG).filter(([k]) => k !== 'trigger').map(([type, n]) => ({ type, label: n.label, group: n.group, risk: n.risk, outputs: n.outputs.map((o) => ({ key: o, label: OUTPUT_LABEL[o] ?? o })) })),
     conditionFields: CONDITION_FIELDS, variables: TEMPLATE_VARS,
     templates: WORKFLOW_TEMPLATES.map((t) => ({ key: t.key, name: t.name, description: t.description, group: t.group, definition: t.definition })),
+  };
+}
+
+/** Dữ liệu chọn trong trình dựng (người, nhóm, vai trò, giai đoạn, phân khúc): quản lý dựng workflow không cần quyền quản trị người dùng. */
+export async function workflowPickers(tx: Tx, userId: string) {
+  const [users, teams, roles, stages, segments] = await Promise.all([
+    tx.selectFrom('users').select(['id', 'full_name', 'role', 'team_id']).where('status', 'not in', ['locked', 'left', 'expired']).orderBy('full_name').execute(),
+    tx.selectFrom('teams').select(['id', 'name']).orderBy('name').execute(),
+    tx.selectFrom('roles').select(['key', 'name']).execute(),
+    tx.selectFrom('pipeline_stages as s').innerJoin('pipelines as p', 'p.id', 's.pipeline_id').select(['s.id', 's.name', 'p.name as pipeline_name', 's.position']).orderBy('p.name').orderBy('s.position').execute(),
+    tx.selectFrom('segments').select(['id', 'name']).where((eb) => eb.or([eb('shared', '=', true), eb('created_by', '=', userId)])).orderBy('name').execute(),
+  ]);
+  const roleKeys = [...new Set([...Object.keys(SYSTEM_ROLES).filter((k) => k !== 'agent' && k !== 'workflow'), ...roles.map((r) => r.key)])];
+  return {
+    users, teams, stages, segments,
+    roles: roleKeys.map((k) => ({ key: k, name: roles.find((r) => r.key === k)?.name ?? SYSTEM_ROLES[k as keyof typeof SYSTEM_ROLES]?.name ?? k })),
   };
 }

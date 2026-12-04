@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Col, Descriptions, Empty, Popconfirm, Row, Space, Statistic, Table, Tag, Timeline, Tooltip } from 'antd'
-import { EditOutlined, SafetyOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Col, Descriptions, Dropdown, Empty, Popconfirm, Row, Space, Statistic, Table, Tag, Timeline, Tooltip } from 'antd'
+import { ApartmentOutlined, EditOutlined, SafetyOutlined } from '@ant-design/icons'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CONSENT_CHANNEL, ContactExtraFields, extraToApi, extraToForm, GENDER_LABEL, PURPOSE_LABEL, SOURCE_LABEL } from '../data/contacts'
 import { api, call } from '../api'
@@ -13,9 +13,25 @@ import { customFromForm, customToForm, customValue, useCustomFields } from '../d
 import { useCrumbTail } from '../crumb'
 import { CHANNEL_LABEL, d, dt, ORDER_STATUS, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
+import { message } from '../feedback'
 import { ConsentPanel, DsrCreateDrawer } from '../data/privacy'
 
-const ACTOR: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống' }
+const ACTOR: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống', workflow: 'Workflow' }
+
+/** Nút "Chạy workflow": các workflow chạy tay mà vai trò của mình được bấm (WF-04). */
+function RunWorkflowButton({ contactId, onDone }: { contactId: string; onDone: () => void }) {
+  const { data } = useLoad<{ id: string; name: string }[]>('/workflows/manual')
+  if (!data?.length) return null
+  const run = (wid: string) => call(api.post(`/workflows/${wid}/run`, { contactId })).then((r: any) => {
+    if (!r) return
+    if (r.status === 'started') { message.success('Đã chạy workflow'); onDone() } else message.warning(r.reason)
+  })
+  return (
+    <Dropdown trigger={['click']} menu={{ items: data.map((w) => ({ key: w.id, label: w.name, onClick: () => run(w.id) })) }}>
+      <Button icon={<ApartmentOutlined />} data-testid="run-workflow">Chạy workflow</Button>
+    </Dropdown>
+  )
+}
 
 /** Hồ sơ 360°: định danh đa kênh, đồng ý nhận tin, dòng thời gian (tin nhắn, đơn, cuộc gọi, thanh toán...). */
 export default function ContactDetail() {
@@ -70,6 +86,7 @@ export default function ContactDetail() {
     <>
       <DetailPage title={data?.full_name} sub={data?.summary} loading={loading} error={error}
         actions={data && !anonymized && <Space>
+          {can(me, 'workflow:run') && <RunWorkflowButton contactId={id!} onDone={reload} />}
           {can(me, 'privacy:handle') && <Button icon={<SafetyOutlined />} onClick={() => setDsr(true)}>Yêu cầu của khách</Button>}
           {can(me, 'contact:write') && <Button icon={<EditOutlined />} onClick={() => setEdit(true)}>Sửa</Button>}
         </Space>}

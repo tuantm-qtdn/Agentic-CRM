@@ -7,6 +7,9 @@ export const ACTION_LABEL: Record<string, string> = {
   'company.create': 'Tạo công ty', 'company.update': 'Sửa công ty', 'company.delete': 'Xóa công ty',
   'segment.create': 'Tạo phân khúc', 'segment.update': 'Sửa phân khúc', 'segment.delete': 'Xóa phân khúc',
   'tenant.update': 'Sửa thông tin cửa hàng',
+  'workflow.create': 'Tạo workflow', 'workflow.update': 'Sửa nháp workflow', 'workflow.publish': 'Bật workflow', 'workflow.pause': 'Tạm dừng workflow',
+  'workflow.resume': 'Bật lại workflow', 'workflow.archive': 'Lưu trữ workflow', 'workflow.restore': 'Khôi phục phiên bản workflow', 'workflow.import': 'Nhập workflow',
+  'workflow.run_retry': 'Chạy lại workflow', 'workflow.run_cancel': 'Dừng lần chạy workflow',
   'user.invite': 'Mời nhân viên', 'user.update': 'Sửa người dùng',
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xóa vai trò', 'role.reset': 'Đưa vai trò về mặc định',
   'branch.create': 'Tạo chi nhánh', 'branch.update': 'Sửa chi nhánh', 'branch.delete': 'Xóa chi nhánh',
@@ -17,7 +20,7 @@ export const ACTION_LABEL: Record<string, string> = {
 
 export const ENTITY_LABEL: Record<string, string> = {
   contacts: 'Khách hàng', contact: 'Khách hàng', companies: 'Công ty', segments: 'Phân khúc', users: 'Người dùng', roles: 'Vai trò', branches: 'Chi nhánh',
-  custom_field_defs: 'Trường tùy biến', agent_configs: 'Cấu hình agent', approval_requests: 'Duyệt AI', data_subject_requests: 'Phiếu yêu cầu dữ liệu',
+  custom_field_defs: 'Trường tùy biến', agent_configs: 'Cấu hình agent', workflows: 'Workflow', workflow_runs: 'Lần chạy workflow', approval_requests: 'Yêu cầu duyệt', data_subject_requests: 'Phiếu yêu cầu dữ liệu',
   lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', task: 'Công việc', company: 'Công ty',
 }
 
