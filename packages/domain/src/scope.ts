@@ -41,3 +41,27 @@ export async function contactInScope(tx: Tx, contactId: string, a: DataAccess | 
   if (!limited(a)) return true;
   return !!(await tx.selectFrom('contacts').select('id').where('id', '=', contactId).where(contactScope(a)).executeTakeFirst());
 }
+
+/**
+ * Bản ghi (khách, lead, cơ hội, đơn, công việc, công ty) có tồn tại và nằm trong phạm vi không.
+ * Lead/cơ hội/đơn theo phạm vi của khách gắn với nó; công ty: chỉ kiểm tồn tại.
+ */
+export async function entityInScope(tx: Tx, entity: string, id: string, a: DataAccess | undefined): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
+  switch (entity) {
+    case 'contact':
+      return !!(await tx.selectFrom('contacts').select('id').where('id', '=', id).where('deleted_at', 'is', null).where(contactScope(a)).executeTakeFirst());
+    case 'lead': case 'deal': case 'order': {
+      const table = ({ lead: 'leads', deal: 'deals', order: 'orders' } as const)[entity];
+      const row = await (tx.selectFrom(table) as any).select('contact_id').where('id', '=', id).executeTakeFirst() as { contact_id: string | null } | undefined;
+      if (!row) return false;
+      return row.contact_id ? contactInScope(tx, row.contact_id, a) : !limited(a);
+    }
+    case 'task':
+      return !!(await tx.selectFrom('tasks').select('id').where('id', '=', id).where(taskScope(a)).executeTakeFirst());
+    case 'company':
+      return !!(await tx.selectFrom('companies').select('id').where('id', '=', id).executeTakeFirst());
+    default:
+      return false;
+  }
+}

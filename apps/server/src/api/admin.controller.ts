@@ -1,10 +1,12 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Permissions, type Principal } from '@crm/auth';
 import {
+  AuditFilter, deleteCustomField, listAuditLogs, ListQuery, saveCustomField, SaveCustomFieldInput,
   deleteBranch, deleteRole, inviteUser, InviteUserInput, listBranches, listRoles, listUsers, saveBranch, SaveBranchInput,
   saveRole, SaveRoleInput, updateUser, UpdateUserInput,
 } from '@crm/domain';
-import { actorOf, Auth, invalidatePrincipals, RequirePermission } from '@crm/nest-common';
+import { actorOf, ApiDoc, Auth, invalidatePrincipals, PageOf, RequirePermission } from '@crm/nest-common';
+import { AuditRow, listQueryWith, Ok } from './schemas.js';
 import { TenantController } from './base.js';
 
 /** Quản trị tenant (M1): người dùng, vai trò và quyền, chi nhánh. Chỉ vai trò có quyền user:manage. */
@@ -74,5 +76,28 @@ export class AdminController extends TenantController {
     await this.tx(p, (tx) => deleteBranch(tx, p.tenantId, id, actorOf(p)));
     invalidatePrincipals(p.tenantId);
     return { ok: true };
+  }
+
+  // ---- Nhật ký thao tác ----
+  @Get('audit-logs') @RequirePermission('audit:read')
+  @ApiDoc({ summary: 'Nhật ký thao tác (lọc theo đối tượng, người làm, hành động, thời gian)', query: listQueryWith(AuditFilter.shape), response: PageOf(AuditRow) })
+  auditLogs(@Auth() p: Principal, @Query() query: Record<string, string>) {
+    const q = ListQuery.parse(query);
+    const f = AuditFilter.parse(query);
+    return this.tx(p, (tx) => listAuditLogs(tx, q, f));
+  }
+
+  // ---- Trường tùy biến ----
+  @Put('custom-fields') @RequirePermission('settings:manage')
+  @ApiDoc({ summary: 'Thêm hoặc sửa trường tùy biến (theo đối tượng + mã trường)', body: SaveCustomFieldInput })
+  saveCustomField(@Auth() p: Principal, @Body() body: unknown) {
+    return this.tx(p, (tx) => saveCustomField(tx, p.tenantId, SaveCustomFieldInput.parse(body), actorOf(p)));
+  }
+
+  @Delete('custom-fields/:id') @RequirePermission('settings:manage')
+  @ApiDoc({ summary: 'Xóa trường tùy biến', response: Ok })
+  async deleteCustomField(@Auth() p: Principal, @Param('id') id: string) {
+    await this.tx(p, (tx) => deleteCustomField(tx, p.tenantId, id, actorOf(p)));
+    return { ok: true as const };
   }
 }

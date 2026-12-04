@@ -4,6 +4,7 @@ import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
 import { invalid, notFound } from './errors';
+import { audit } from './audit';
 
 export const UpdateAgentConfigInput = z.object({
   autonomy: z.enum(AutonomyLevels).optional(),
@@ -75,8 +76,4 @@ export async function decideApproval(tx: Tx, tenantId: string, approvalId: strin
     .where('id', '=', approvalId).returningAll().executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, approve ? 'approval.approve' : 'approval.reject', 'approval_requests', approvalId, a, updated);
   return updated;
-}
-
-export async function audit(tx: Tx, tenantId: string, actor: Actor, action: string, entity: string, entityId: string | null, before: unknown, after: unknown) {
-  await tx.insertInto('audit_logs').values({ tenant_id: tenantId, id: newId(), actor_type: actor.type, actor_id: actor.id, action, entity, entity_id: entityId, before: json(before), after: json(after) }).execute();
 }

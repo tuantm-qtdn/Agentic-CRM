@@ -14,6 +14,8 @@ export type ListColumn<T> = ColumnsType<T>[number] & { key: string; /** Cho phé
 export function ListPage<T extends object>(props: {
   title: ReactNode; sub?: ReactNode; gridKey: string; list: ReturnType<typeof useServerList<T>>
   columns: ListColumn<T>[]; searchPlaceholder?: string; filters?: ReactNode; actions?: ReactNode; rowKey?: string
+  /** Bấm một dòng (trừ khi bấm vào link/nút trong dòng). */
+  onRowClick?: (row: T) => void
 }) {
   const { list } = props
   const { sortOrderOf, ...table } = list.tableProps
@@ -30,7 +32,8 @@ export function ListPage<T extends object>(props: {
           {props.actions}
         </>} />
       {list.error && <Alert type="error" showIcon title={list.error} style={{ marginBottom: 12 }} />}
-      <GridTable<T> gridKey={props.gridKey} rowKey={props.rowKey ?? 'id'} size="small" columns={columns as any} {...table} />
+      <GridTable<T> gridKey={props.gridKey} rowKey={props.rowKey ?? 'id'} size="small" columns={columns as any} {...table}
+        onRow={props.onRowClick ? (r) => ({ style: { cursor: 'pointer' }, onClick: (e) => { if (!(e.target as HTMLElement).closest('a,button')) props.onRowClick!(r) } }) : undefined} />
     </>
   )
 }

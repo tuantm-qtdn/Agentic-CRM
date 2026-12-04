@@ -4,7 +4,7 @@ import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { sql } from '@crm/db';
 import { z } from 'zod';
-import { audit } from './agents';
+import { audit } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 
 /** Vai trò đã áp cấu hình của tenant (vai trò hệ thống chưa sửa thì dùng mặc định). */

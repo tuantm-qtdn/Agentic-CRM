@@ -6,6 +6,8 @@ import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
 import { invalid, notFound } from './errors';
+import { audit, auditable } from './audit';
+import { resolveCustom } from './custom-fields';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
 
 export const CreateContactInput = z.object({
@@ -17,17 +19,19 @@ export const CreateContactInput = z.object({
 });
 export type CreateContactInput = z.infer<typeof CreateContactInput>;
 
-export async function createContact(tx: Tx, tenantId: string, input: CreateContactInput, actor: Actor, opts: { branchId?: string | null } = {}) {
+export async function createContact(tx: Tx, tenantId: string, input: CreateContactInput, actor: Actor, opts: { branchId?: string | null; skipRequired?: boolean } = {}) {
   const id = newId();
   const phone = normalizeVnPhone(input.phone);
+  const custom = await resolveCustom(tx, 'contact', input.custom, {}, { checkRequired: actor.type === 'user' && !opts.skipRequired });
   const row = await tx.insertInto('contacts').values({
     tenant_id: tenantId, id, full_name: input.fullName, phone, email: input.email ?? null,
     company_id: null, owner_id: actor.type === 'user' ? actor.id : null, branch_id: opts.branchId ?? null, summary: null,
-    tags: input.tags ?? [], custom: json(input.custom ?? {}),
+    tags: input.tags ?? [], custom: json(custom),
   }).returningAll().executeTakeFirstOrThrow();
   if (phone) await addIdentity(tx, tenantId, id, 'phone', phone);
   if (input.email) await addIdentity(tx, tenantId, id, 'email', input.email.toLowerCase());
   await addTimeline(tx, tenantId, id, 'contact.created', `Tạo hồ sơ khách ${input.fullName}`, actor);
+  if (actor.type === 'user') await audit(tx, tenantId, actor, 'contact.create', 'contacts', id, null, auditable(row));
   await enqueue(tx, Topics.ContactChanged, createEvent({ type: Topics.ContactChanged, tenantId, actor, data: { contactId: id, change: 'created' } }));
   return row;
 }
@@ -86,7 +90,7 @@ export const ContactFilter = z.object({
 /** Danh sách khách chuẩn K2: phân trang, sắp xếp, lọc phía server. */
 export async function listContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess): Promise<Page<Record<string, unknown>>> {
   let qb = tx.selectFrom('contacts').leftJoin('users as owner', 'owner.id', 'contacts.owner_id')
-    .select(['contacts.id', 'contacts.full_name', 'contacts.phone', 'contacts.email', 'contacts.tags', 'contacts.owner_id', 'contacts.branch_id', 'contacts.created_at', 'contacts.updated_at', 'owner.full_name as owner_name'])
+    .select(['contacts.id', 'contacts.full_name', 'contacts.phone', 'contacts.email', 'contacts.tags', 'contacts.owner_id', 'contacts.branch_id', 'contacts.created_at', 'contacts.updated_at', 'contacts.custom', 'owner.full_name as owner_name'])
     .where('contacts.deleted_at', 'is', null).where(contactScope(access));
   if (query.q) qb = qb.where(contactSearch(query.q));
   if (filter.tag) qb = qb.where(sql<boolean>`${filter.tag} = any(contacts.tags)`);
@@ -101,6 +105,7 @@ export const UpdateContactInput = z.object({
   email: z.string().email().nullish(),
   tags: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
   ownerId: z.string().uuid().nullish(),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** Sửa hồ sơ khách: chuẩn hóa SĐT, thêm định danh mới, ghi dòng thời gian và sự kiện. */
@@ -116,10 +121,12 @@ export async function updateContact(tx: Tx, tenantId: string, id: string, input:
     if (input.ownerId && !(await tx.selectFrom('users').select('id').where('id', '=', input.ownerId).executeTakeFirst())) throw invalid('Người phụ trách không tồn tại');
     set.owner_id = input.ownerId ?? null;
   }
+  if (input.custom !== undefined) set.custom = json(await resolveCustom(tx, 'contact', input.custom, (before.custom ?? {}) as Record<string, unknown>));
   const after = await tx.updateTable('contacts').set(set).where('id', '=', id).returningAll().executeTakeFirstOrThrow();
   if (after.phone && after.phone !== before.phone) await addIdentity(tx, tenantId, id, 'phone', after.phone);
   if (after.email && after.email !== before.email) await addIdentity(tx, tenantId, id, 'email', after.email);
   await addTimeline(tx, tenantId, id, 'contact.updated', 'Cập nhật hồ sơ khách', actor);
+  await audit(tx, tenantId, actor, 'contact.update', 'contacts', id, auditable(before), auditable(after));
   await enqueue(tx, Topics.ContactChanged, createEvent({ type: Topics.ContactChanged, tenantId, actor, data: { contactId: id, change: 'updated' } }));
   return after;
 }

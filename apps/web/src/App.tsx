@@ -33,6 +33,8 @@ const Integrations = lazy(() => import('./pages/Integrations'))
 const AdminUsers = lazy(() => import('./pages/admin/Users'))
 const AdminRoles = lazy(() => import('./pages/admin/Roles'))
 const AdminBranches = lazy(() => import('./pages/admin/Branches'))
+const AdminAuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
+const AdminCustomFields = lazy(() => import('./pages/admin/CustomFields'))
 const OidcCallback = lazy(() => import('./pages/OidcCallback'))
 
 const { Sider } = Layout
@@ -123,9 +125,11 @@ function buildMenu(me: any): MenuNode[] {
       ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
       ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký lượt chạy' }] : []),
     ] }] : []),
-    ...(has('user:manage') || has('integration:configure') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
+    ...(has('user:manage') || has('integration:configure') || has('audit:read') || has('settings:manage') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
       ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh' }] : []),
+      ...(has('settings:manage') ? [{ key: '/admin/custom-fields', label: 'Trường tùy biến' }] : []),
       ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
+      ...(has('audit:read') ? [{ key: '/admin/audit-logs', label: 'Nhật ký thao tác' }] : []),
     ] }] : []),
   ]
 }
@@ -254,6 +258,8 @@ export default function App() {
               <Route path="/admin/users" element={<AdminUsers />} />
               <Route path="/admin/roles" element={<AdminRoles />} />
               <Route path="/admin/branches" element={<AdminBranches />} />
+              <Route path="/admin/custom-fields" element={<AdminCustomFields />} />
+              <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
               <Route path="/login" element={<Navigate to={home} />} />
               <Route path="*" element={<Navigate to={home} />} />
             </Routes>

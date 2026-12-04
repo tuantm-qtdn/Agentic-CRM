@@ -2,13 +2,13 @@ import type { Role } from '@crm/contracts';
 
 /** Quyền theo dạng <tài nguyên>:<hành động>. */
 export const Permissions = [
-  'contact:read', 'contact:write', 'contact:delete', 'contact:export',
+  'contact:read', 'contact:write', 'contact:delete', 'contact:export', 'contact:import',
   'lead:read', 'lead:write', 'deal:read', 'deal:write',
   'order:read', 'order:write', 'payment:read', 'payment:refund',
   'conversation:read', 'conversation:reply',
   'task:read', 'task:write',
   'agent:configure', 'agent:approve', 'agent:read_logs',
-  'integration:configure', 'user:manage', 'report:read', 'compliance:manage',
+  'integration:configure', 'user:manage', 'report:read', 'compliance:manage', 'audit:read', 'settings:manage',
 ] as const;
 export type Permission = (typeof Permissions)[number];
 
