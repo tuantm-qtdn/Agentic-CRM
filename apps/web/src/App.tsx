@@ -1,8 +1,8 @@
 import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Badge, Dropdown, Input, Layout, List, Menu, Modal, Popover, Spin } from 'antd'
+import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd'
 import {
-  ApiOutlined, BellOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  ApartmentOutlined, ApiOutlined, BellOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
   SearchOutlined, SettingOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
@@ -35,6 +35,10 @@ const Agents = lazy(() => import('./pages/ai/Agents'))
 const Approvals = lazy(() => import('./pages/ai/Approvals'))
 const Runs = lazy(() => import('./pages/ai/Runs'))
 const Integrations = lazy(() => import('./pages/Integrations'))
+const Workflows = lazy(() => import('./pages/automation/Workflows'))
+const WorkflowBuilder = lazy(() => import('./pages/automation/Builder'))
+const WorkflowRuns = lazy(() => import('./pages/automation/Runs'))
+const WorkflowRunDetail = lazy(() => import('./pages/automation/Runs').then((m) => ({ default: m.RunDetail })))
 const APP_VERSION = config.version
 const RELEASE = config.release
 /** Nhãn môi trường ở góc menu để không nhầm staging/demo với bản thật. */
@@ -56,28 +60,45 @@ function flatten(items: MenuNode[], path: { key: string; label: string }[] = [])
   return items.flatMap((i) => i.children ? flatten(i.children, [...path, { key: i.key, label: i.label }]) : [{ ...i, path, group: path.map((x) => x.label).join(' › ') || 'Chức năng' }])
 }
 
-/** Chuông thông báo: hội thoại chờ nhân viên và việc agent chờ duyệt, tự làm mới khi có sự kiện. */
+/** Chuông thông báo: hội thoại chờ nhân viên, việc chờ duyệt và thông báo riêng (từ workflow), tự làm mới khi có sự kiện. */
 function Notifications() {
   const { me } = useAuth()
   const [d, setD] = useState<any>({})
+  const [mine, setMine] = useState<{ items: any[]; unread: number }>({ items: [], unread: 0 })
   const nav = useNavigate()
-  const load = () => { if (can(me, 'report:read')) api.get('/dashboard').then((r) => setD(r.data)).catch(() => {}) }
+  const load = () => {
+    if (can(me, 'report:read')) api.get('/dashboard').then((r) => setD(r.data)).catch(() => {})
+    api.get('/notifications').then((r) => setMine(r.data)).catch(() => {})
+  }
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t) }, [])
-  useRealtime((e) => { if (e.type.startsWith('agent.') || e.type.startsWith('conversation.')) load() })
+  useRealtime((e) => { if (e.type.startsWith('agent.') || e.type.startsWith('conversation.') || e.type.startsWith('automation.')) load() })
   const items = [
     { n: d.pendingConversations, title: 'Hội thoại chờ nhân viên', link: '/inbox' },
-    { n: d.pendingApprovals, title: 'Việc AI Agent chờ duyệt', link: '/ai/approvals' },
+    { n: d.pendingApprovals, title: 'Việc chờ duyệt', link: '/ai/approvals' },
     { n: d.openTasks, title: 'Công việc đang mở', link: '/tasks' },
   ].filter((x) => x.n > 0)
-  const unread = (d.pendingConversations || 0) + (d.pendingApprovals || 0)
+  const unread = (d.pendingConversations || 0) + (d.pendingApprovals || 0) + mine.unread
+  const readAll = () => { if (mine.unread) api.post('/notifications/read', {}).then(load).catch(() => {}) }
   const content = (
-    <div style={{ width: 320 }}>
-      <List size="small" dataSource={items} locale={{ emptyText: 'Không có việc cần xử lý' }}
-        renderItem={(x: any) => (
-          <List.Item style={{ cursor: 'pointer' }} onClick={() => nav(x.link)} extra={<Badge count={x.n} color="var(--p)" />}>
-            <span style={{ fontSize: 13 }}>{x.title}</span>
-          </List.Item>
-        )} />
+    <div style={{ width: 340, maxHeight: '60vh', overflow: 'auto' }}>
+      {items.length ? items.map((x) => (
+        <div key={x.link} className="ntf-row" onClick={() => nav(x.link)}>
+          <span style={{ fontSize: 13, flex: 1 }}>{x.title}</span><Badge count={x.n} color="var(--p)" />
+        </div>
+      )) : <div style={{ padding: '8px 4px', color: 'var(--muted)', fontSize: 13 }}>Không có việc cần xử lý</div>}
+      {mine.items.length > 0 && <>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '10px 0 2px', fontWeight: 600, fontSize: 13 }}>
+          Thông báo của bạn{mine.unread > 0 && <a style={{ fontWeight: 400, fontSize: 12 }} onClick={readAll}>Đánh dấu đã đọc</a>}
+        </div>
+        <div data-testid="my-notifications">
+          {mine.items.slice(0, 10).map((x: any) => (
+            <div key={x.id} className="ntf-row" style={{ cursor: x.link ? 'pointer' : 'default', background: x.read_at ? undefined : 'var(--p50)' }}
+              onClick={() => { api.post('/notifications/read', { ids: [x.id] }).then(load).catch(() => {}); if (x.link) nav(x.link) }}>
+              <div style={{ fontSize: 13 }}><b>{x.title}</b>{x.body && <div style={{ color: 'var(--muted)' }}>{x.body}</div>}</div>
+            </div>
+          ))}
+        </div>
+      </>}
     </div>
   )
   return (
@@ -140,6 +161,10 @@ function buildMenu(me: any): MenuNode[] {
       ...(has('agent:read_logs') ? [{ key: '/ai/agents', label: 'Cấu hình agent' }] : []),
       ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
       ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký lượt chạy' }] : []),
+    ] }] : []),
+    ...(has('workflow:read') ? [{ key: 'grp-automation', icon: <ApartmentOutlined />, label: 'Tự động hóa', children: [
+      { key: '/automation', label: 'Workflow' },
+      { key: '/automation/runs', label: 'Lịch sử chạy workflow' },
     ] }] : []),
     ...(has('user:manage') || has('integration:configure') || has('audit:read') || has('settings:manage') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
       ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh và nhóm' }] : []),
@@ -286,6 +311,10 @@ export default function App() {
               <Route path="/ai/approvals" element={<Approvals />} />
               <Route path="/ai/runs" element={<Runs />} />
               <Route path="/integrations" element={<Integrations />} />
+              <Route path="/automation" element={<Workflows />} />
+              <Route path="/automation/runs" element={<WorkflowRuns />} />
+              <Route path="/automation/runs/:id" element={<WorkflowRunDetail />} />
+              <Route path="/automation/:id" element={<WorkflowBuilder />} />
               <Route path="/admin" element={<Navigate replace to="/admin/users" />} />
               <Route path="/admin/users" element={<AdminUsers />} />
               <Route path="/admin/roles" element={<AdminRoles />} />

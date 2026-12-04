@@ -5,10 +5,10 @@ import { createLogger } from '@crm/observability';
 import { startRoles, type Role } from '@crm/workers';
 
 /**
- * Worker K8s: mỗi Deployment chạy một hoặc vài vai trò (WORKER_ROLES=relay | sender | agent | scheduler)
+ * Worker K8s: mỗi Deployment chạy một hoặc vài vai trò (WORKER_ROLES=relay | sender | agent | scheduler | workflow)
  * để scale theo độ trễ consumer (KEDA). Health ở cổng HEALTH_PORT cho liveness/readiness probe.
  */
-const roles = (process.env.WORKER_ROLES ?? 'relay,sender,agent,scheduler').split(',').map((s) => s.trim()) as Role[];
+const roles = (process.env.WORKER_ROLES ?? 'relay,sender,agent,scheduler,workflow').split(',').map((s) => s.trim()) as Role[];
 const log = createLogger(`worker-${roles.join('-')}`);
 const db = createDb();
 const bus = createBusFromEnv(`worker-${roles.join('-')}`, log);

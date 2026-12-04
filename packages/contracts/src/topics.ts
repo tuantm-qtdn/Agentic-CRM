@@ -35,6 +35,10 @@ export const Topics = {
   DsrCreated: 'compliance.dsr.created.v1',
   DsrOverdue: 'compliance.dsr.overdue.v1',
   DsrCompleted: 'compliance.dsr.completed.v1',
+  WorkflowPublished: 'automation.workflow.published.v1',
+  WorkflowRunStarted: 'automation.workflow.run_started.v1',
+  WorkflowRunCompleted: 'automation.workflow.run_completed.v1',
+  WorkflowRunFailed: 'automation.workflow.run_failed.v1',
 } as const;
 
 export type Topic = (typeof Topics)[keyof typeof Topics];

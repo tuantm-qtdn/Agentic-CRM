@@ -3,7 +3,8 @@ import { AutonomyLevels, createEvent, Topics, type Actor } from '@crm/contracts'
 import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
-import { invalid, notFound } from './errors';
+import { DomainError, invalid, notFound } from './errors';
+import { resumeAfterApproval } from './workflow-engine';
 import { audit } from './audit';
 
 export const UpdateAgentConfigInput = z.object({
@@ -68,12 +69,19 @@ export async function listApprovals(tx: Tx, status = 'pending') {
 }
 
 /** Người duyệt quyết định. Trả về yêu cầu để bên gọi thực thi tool nếu được duyệt. */
-export async function decideApproval(tx: Tx, tenantId: string, approvalId: string, approve: boolean, actor: Actor) {
+export async function decideApproval(tx: Tx, tenantId: string, approvalId: string, approve: boolean, actor: Actor, opts: { role?: string; note?: string } = {}) {
   const a = await tx.selectFrom('approval_requests').selectAll().where('id', '=', approvalId).executeTakeFirst();
   if (!a) throw notFound('yêu cầu duyệt');
+  // Bước duyệt workflow chỉ người được chỉ định (theo tên hoặc vai trò) hoặc Chủ cửa hàng quyết
+  if (a.source === 'workflow' && opts.role !== 'owner') {
+    const allowed = (a.assignee_user_id && a.assignee_user_id === actor.id) || (a.assignee_role && a.assignee_role === opts.role);
+    if (!allowed) throw new DomainError('forbidden', 'Bạn không phải người được chỉ định duyệt bước này');
+  }
   if (a.status !== 'pending') throw invalid(`Yêu cầu đã ở trạng thái ${a.status}`);
-  const updated = await tx.updateTable('approval_requests').set({ status: approve ? 'approved' : 'rejected', decided_by: actor.id, decided_at: new Date() })
+  const updated = await tx.updateTable('approval_requests').set({ status: approve ? 'approved' : 'rejected', decided_by: actor.id, decided_at: new Date(), note: opts.note ?? null })
     .where('id', '=', approvalId).returningAll().executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, approve ? 'approval.approve' : 'approval.reject', 'approval_requests', approvalId, a, updated);
+  // Bước duyệt của workflow (M18): đi tiếp theo ngả Duyệt hoặc Từ chối
+  if (a.source === 'workflow') await resumeAfterApproval(tx, tenantId, a, approve, actor.id);
   return updated;
 }

@@ -194,7 +194,9 @@ export async function updateContact(tx: Tx, tenantId: string, id: string, input:
   if (after.email && after.email !== before.email) await addIdentity(tx, tenantId, id, 'email', after.email);
   await addTimeline(tx, tenantId, id, 'contact.updated', 'Cập nhật hồ sơ khách', actor);
   await audit(tx, tenantId, actor, 'contact.update', 'contacts', id, auditable(before), auditable(after));
-  await enqueue(tx, Topics.ContactChanged, createEvent({ type: Topics.ContactChanged, tenantId, actor, data: { contactId: id, change: 'updated' } }));
+  // Nhãn mới gắn thêm: trigger "Khách được gắn nhãn" của workflow (M18)
+  const addedTags = (after.tags ?? []).filter((t) => !(before.tags ?? []).includes(t));
+  await enqueue(tx, Topics.ContactChanged, createEvent({ type: Topics.ContactChanged, tenantId, actor, data: { contactId: id, change: 'updated', ...(addedTags.length ? { addedTags } : {}) } }));
   return after;
 }
 

@@ -33,9 +33,10 @@ export class AgentsController extends TenantController {
   /** Duyệt/từ chối hành động rủi ro cao của agent. Duyệt thì thực thi tool ngay với danh tính agent. */
   @Post('approvals/:id/decide') @RequirePermission('agent:approve')
   async decide(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
-    const { approve } = z.object({ approve: z.boolean() }).parse(body);
-    const a = await this.tx(p, (tx) => decideApproval(tx, p.tenantId, id, approve, actorOf(p)));
-    if (!approve) return { status: a.status };
+    const { approve, note } = z.object({ approve: z.boolean(), note: z.string().trim().max(500).optional() }).parse(body);
+    const a = await this.tx(p, (tx) => decideApproval(tx, p.tenantId, id, approve, actorOf(p), { role: p.role, note }));
+    // Bước duyệt của workflow: bộ chạy tự đi tiếp, không có tool để thực thi
+    if (!approve || a.source === 'workflow') return { status: a.status };
     const run = await this.tx(p, (tx) => getRun(tx, a.run_id));
     const scope = run.input as unknown as { conversationId: string; contactId?: string };
     const contactId = scope.contactId ?? (await this.tx(p, (tx) => tx.selectFrom('conversations').select('contact_id').where('id', '=', scope.conversationId).executeTakeFirstOrThrow())).contact_id;

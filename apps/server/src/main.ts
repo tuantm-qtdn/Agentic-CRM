@@ -47,7 +47,7 @@ await bootstrap(name, rootModule(), {
       if (process.env.SEED_DEMO === 'true') await seedDemo(db);
     }
     if (process.env.EMBED_WORKERS === 'true') {
-      const roles = (process.env.WORKER_ROLES ?? 'relay,sender,agent,scheduler').split(',') as Role[];
+      const roles = (process.env.WORKER_ROLES ?? 'relay,sender,agent,scheduler,workflow').split(',') as Role[];
       const stop = await startRoles(roles, { db, bus: app.get<EventBus>(BUS), log });
       process.once('SIGTERM', () => void stop());
     }

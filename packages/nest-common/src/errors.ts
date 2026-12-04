@@ -22,7 +22,12 @@ export function toApiError(err: unknown): { status: number; body: ApiError } | n
     const text = typeof msg === 'string' && /[^\x00-\x7F]/.test(msg) ? msg : HTTP_MSG[status] ?? 'Yêu cầu không hợp lệ';
     return { status, body: { error: text, code: HTTP_CODE[status] ?? (status >= 500 ? 'internal' : 'invalid') } };
   }
-  if (err instanceof DomainError) return { status: DOMAIN_STATUS[err.code] ?? 400, body: { error: err.message, code: err.code } };
+  if (err instanceof DomainError) {
+    // Lỗi nghiệp vụ có danh sách chi tiết (ví dụ lỗi cấu hình từng bước workflow): path = mã bước
+    const list = (err as { issues?: { nodeId?: string; path?: string; message: string }[] }).issues;
+    const issues = Array.isArray(list) ? list.map((i) => ({ path: i.path ?? i.nodeId ?? '', message: i.message })) : undefined;
+    return { status: DOMAIN_STATUS[err.code] ?? 400, body: { error: err.message, code: err.code, ...(issues ? { issues } : {}) } };
+  }
   if (err instanceof ZodError) {
     const issues = err.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
     const first = issues[0];

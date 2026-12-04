@@ -32,6 +32,8 @@ components:
   worker-relay:  { kind: worker, env: { WORKER_ROLES: "relay,scheduler" }, port: 8081, replicas: 2, resources: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 384Mi } } }
   worker-sender: { kind: worker, env: { WORKER_ROLES: sender }, port: 8081, replicas: 3, keda: { topic: conversation.message.send.requested.v1, group: worker-sender, lag: "200", min: 3, max: 24 }, resources: { requests: { cpu: 150m, memory: 256Mi }, limits: { memory: 512Mi } } }
   worker-agent:  { kind: worker, env: { WORKER_ROLES: agent },  port: 8081, replicas: 3, keda: { topic: conversation.message.received.v1, group: agent-sales-chat, lag: "50", min: 3, max: 48 }, resources: { requests: { cpu: 200m, memory: 384Mi }, limits: { memory: 768Mi } } }
+  # Workflow (M18): nhận sự kiện kích hoạt và chạy các bước tới hạn (bảng workflow_timers, SKIP LOCKED nên chạy nhiều bản được)
+  worker-workflow: { kind: worker, env: { WORKER_ROLES: workflow }, port: 8081, replicas: 2, resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } } }
   # Web: một image cho mọi môi trường, cấu hình lúc chạy qua CRM_* (serve.mjs sinh /runtime-config.js).
   web:         { kind: web, env: { CRM_API_URL: "https://api.crm.example.vn", CRM_OIDC_ISSUER: "https://sso.example.vn/realms/crm", CRM_OIDC_CLIENT_ID: crm-web, CRM_DEV_LOGIN: "false", CRM_APP_ENV: production }, port: 3001, replicas: 2, hpa: { min: 2, max: 10, cpu: 70 }, resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } } }
 
