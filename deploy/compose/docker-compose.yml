@@ -113,6 +113,11 @@ services:
     image: agentic-crm/worker:dev
     build: { context: ../.., dockerfile: deploy/docker/node.Dockerfile, args: { APP: worker } }
     environment: { <<: *app-env, WORKER_ROLES: agent }
+  worker-workflow:
+    <<: *app
+    image: agentic-crm/worker:dev
+    build: { context: ../.., dockerfile: deploy/docker/node.Dockerfile, args: { APP: worker } }
+    environment: { <<: *app-env, WORKER_ROLES: workflow }
 
   web:
     build: { context: ../.., dockerfile: deploy/docker/web.Dockerfile, args: { VITE_API_URL: "http://localhost:4000", VITE_REALTIME_URL: "http://localhost:4002" } }

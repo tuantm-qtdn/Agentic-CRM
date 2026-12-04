@@ -9,8 +9,9 @@ import { startOutboxRelay } from './relay';
 import { startScheduler } from './scheduler';
 import { startSender } from './sender';
 import type { WorkerDeps } from './deps';
+import { startWorkflowRunner, startWorkflowTriggers } from './workflow';
 
-export type Role = 'relay' | 'sender' | 'agent' | 'scheduler';
+export type Role = 'relay' | 'sender' | 'agent' | 'scheduler' | 'workflow';
 
 /** Khởi động các vai trò nền được chọn. Production: mỗi vai trò là một Deployment riêng để scale độc lập. */
 export async function startRoles(roles: Role[], base: { db: Db; bus: EventBus; log: Logger }) {
@@ -18,6 +19,7 @@ export async function startRoles(roles: Role[], base: { db: Db; bus: EventBus; l
   const stops: (() => Promise<void>)[] = [];
   if (roles.includes('sender')) await startSender(d);
   if (roles.includes('agent')) await startSalesAgent(d);
+  if (roles.includes('workflow')) { await startWorkflowTriggers(d); stops.push(startWorkflowRunner(d).stop); }
   if (roles.includes('relay')) stops.push(startOutboxRelay(d).stop);
   if (roles.includes('scheduler')) stops.push(startScheduler(d.db, d.log).stop);
   base.log.info({ roles }, 'đã khởi động vai trò nền');

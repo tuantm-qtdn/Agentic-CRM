@@ -1,5 +1,5 @@
 /** Vai trò mặc định (M1). Quyền chi tiết nằm trong @crm/auth. */
-export const Roles = ['owner', 'manager', 'sales', 'support', 'accountant', 'agent'] as const;
+export const Roles = ['owner', 'manager', 'sales', 'support', 'accountant', 'agent', 'workflow'] as const;
 export type Role = (typeof Roles)[number];
 
 /** Mức rủi ro của tool agent (ARCHITECTURE mục 9). */

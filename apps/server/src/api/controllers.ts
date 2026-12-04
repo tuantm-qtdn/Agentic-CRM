@@ -1,5 +1,6 @@
 import { AgentsController } from './agents.controller.js';
 import { AdminController } from './admin.controller.js';
+import { AutomationController, WorkflowHookController } from './automation.controller.js';
 import { AuthController } from './auth.controller.js';
 import { CommerceController } from './commerce.controller.js';
 import { ConversationsController } from './conversations.controller.js';
@@ -12,4 +13,4 @@ import { PrivacyController, PublicController } from './privacy.controller.js';
 import { SettingsController } from './settings.controller.js';
 
 /** Danh sách controller của dịch vụ api; dùng chung cho module và cho việc sinh OpenAPI. */
-export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, CommerceController, ConversationsController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController];
+export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, CommerceController, ConversationsController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController];

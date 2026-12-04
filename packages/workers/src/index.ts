@@ -7,3 +7,4 @@ export * from './agent';
 export * from './scheduler';
 export * from './demo-script';
 export * from './start';
+export * from './workflow';

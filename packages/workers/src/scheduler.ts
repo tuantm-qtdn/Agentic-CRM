@@ -2,6 +2,7 @@ import { sql, type Db } from '@crm/db';
 import { autoMergeDuplicates, flagOverdueDsr, scanDuplicates } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
+import { fireDueSchedules } from './workflow';
 
 /**
  * Việc định kỳ (một bản chạy duy nhất nhờ pg advisory lock, có thể chạy nhiều replica để HA):
@@ -20,11 +21,16 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424242) as ok`.execute(tx);
       if (!lock.rows[0]?.ok) return;
       const stale = await sql`update agent_runs set status = 'failed', finished_at = now() where status = 'running' and started_at < now() - interval '10 minutes'`.execute(tx);
-      const expired = await sql`update approval_requests set status = 'expired' where status = 'pending' and created_at < now() - interval '24 hours'`.execute(tx);
+      const expired = await sql`update approval_requests set status = 'expired' where status = 'pending' and source = 'agent' and created_at < now() - interval '24 hours'`.execute(tx);
       // Phiếu yêu cầu của khách quá hạn: phát sự kiện một lần để báo người phụ trách (M13)
       const overdue = await flagOverdueDsr(tx);
       if (overdue) log.warn({ overdue }, 'phiếu yêu cầu dữ liệu cá nhân quá hạn');
       if (Number(stale.numAffectedRows ?? 0) + Number(expired.numAffectedRows ?? 0) > 0) log.info({ stale: Number(stale.numAffectedRows), expired: Number(expired.numAffectedRows) }, 'scheduler dọn dẹp');
+    });
+    // Workflow theo lịch (M18): khóa riêng để một bản chạy duy nhất
+    await db.transaction().execute(async (tx) => {
+      const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424244) as ok`.execute(tx);
+      if (lock.rows[0]?.ok) await fireDueSchedules({ db, log });
     });
     const now = vnNow();
     if (now.hour === NIGHTLY_HOUR && scannedDay !== now.day) {

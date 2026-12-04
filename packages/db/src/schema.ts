@@ -13,6 +13,7 @@ export interface TenantsTable {
   external_ref: Generated<string | null>; industry: Generated<string | null>; phone: Generated<string | null>; address: Generated<string | null>;
   timezone: Generated<string>; business_hours: Generated<Json>; trial_ends_at: TsOpt; updated_at: Generated<Date>;
   auto_merge_duplicates: Generated<boolean>;
+  workflow_max_active: Generated<number | null>; workflow_max_runs_month: Generated<number | null>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
 export interface AccountsTable { id: Id; email: string; full_name: string; oidc_subject: Generated<string | null>; created_at: Generated<Date>; last_login_at: TsOpt }
@@ -61,6 +62,22 @@ export interface DataSubjectRequestsTable extends TenantScoped {
   verified_at: Generated<Date>; due_at: Ts; created_by: string | null; handled_by: Generated<string | null>; completed_at: TsOpt; result: Generated<string | null>;
   overdue_notified_at: TsOpt; created_at: Generated<Date>;
 }
+// M18: workflow động
+export interface WorkflowsTable extends TenantScoped {
+  name: string; description: string | null; status: Generated<string>; trigger_kind: string; draft: Json; active_version: number | null;
+  template_key: string | null; is_system: Generated<boolean>; owner_id: string | null; created_by: string | null; schedule_slot: Generated<string | null>; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface WorkflowVersionsTable extends TenantScoped { workflow_id: string; version: number; definition: Json; published_by: string | null; published_at: Generated<Date> }
+export interface WorkflowRunsTable extends TenantScoped {
+  workflow_id: string; version: number; subject_type: string; subject_id: string | null; contact_id: string | null; status: Generated<string>;
+  depth: Generated<number>; trigger_event_id: string | null; context: Generated<Json>; error: string | null;
+  started_at: Generated<Date>; updated_at: Generated<Date>; finished_at: TsOpt;
+}
+export interface WorkflowStepRunsTable extends TenantScoped {
+  run_id: string; node_id: string; node_type: string; status: string; attempt: Generated<number>; output: Json | null; error: string | null; started_at: Generated<Date>; finished_at: TsOpt;
+}
+export interface WorkflowTimersTable extends TenantScoped { run_id: string; node_id: string; kind: string; attempt: Generated<number>; due_at: Generated<Date>; locked_until: TsOpt; created_at: Generated<Date> }
+export interface NotificationsTable extends TenantScoped { user_id: string; title: string; body: string | null; link: string | null; read_at: TsOpt; created_at: Generated<Date> }
 export interface DataAccessLogsTable extends TenantScoped { user_id: string; contact_id: string | null; action: string; detail: Generated<Json>; at: Generated<Date> }
 export interface CustomFieldDefsTable extends TenantScoped {
   entity: string; key: string; label: string; type: string; options: Generated<Json>;
@@ -82,7 +99,12 @@ export interface AgentConfigsTable extends TenantScoped { agent_key: string; aut
 export interface KnowledgeDocsTable extends TenantScoped { title: string; content: string; created_at: Generated<Date> }
 export interface AgentRunsTable extends TenantScoped { agent_key: string; trigger: string; status: Generated<string>; input: Generated<Json>; output: Json | null; tokens_in: Generated<number>; tokens_out: Generated<number>; provider: string | null; started_at: Generated<Date>; finished_at: Ts | null }
 export interface AgentStepsTable extends TenantScoped { run_id: string; seq: number; kind: string; name: string | null; input: Json | null; output: Json | null; at: Generated<Date> }
-export interface ApprovalRequestsTable extends TenantScoped { run_id: string; tool: string; args: Json; risk: string; status: Generated<string>; decided_by: string | null; decided_at: Ts | null; created_at: Generated<Date> }
+export interface ApprovalRequestsTable extends TenantScoped {
+  run_id: string; tool: string; args: Json; risk: string; status: Generated<string>; decided_by: string | null; decided_at: Ts | null; created_at: Generated<Date>;
+  /** agent | workflow (M18) */
+  source: Generated<string>; title: Generated<string | null>; assignee_user_id: Generated<string | null>; assignee_role: Generated<string | null>;
+  due_at: TsOpt; node_id: Generated<string | null>; note: Generated<string | null>;
+}
 export interface IntegrationConfigsTable extends TenantScoped { kind: string; adapter: string; enabled: Generated<boolean>; settings: Generated<Json>; secret_ref: string | null }
 export interface OutboxTable extends TenantScoped { topic: string; key: string; payload: Json; created_at: Generated<Date>; published_at: Ts | null }
 export interface ProcessedEventsTable { tenant_id: string; consumer: string; event_id: string; processed_at: Generated<Date> }
@@ -118,6 +140,12 @@ export interface Database {
   consents: ConsentsTable;
   data_subject_requests: DataSubjectRequestsTable;
   data_access_logs: DataAccessLogsTable;
+  workflows: WorkflowsTable;
+  workflow_versions: WorkflowVersionsTable;
+  workflow_runs: WorkflowRunsTable;
+  workflow_step_runs: WorkflowStepRunsTable;
+  workflow_timers: WorkflowTimersTable;
+  notifications: NotificationsTable;
   audit_logs: AuditLogsTable;
   custom_field_defs: CustomFieldDefsTable;
   attachments: AttachmentsTable;

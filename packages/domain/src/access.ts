@@ -122,7 +122,8 @@ export const InviteUserInput = z.object({
 });
 
 async function assertRoleAndBranch(tx: Tx, role: string | undefined, branchId: string | null | undefined) {
-  if (role !== undefined && (role === 'agent' || !(await getRole(tx, role)))) throw invalid('Vai trò không tồn tại');
+  // agent (AI) và workflow (M18) là vai trò máy, không gán cho người dùng
+  if (role !== undefined && (role === 'agent' || role === 'workflow' || !(await getRole(tx, role)))) throw invalid('Vai trò không tồn tại');
   if (branchId && !(await tx.selectFrom('branches').select('id').where('id', '=', branchId).executeTakeFirst())) throw invalid('Chi nhánh không tồn tại');
 }
 
