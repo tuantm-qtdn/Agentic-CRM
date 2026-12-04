@@ -170,6 +170,7 @@ export const UpdateContactInput = z.object({
 export async function updateContact(tx: Tx, tenantId: string, id: string, input: z.infer<typeof UpdateContactInput>, actor: Actor, access?: DataAccess) {
   const before = await tx.selectFrom('contacts').selectAll().where('id', '=', id).where('deleted_at', 'is', null).where(contactScope(access)).executeTakeFirst();
   if (!before) throw notFound('khách hàng');
+  if (before.anonymized_at) throw invalid('Hồ sơ đã ẩn danh, không sửa được');
   const set: Record<string, unknown> = { updated_at: new Date() };
   if (input.fullName !== undefined) set.full_name = input.fullName;
   if (input.phone !== undefined) set.phone = normalizeVnPhone(input.phone);

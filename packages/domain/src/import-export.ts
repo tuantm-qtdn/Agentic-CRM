@@ -1,7 +1,8 @@
 import ExcelJS from 'exceljs';
 import type { Actor } from '@crm/contracts';
 import type { Tx } from '@crm/db';
-import type { z } from 'zod';
+import { z } from 'zod';
+import { CONSENT_CHANNELS, recordConsent } from './consent';
 import { createContact, listContacts, updateContact, type ContactFilter } from './contacts';
 import { coerceCustomValue, listCustomFields, type CustomFieldDef } from './custom-fields';
 import { DomainError, invalid } from './errors';
@@ -119,7 +120,14 @@ export interface ImportResult { total: number; created: number; updated: number;
  * Khách đã có (trùng SĐT, nếu không có SĐT thì trùng email) được cập nhật các ô có giá trị, không tạo trùng.
  * Dòng lỗi bị bỏ qua, không làm hỏng cả lần nhập.
  */
-export async function importContacts(tx: Tx, tenantId: string, file: Buffer, actor: Actor, opts: { dryRun: boolean; access?: DataAccess; branchId?: string | null }): Promise<ImportResult> {
+export const ImportConsent = z.object({
+  /** Kênh khách đã đồng ý nhận quảng cáo; trống = "Chưa rõ" (mặc định, không nhắn quảng cáo được) */
+  channels: z.array(z.enum(CONSENT_CHANNELS)).min(1),
+  /** Bằng chứng chung cho cả tệp, ví dụ "Phiếu đăng ký thành viên có ô đồng ý, lưu tại cửa hàng" */
+  evidenceNote: z.string().trim().min(5, 'Mô tả bằng chứng khách đã đồng ý').max(500),
+});
+
+export async function importContacts(tx: Tx, tenantId: string, file: Buffer, actor: Actor, opts: { dryRun: boolean; access?: DataAccess; branchId?: string | null; consent?: z.infer<typeof ImportConsent> }): Promise<ImportResult> {
   const wb = new ExcelJS.Workbook();
   try { await wb.xlsx.load(file as any); } catch { throw invalid('Không đọc được tệp; hãy dùng tệp .xlsx (Excel)'); }
   const ws = wb.worksheets[0];
@@ -137,6 +145,13 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
   const userByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.id]));
   const seen = new Map<string, string>(); // SĐT/email trong tệp → id khách đã tạo ở dòng trước
   const result: ImportResult = { total: 0, created: 0, updated: 0, errors: 0, rows: [], dryRun: opts.dryRun };
+  // Đồng ý chung cho cả tệp (M2-04): ghi kèm bằng chứng, nguồn "import"
+  const importConsent = async (contactId: string) => {
+    if (!opts.consent) return;
+    for (const channel of opts.consent.channels) await recordConsent(tx, tenantId, {
+      contactId, channel, purpose: 'marketing', granted: true, source: 'import', evidence: { note: opts.consent.evidenceNote }, recordedBy: actor.type === 'user' ? actor.id : null,
+    });
+  };
 
   for (let r = 2; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
@@ -175,10 +190,13 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
       }
       if (existingId) {
         out.action = 'update';
-        if (!opts.dryRun) await updateContact(tx, tenantId, existingId, {
-          fullName, ...(phone ? { phone } : {}), ...(email ? { email } : {}), ...(tags ? { tags } : {}), ...(ownerId ? { ownerId } : {}),
-          ...(Object.keys(custom).length ? { custom } : {}),
-        }, actor, opts.access);
+        if (!opts.dryRun) {
+          await updateContact(tx, tenantId, existingId, {
+            fullName, ...(phone ? { phone } : {}), ...(email ? { email } : {}), ...(tags ? { tags } : {}), ...(ownerId ? { ownerId } : {}),
+            ...(Object.keys(custom).length ? { custom } : {}),
+          }, actor, opts.access);
+          await importConsent(existingId);
+        }
         result.updated++;
       } else {
         const missing = defs.filter((d) => d.required && custom[d.key] === undefined);
@@ -187,6 +205,7 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
         if (!opts.dryRun) {
           const c = await createContact(tx, tenantId, { fullName, phone: phone ?? undefined, email: email ?? undefined, tags, custom }, actor, { branchId: opts.branchId });
           if (ownerId) await tx.updateTable('contacts').set({ owner_id: ownerId }).where('id', '=', c.id).execute();
+          await importConsent(c.id);
           if (key) seen.set(key, c.id);
         } else if (key) seen.set(key, `new-${r}`);
         result.created++;

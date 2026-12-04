@@ -29,6 +29,10 @@ const Schema = z.object({
   FILE_STORE: z.enum(['db', 's3']).default('db'),
   /** Cho người dùng tự đăng ký cửa hàng trên giao diện (M1 Q1: ẩn sau cờ). API cho hệ thống ngoài luôn bật, dùng khóa dịch vụ. */
   SELF_SIGNUP: z.enum(['true', 'false']).default('false'),
+  /** Khóa ký link hủy nhận tin trong email/SMS (M13). Không đặt thì dùng AUTH_DEV_SECRET (chỉ dev/demo). */
+  UNSUBSCRIBE_SECRET: z.string().min(16).optional(),
+  /** Địa chỉ giao diện web (để tạo link hủy nhận tin). */
+  WEB_BASE_URL: z.string().default('http://localhost:5173'),
   /** Phiên bản và mã commit đang chạy (CI/Render điền). */
   APP_VERSION: z.string().default('0.0.0-dev'),
   GIT_COMMIT: z.string().optional(),
@@ -46,6 +50,7 @@ export function environmentProblems(cfg: AppConfig): string[] {
   if (strict && !cfg.METRICS_TOKEN) p.push(`${cfg.APP_ENV} cần METRICS_TOKEN để bảo vệ /metrics`);
   if (cfg.APP_ENV === 'production' && cfg.CORS_ORIGINS.split(',').some((o) => o.trim() === '*')) p.push('production phải liệt kê rõ CORS_ORIGINS, không dùng *');
   if (cfg.APP_ENV === 'production' && cfg.FILE_STORE !== 's3') p.push('production lưu tệp đính kèm ở S3: đặt FILE_STORE=s3 và S3_*');
+  if (strict && !cfg.UNSUBSCRIBE_SECRET) p.push(`${cfg.APP_ENV} cần UNSUBSCRIBE_SECRET (ít nhất 16 ký tự) để ký link hủy nhận tin`);
   if (cfg.APP_ENV === 'production' && cfg.EMBED_WORKERS === 'true') p.push('production chạy worker riêng: bỏ EMBED_WORKERS');
   return p;
 }

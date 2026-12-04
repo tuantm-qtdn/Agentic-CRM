@@ -20,7 +20,7 @@ env:
   LLM_GATEWAY_URL: http://agentic-crm-llm-gateway:3000
   DATABASE_POOL_MAX: "10"
 
-# Secret có sẵn (External Secrets/Vault): DATABASE_URL, METRICS_TOKEN, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, KAFKA_SASL_*, LLM_OPENAI_API_KEY, VNPT_LLM_API_KEY, LLM_GATEWAY_TOKEN...
+# Secret có sẵn (External Secrets/Vault): DATABASE_URL, METRICS_TOKEN, UNSUBSCRIBE_SECRET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, KAFKA_SASL_*, LLM_OPENAI_API_KEY, VNPT_LLM_API_KEY, LLM_GATEWAY_TOKEN...
 existingSecret: agentic-crm-secrets
 
 # Mỗi thành phần là một Deployment để scale độc lập (ARCHITECTURE mục 6).

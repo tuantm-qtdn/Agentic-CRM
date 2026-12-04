@@ -8,15 +8,16 @@ export const Permissions = [
   'conversation:read', 'conversation:reply',
   'task:read', 'task:write',
   'agent:configure', 'agent:approve', 'agent:read_logs',
-  'integration:configure', 'user:manage', 'report:read', 'compliance:manage', 'audit:read', 'settings:manage',
+  'integration:configure', 'user:manage', 'report:read', 'compliance:manage', 'privacy:handle', 'audit:read', 'settings:manage',
 ] as const;
 export type Permission = (typeof Permissions)[number];
 
 const all = [...Permissions];
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: all,
-  // Quản lý: mời/sửa nhân viên vai trò thấp hơn mình (luật ở @crm/domain), không chỉnh cài đặt cửa hàng và vai trò.
-  manager: all.filter((p) => p !== 'settings:manage' && p !== 'compliance:manage'),
+  // Quản lý: mời/sửa nhân viên vai trò thấp hơn mình (luật ở @crm/domain), không chỉnh cài đặt cửa hàng và vai trò,
+  // không xử lý yêu cầu dữ liệu cá nhân của khách (Chủ giao riêng bằng vai trò tùy chỉnh).
+  manager: all.filter((p) => p !== 'settings:manage' && p !== 'compliance:manage' && p !== 'privacy:handle'),
   sales: ['contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'deal:write', 'order:read', 'order:write', 'payment:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'agent:approve', 'report:read'],
   support: ['contact:read', 'contact:write', 'order:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'agent:approve'],
   accountant: ['contact:read', 'order:read', 'payment:read', 'payment:refund', 'report:read'],

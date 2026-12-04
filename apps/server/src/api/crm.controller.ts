@@ -3,14 +3,13 @@ import type { Principal } from '@crm/auth';
 import { newId } from '@crm/db';
 import {
   ContactFilter, createContact, LeadFilter, listLeads, CreateContactInput, listContacts, ListQuery, updateContact, UpdateContactInput, createDeal, CreateDealInput, createLead, CreateLeadInput, getContact,
-  contactInScope, moveDealStage, notFound, pipelineBoard, recordConsent, searchContacts, taskScope,
+  contactInScope, moveDealStage, notFound, pipelineBoard, recordConsent, searchContacts, taskScope, logAccess, RecordConsentInput, consentHistory,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
 import { TenantController } from './base.js';
 import { ContactLookupRow, ContactRow, LeadRow, listQueryWith, Ok } from './schemas.js';
 
-const ConsentBody = z.object({ channel: z.string(), purpose: z.enum(['transactional', 'care', 'marketing']), granted: z.boolean(), source: z.string().default('staff') });
 const MoveDealBody = z.object({ stageId: z.string().uuid(), lostReason: z.string().optional() });
 const CreateTaskBody = z.object({ title: z.string().min(1), contactId: z.string().uuid().optional(), assigneeId: z.string().uuid().optional(), dueAt: z.string().optional() });
 
@@ -60,7 +59,12 @@ export class CrmController extends TenantController {
   @Get('contacts/:id') @RequirePermission('contact:read')
   @ApiDoc({ summary: 'Hồ sơ 360° của khách hàng' })
   getContact(@Auth() p: Principal, @Param('id') id: string) {
-    return this.tx(p, (tx) => getContact(tx, id, accessOf(p)));
+    return this.tx(p, async (tx) => {
+      const c = await getContact(tx, id, accessOf(p));
+      // Nhật ký truy cập dữ liệu cá nhân (L11): mỗi lần nhân viên mở hồ sơ
+      if (p.kind === 'user' && !('mergedInto' in c)) await logAccess(tx, p.tenantId, p.userId, 'view', id);
+      return c;
+    });
   }
 
   @Patch('contacts/:id') @RequirePermission('contact:write')
@@ -70,13 +74,25 @@ export class CrmController extends TenantController {
   }
 
   @Post('contacts/:id/consents') @RequirePermission('contact:write')
-  @ApiDoc({ summary: 'Ghi nhận đồng ý/từ chối nhận tin của khách', body: ConsentBody, response: Ok })
+  @ApiDoc({ summary: 'Ghi nhận đồng ý/từ chối nhận tin thay khách (đồng ý cần mô tả bằng chứng)', body: RecordConsentInput, response: Ok })
   consent(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
-    const b = ConsentBody.parse(body);
+    const b = RecordConsentInput.parse(body);
     return this.tx(p, async (tx) => {
       if (!(await contactInScope(tx, id, accessOf(p)))) throw notFound('khách hàng');
-      await recordConsent(tx, p.tenantId, { contactId: id, ...b, evidence: { by: p.userId } });
-    }).then(() => ({ ok: true }));
+      await recordConsent(tx, p.tenantId, {
+        contactId: id, channel: b.channel, purpose: b.purpose, granted: b.granted, source: b.source,
+        evidence: { note: b.evidenceNote ?? null }, recordedBy: p.kind === 'user' ? p.userId : null, actor: actorOf(p),
+      });
+    }).then(() => ({ ok: true as const }));
+  }
+
+  @Get('contacts/:id/consents') @RequirePermission('contact:read')
+  @ApiDoc({ summary: 'Lịch sử đồng ý, từ chối nhận tin của khách' })
+  consents(@Auth() p: Principal, @Param('id') id: string) {
+    return this.tx(p, async (tx) => {
+      if (!(await contactInScope(tx, id, accessOf(p)))) throw notFound('khách hàng');
+      return consentHistory(tx, id);
+    });
   }
 
   // ---- Lead, cơ hội, pipeline ----

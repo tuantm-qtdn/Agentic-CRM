@@ -1,5 +1,5 @@
 import { sql, type Db } from '@crm/db';
-import { autoMergeDuplicates, scanDuplicates } from '@crm/domain';
+import { autoMergeDuplicates, flagOverdueDsr, scanDuplicates } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 
@@ -7,6 +7,7 @@ import { loop } from './deps';
  * Việc định kỳ (một bản chạy duy nhất nhờ pg advisory lock, có thể chạy nhiều replica để HA):
  * - đánh dấu lượt chạy agent bị treo (> 10 phút) là failed;
  * - hết hạn yêu cầu duyệt quá 24 giờ;
+ * - báo phiếu yêu cầu dữ liệu cá nhân quá hạn;
  * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2).
  */
 const NIGHTLY_HOUR = Number(process.env.DUPLICATE_SCAN_HOUR ?? 2);
@@ -20,6 +21,9 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       if (!lock.rows[0]?.ok) return;
       const stale = await sql`update agent_runs set status = 'failed', finished_at = now() where status = 'running' and started_at < now() - interval '10 minutes'`.execute(tx);
       const expired = await sql`update approval_requests set status = 'expired' where status = 'pending' and created_at < now() - interval '24 hours'`.execute(tx);
+      // Phiếu yêu cầu của khách quá hạn: phát sự kiện một lần để báo người phụ trách (M13)
+      const overdue = await flagOverdueDsr(tx);
+      if (overdue) log.warn({ overdue }, 'phiếu yêu cầu dữ liệu cá nhân quá hạn');
       if (Number(stale.numAffectedRows ?? 0) + Number(expired.numAffectedRows ?? 0) > 0) log.info({ stale: Number(stale.numAffectedRows), expired: Number(expired.numAffectedRows) }, 'scheduler dọn dẹp');
     });
     const now = vnNow();

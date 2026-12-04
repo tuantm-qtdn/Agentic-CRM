@@ -4,6 +4,7 @@ import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { addTimeline, findOrCreateByIdentity } from './contacts';
 import { notFound } from './errors';
+import { CONSENT_CHANNELS, isOptOutText, withdrawMarketing, type ConsentChannel } from './consent';
 
 /** Ghi tin nhắn đến từ kênh: ghép khách, mở/tìm hội thoại, phát MessageReceived. */
 export async function recordInbound(tx: Tx, tenantId: string, p: { channel: ChannelKind; externalUserId: string; externalMessageId: string; text: string; displayName?: string }) {
@@ -24,7 +25,10 @@ export async function recordInbound(tx: Tx, tenantId: string, p: { channel: Chan
     type: Topics.MessageReceived, tenantId, actor, key: conversationKey(tenantId, conv.id),
     data: { conversationId: conv.id, contactId, messageId, channel: p.channel, text: p.text },
   }));
-  return { conversationId: conv.id, contactId, messageId };
+  // Khách nhắn "HỦY"/"STOP": rút đồng ý chăm sóc, quảng cáo ở kênh này ngay (M13-01)
+  const optedOut = isOptOutText(p.text) && (CONSENT_CHANNELS as readonly string[]).includes(p.channel);
+  if (optedOut) await withdrawMarketing(tx, tenantId, contactId, p.channel as ConsentChannel, 'keyword', actor, { messageId, text: p.text });
+  return { conversationId: conv.id, contactId, messageId, optedOut };
 }
 
 /** Yêu cầu gửi tin (từ nhân viên hoặc agent). Worker sẽ kiểm tra đồng ý/cửa sổ gửi rồi gọi adapter. */

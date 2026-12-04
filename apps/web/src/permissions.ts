@@ -6,7 +6,7 @@ export const PERMISSION_GROUPS: { group: string; items: [string, string][] }[] =
   { group: 'Hộp thư', items: [['conversation:read', 'Xem hội thoại'], ['conversation:reply', 'Trả lời khách']] },
   { group: 'Công việc', items: [['task:read', 'Xem'], ['task:write', 'Thêm, sửa']] },
   { group: 'AI Agent', items: [['agent:read_logs', 'Xem nhật ký'], ['agent:approve', 'Duyệt hành động'], ['agent:configure', 'Cấu hình agent']] },
-  { group: 'Quản trị', items: [['report:read', 'Xem báo cáo'], ['user:manage', 'Người dùng, nhóm'], ['integration:configure', 'Cấu hình tích hợp'], ['compliance:manage', 'Quản lý dữ liệu cá nhân'], ['audit:read', 'Xem nhật ký thao tác'], ['settings:manage', 'Cài đặt cửa hàng, vai trò, chi nhánh, trường tùy biến']] },
+  { group: 'Quản trị', items: [['report:read', 'Xem báo cáo'], ['user:manage', 'Người dùng, nhóm'], ['integration:configure', 'Cấu hình tích hợp'], ['compliance:manage', 'Quản lý dữ liệu cá nhân'], ['privacy:handle', 'Xử lý yêu cầu dữ liệu của khách'], ['audit:read', 'Xem nhật ký thao tác'], ['settings:manage', 'Cài đặt cửa hàng, vai trò, chi nhánh, trường tùy biến']] },
 ]
 
 export const SCOPE_LABEL: Record<string, string> = {

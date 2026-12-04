@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Col, Descriptions, Empty, Popconfirm, Row, Space, Statistic, Table, Tag, Timeline, Tooltip } from 'antd'
-import { EditOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Col, Descriptions, Empty, Popconfirm, Row, Space, Statistic, Table, Tag, Timeline, Tooltip } from 'antd'
+import { EditOutlined, SafetyOutlined } from '@ant-design/icons'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CONSENT_CHANNEL, ContactExtraFields, extraToApi, extraToForm, GENDER_LABEL, PURPOSE_LABEL, SOURCE_LABEL } from '../data/contacts'
 import { api, call } from '../api'
@@ -13,6 +13,7 @@ import { customFromForm, customToForm, customValue, useCustomFields } from '../d
 import { useCrumbTail } from '../crumb'
 import { CHANNEL_LABEL, d, dt, ORDER_STATUS, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
+import { ConsentPanel, DsrCreateDrawer } from '../data/privacy'
 
 const ACTOR: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống' }
 
@@ -27,9 +28,11 @@ export default function ContactDetail() {
   // Hồ sơ đã gộp: chuyển sang hồ sơ giữ lại (link cũ vẫn dùng được)
   useEffect(() => { if (data?.mergedInto) nav(`/contacts/${data.mergedInto}`, { replace: true }) }, [data?.mergedInto]) // eslint-disable-line react-hooks/exhaustive-deps
   useCrumbTail(data?.full_name)
-  const consent = (granted: boolean) => call(api.post(`/contacts/${id}/consents`, { channel: 'sms', purpose: 'marketing', granted }), granted ? 'Đã ghi nhận đồng ý' : 'Đã ghi nhận rút đồng ý').then(reload)
+  const [dsr, setDsr] = useState(false)
+  const anonymized = !!data?.anonymized_at
   const overview = data && !data.mergedInto && (
       <Row gutter={[16, 16]}>
+        {anonymized && <Col span={24}><Alert type="warning" showIcon title={`Hồ sơ đã ẩn danh ngày ${d(data.anonymized_at)} theo yêu cầu xóa dữ liệu của khách. Chỉ còn số liệu đơn hàng.`} /></Col>}
         <Col span={24}><ContactHeader data={data} /></Col>
         <Col xs={24} lg={9}>
           <Card size="small" title="Thông tin">
@@ -50,11 +53,6 @@ export default function ContactDetail() {
           <Card size="small" title="Định danh kênh" style={{ marginTop: 16 }}>
             {data.identities.length ? data.identities.map((i: any) => <div key={i.kind + i.value} style={{ marginBottom: 4 }}><Tag color="blue">{CHANNEL_LABEL[i.kind] ?? i.kind}</Tag>{i.value}</div>) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
           </Card>
-          {can(me, 'contact:write') && (
-            <Card size="small" title="Đồng ý nhận tin marketing SMS (Luật BVDLCN)" style={{ marginTop: 16 }}>
-              <Space wrap><Button onClick={() => consent(true)}>Ghi nhận đồng ý</Button><Button danger onClick={() => consent(false)}>Rút đồng ý</Button></Space>
-            </Card>
-          )}
         </Col>
         <Col xs={24} lg={15}>
           <Card size="small" title="Dòng thời gian">
@@ -71,14 +69,19 @@ export default function ContactDetail() {
   return (
     <>
       <DetailPage title={data?.full_name} sub={data?.summary} loading={loading} error={error}
-        actions={data && can(me, 'contact:write') && <Button icon={<EditOutlined />} onClick={() => setEdit(true)}>Sửa</Button>}
+        actions={data && !anonymized && <Space>
+          {can(me, 'privacy:handle') && <Button icon={<SafetyOutlined />} onClick={() => setDsr(true)}>Yêu cầu của khách</Button>}
+          {can(me, 'contact:write') && <Button icon={<EditOutlined />} onClick={() => setEdit(true)}>Sửa</Button>}
+        </Space>}
         tabs={[
           { key: 'overview', label: 'Tổng quan', children: overview },
+          { key: 'consents', label: 'Đồng ý nhận tin', children: <ConsentPanel contactId={id!} canWrite={can(me, 'contact:write') && !anonymized} onChanged={reload} /> },
           { key: 'orders', label: 'Đơn hàng', children: <ContactOrders contactId={id!} /> },
           { key: 'files', label: 'Tệp đính kèm', children: <Attachments entity="contact" entityId={id!} canWrite={can(me, 'contact:write')} /> },
           { key: 'history', label: 'Lịch sử thay đổi', children: <ContactHistory contactId={id!} /> },
           { key: 'merges', label: 'Gộp hồ sơ', children: <ContactMerges contactId={id!} onUndone={reload} /> },
         ]} />
+      {can(me, 'privacy:handle') && <DsrCreateDrawer open={dsr} contactId={id} onClose={() => setDsr(false)} onDone={() => void reload()} />}
       {data && (
         <FormDrawer title="Sửa khách hàng" open={edit} onClose={() => setEdit(false)}
           initialValues={{ fullName: data.full_name, phone: data.phone, email: data.email, tags: data.tags, ...extraToForm(data), custom: customToForm(defs, data.custom) }}

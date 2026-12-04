@@ -25,6 +25,7 @@ const ContactDetail = lazy(() => import('./pages/ContactDetail'))
 const Companies = lazy(() => import('./pages/Companies'))
 const CompanyDetail = lazy(() => import('./pages/Companies').then((m) => ({ default: m.CompanyDetail })))
 const Duplicates = lazy(() => import('./pages/Duplicates'))
+const Privacy = lazy(() => import('./pages/Privacy'))
 const Leads = lazy(() => import('./pages/Leads'))
 const Pipeline = lazy(() => import('./pages/Pipeline'))
 const Orders = lazy(() => import('./pages/Orders'))
@@ -44,6 +45,7 @@ const AdminBranches = lazy(() => import('./pages/admin/Branches'))
 const AdminAuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
 const AdminCustomFields = lazy(() => import('./pages/admin/CustomFields'))
 const AdminStore = lazy(() => import('./pages/admin/StoreSettings'))
+const AdminAccessLogs = lazy(() => import('./pages/admin/AccessLogs'))
 const OidcCallback = lazy(() => import('./pages/OidcCallback'))
 
 const { Sider } = Layout
@@ -123,6 +125,7 @@ function buildMenu(me: any): MenuNode[] {
       { key: '/contacts', label: 'Danh sách khách' },
       { key: '/companies', label: 'Công ty' },
       ...(has('contact:merge') ? [{ key: '/duplicates', label: 'Gộp hồ sơ trùng' }] : []),
+      ...(has('privacy:handle') ? [{ key: '/privacy', label: 'Yêu cầu về dữ liệu cá nhân' }] : []),
     ] }] : []),
     ...(has('lead:read') || has('deal:read') ? [{ key: 'grp-sales', icon: <FundOutlined />, label: 'Bán hàng', children: [
       ...(has('lead:read') ? [{ key: '/sales/leads', label: 'Lead' }] : []),
@@ -142,7 +145,7 @@ function buildMenu(me: any): MenuNode[] {
       ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh và nhóm' }] : []),
       ...(has('settings:manage') ? [{ key: '/admin/store', label: 'Thông tin cửa hàng' }, { key: '/admin/custom-fields', label: 'Trường tùy biến' }] : []),
       ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
-      ...(has('audit:read') ? [{ key: '/admin/audit-logs', label: 'Nhật ký thao tác' }] : []),
+      ...(has('audit:read') ? [{ key: '/admin/audit-logs', label: 'Nhật ký thao tác' }, { key: '/admin/access-logs', label: 'Nhật ký truy cập dữ liệu' }] : []),
     ] }] : []),
   ]
 }
@@ -272,6 +275,7 @@ export default function App() {
               <Route path="/companies" element={<Companies />} />
               <Route path="/companies/:id" element={<CompanyDetail />} />
               <Route path="/duplicates" element={<Duplicates />} />
+              <Route path="/privacy" element={<Privacy />} />
               <Route path="/sales/leads" element={<Leads />} />
               <Route path="/sales/pipeline" element={<Pipeline />} />
               <Route path="/orders" element={<Orders />} />
@@ -289,6 +293,7 @@ export default function App() {
               <Route path="/admin/store" element={<AdminStore />} />
               <Route path="/admin/custom-fields" element={<AdminCustomFields />} />
               <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
+              <Route path="/admin/access-logs" element={<AdminAccessLogs />} />
               <Route path="/login" element={<Navigate to={home} />} />
               <Route path="*" element={<Navigate to={home} />} />
             </Routes>
