@@ -42,3 +42,4 @@ services:
       - { key: NODE_VERSION, value: "22" }
       # URL công khai của agentic-crm-server (sửa nếu Render gán tên khác). Vite nhúng biến này lúc build.
       - { key: VITE_API_URL, value: "https://agentic-crm-server-13yp.onrender.com" }
+      - { key: VITE_APP_ENV, value: demo }

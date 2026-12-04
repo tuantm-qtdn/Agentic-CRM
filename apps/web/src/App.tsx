@@ -1,3 +1,4 @@
+import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Badge, Dropdown, Input, Layout, List, Menu, Modal, Popover, Spin } from 'antd'
 import {
@@ -30,6 +31,10 @@ const Agents = lazy(() => import('./pages/ai/Agents'))
 const Approvals = lazy(() => import('./pages/ai/Approvals'))
 const Runs = lazy(() => import('./pages/ai/Runs'))
 const Integrations = lazy(() => import('./pages/Integrations'))
+const APP_VERSION = config.version
+const RELEASE = config.release
+/** Nhãn môi trường ở góc menu để không nhầm staging/demo với bản thật. */
+const ENV_BADGE = ({ dev: { label: 'DEV', color: '#7c3aed' }, demo: { label: 'DEMO', color: '#0891b2' }, staging: { label: 'STAGING', color: '#d97706' } } as Record<string, { label: string; color: string }>)[config.appEnv]
 const AdminUsers = lazy(() => import('./pages/admin/Users'))
 const AdminRoles = lazy(() => import('./pages/admin/Roles'))
 const AdminBranches = lazy(() => import('./pages/admin/Branches'))
@@ -214,7 +219,10 @@ export default function App() {
           <Menu mode="inline" selectedKeys={[topKey]} items={sideItems}
             onClick={(e) => { const g = (items as any[]).find((i) => i.key === e.key && i.children); if (g) setPanel((p) => p === g.key ? null : g.key); else go(e.key) }} />
         </div>
-        <div className="sb-foot"><InfoCircleOutlined /> Agentic CRM · v0.1</div>
+        <div className="sb-foot" title={`Bản ${APP_VERSION}${RELEASE ? ` (${RELEASE.slice(0, 7)})` : ''}`}>
+          <InfoCircleOutlined /> Agentic CRM · v{APP_VERSION}
+          {ENV_BADGE && <span style={{ marginLeft: 6, padding: '0 6px', borderRadius: 4, fontSize: 11, fontWeight: 600, color: '#fff', background: ENV_BADGE.color }}>{ENV_BADGE.label}</span>}
+        </div>
       </Sider>
       {panelGroup && (!mobile || navOpen) && <>
         {!mobile && <div className="sb-panel-mask" onClick={() => setPanel(null)} />}

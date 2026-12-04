@@ -1,8 +1,9 @@
+import { config } from './runtimeConfig'
 import { Component, type ReactNode } from 'react'
 import { Button, Result } from 'antd'
 import { API_URL } from './api'
 
-const RELEASE = import.meta.env.VITE_RELEASE ?? 'dev'
+const RELEASE = config.release ?? 'dev'
 let sent = 0
 
 /** Gửi lỗi giao diện về server (ghi log + đếm chỉ số). Tối đa 10 lỗi mỗi phiên, không gửi nội dung người dùng nhập. */

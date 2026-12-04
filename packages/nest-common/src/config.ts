@@ -1,8 +1,18 @@
 import { z } from 'zod';
 
+/**
+ * Môi trường:
+ *  - dev: máy lập trình viên / CI. Có đăng nhập dev, seed dữ liệu demo.
+ *  - demo: bản trình diễn công khai (Render + Supabase). Như staging nhưng cho đăng nhập demo.
+ *  - staging: kiểm thử trước khi phát hành, cấu hình giống production, dữ liệu giả.
+ *  - production: thật. Bắt buộc OIDC, không đăng nhập dev, không seed, CORS liệt kê rõ, metrics có khóa.
+ */
+export const AppEnvs = ['dev', 'demo', 'staging', 'production'] as const;
+export type AppEnv = (typeof AppEnvs)[number];
+
 /** Cấu hình chung cho mọi dịch vụ, đọc từ biến môi trường (12-factor). */
 const Schema = z.object({
-  APP_ENV: z.enum(['dev', 'demo', 'staging', 'production']).default('dev'),
+  APP_ENV: z.enum(AppEnvs).default('dev'),
   PORT: z.coerce.number().int().default(3000),
   DATABASE_URL: z.string().min(1, 'Thiếu DATABASE_URL'),
   CORS_ORIGINS: z.string().default('*'),
@@ -13,12 +23,34 @@ const Schema = z.object({
   /** Chạy kèm worker + agent + outbox relay trong cùng tiến trình (Render/Supabase demo, không Kafka). */
   EMBED_WORKERS: z.enum(['true', 'false']).default('false'),
   PUBLIC_BASE_URL: z.string().default('http://localhost:3000'),
+  SEED_DEMO: z.enum(['true', 'false']).default('false'),
+  METRICS_TOKEN: z.string().optional(),
+  /** Kho tệp đính kèm: db (Postgres, demo) hoặc s3 (S3/MinIO/Supabase Storage). */
+  FILE_STORE: z.enum(['db', 's3']).default('db'),
+  /** Phiên bản và mã commit đang chạy (CI/Render điền). */
+  APP_VERSION: z.string().default('0.0.0-dev'),
+  GIT_COMMIT: z.string().optional(),
 });
 export type AppConfig = z.infer<typeof Schema>;
 
+/** Kiểm cấu hình theo môi trường; trả danh sách lỗi (rỗng là hợp lệ). Tách riêng để test. */
+export function environmentProblems(cfg: AppConfig): string[] {
+  const p: string[] = [];
+  const strict = cfg.APP_ENV === 'staging' || cfg.APP_ENV === 'production';
+  if (!cfg.OIDC_JWKS_URL && !cfg.AUTH_DEV_SECRET) p.push('Cần AUTH_DEV_SECRET (dev/demo) hoặc OIDC_JWKS_URL');
+  if (strict && !cfg.OIDC_JWKS_URL) p.push(`${cfg.APP_ENV} bắt buộc đăng nhập OIDC (Keycloak): đặt OIDC_JWKS_URL, OIDC_ISSUER, OIDC_AUDIENCE`);
+  if (strict && cfg.AUTH_DEV_SECRET) p.push(`${cfg.APP_ENV} không được bật đăng nhập dev: bỏ AUTH_DEV_SECRET`);
+  if (strict && cfg.SEED_DEMO === 'true') p.push(`${cfg.APP_ENV} không được seed dữ liệu demo: bỏ SEED_DEMO`);
+  if (strict && !cfg.METRICS_TOKEN) p.push(`${cfg.APP_ENV} cần METRICS_TOKEN để bảo vệ /metrics`);
+  if (cfg.APP_ENV === 'production' && cfg.CORS_ORIGINS.split(',').some((o) => o.trim() === '*')) p.push('production phải liệt kê rõ CORS_ORIGINS, không dùng *');
+  if (cfg.APP_ENV === 'production' && cfg.FILE_STORE !== 's3') p.push('production lưu tệp đính kèm ở S3: đặt FILE_STORE=s3 và S3_*');
+  if (cfg.APP_ENV === 'production' && cfg.EMBED_WORKERS === 'true') p.push('production chạy worker riêng: bỏ EMBED_WORKERS');
+  return p;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const cfg = Schema.parse(env);
-  if (cfg.APP_ENV === 'production' && !cfg.OIDC_JWKS_URL) throw new Error('Production bắt buộc OIDC (Keycloak): đặt OIDC_JWKS_URL');
-  if (!cfg.OIDC_JWKS_URL && !cfg.AUTH_DEV_SECRET) throw new Error('Cần AUTH_DEV_SECRET (dev/demo) hoặc OIDC_JWKS_URL');
+  const cfg = Schema.parse({ ...env, GIT_COMMIT: env.GIT_COMMIT ?? env.RENDER_GIT_COMMIT });
+  const problems = environmentProblems(cfg);
+  if (problems.length) throw new Error(`Cấu hình môi trường ${cfg.APP_ENV} chưa đúng:\n- ${problems.join('\n- ')}`);
   return cfg;
 }

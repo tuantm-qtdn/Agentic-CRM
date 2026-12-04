@@ -15,7 +15,10 @@ RUN pnpm turbo run build --filter=@crm/${APP}...
 RUN pnpm --filter=@crm/${APP} deploy --prod --legacy /out
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
-ENV NODE_ENV=production
+# Phiên bản và commit hiện ở /version, log, báo lỗi (CI truyền khi build).
+ARG APP_VERSION=0.0.0-dev
+ARG GIT_COMMIT=
+ENV NODE_ENV=production APP_VERSION=${APP_VERSION} GIT_COMMIT=${GIT_COMMIT}
 WORKDIR /app
 COPY --from=build /out /app
 USER node

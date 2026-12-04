@@ -1,7 +1,8 @@
+import { config } from './runtimeConfig'
 import axios from 'axios'
 import { message } from './feedback'
 
-const raw = import.meta.env.VITE_API_URL || 'http://localhost:4000'
+const raw = config.apiUrl
 /** Địa chỉ server CRM (Render chỉ truyền host thì tự thêm https://). */
 export const API_URL = /^https?:\/\//.test(raw) ? raw : `https://${raw}`
 export const api = axios.create({ baseURL: `${API_URL}/api/v1` })

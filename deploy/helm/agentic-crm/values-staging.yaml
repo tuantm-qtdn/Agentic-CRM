@@ -1,0 +1,19 @@
+# Ghi đè cho staging: cùng chart, nhỏ hơn, dữ liệu giả, cùng image với production (khác tag).
+# helm upgrade --install crm-staging deploy/helm/agentic-crm -f deploy/helm/agentic-crm/values-staging.yaml --set image.server.tag=vX.Y.Z ...
+env:
+  APP_ENV: staging
+  CORS_ORIGINS: https://staging.crm.example.vn
+  OIDC_ISSUER: https://sso.example.vn/realms/crm-staging
+  OIDC_JWKS_URL: https://sso.example.vn/realms/crm-staging/protocol/openid-connect/certs
+  FILE_STORE: s3
+  S3_BUCKET: crm-attachments-staging
+existingSecret: agentic-crm-staging-secrets
+components:
+  api:         { replicas: 1, hpa: { min: 1, max: 3, cpu: 70 } }
+  ingest:      { replicas: 1, hpa: { min: 1, max: 3, cpu: 70 } }
+  realtime:    { replicas: 1, hpa: { min: 1, max: 2, cpu: 70 } }
+  llm-gateway: { replicas: 1, hpa: { min: 1, max: 2, cpu: 70 } }
+  worker-relay:  { replicas: 1 }
+  worker-sender: { replicas: 1, keda: { min: 1, max: 3 } }
+  worker-agent:  { replicas: 1, keda: { min: 1, max: 3 } }
+  web:         { replicas: 1, hpa: { min: 1, max: 2, cpu: 70 }, env: { CRM_API_URL: "https://api.staging.crm.example.vn", CRM_OIDC_ISSUER: "https://sso.example.vn/realms/crm-staging", CRM_OIDC_CLIENT_ID: crm-web, CRM_DEV_LOGIN: "false", CRM_APP_ENV: staging } }

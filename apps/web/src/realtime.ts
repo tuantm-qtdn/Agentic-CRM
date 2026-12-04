@@ -1,8 +1,9 @@
+import { config } from './runtimeConfig'
 import { useEffect, useRef } from 'react'
 import { io } from 'socket.io-client'
 import { API_URL } from './api'
 
-const RT_RAW = import.meta.env.VITE_REALTIME_URL || API_URL
+const RT_RAW = config.realtimeUrl || API_URL
 const RT_URL = /^https?:\/\//.test(RT_RAW) ? RT_RAW : `https://${RT_RAW}`
 
 /** Nghe sự kiện thời gian thực (tin nhắn mới, agent cần duyệt, thanh toán...) để tự làm mới màn hình. */

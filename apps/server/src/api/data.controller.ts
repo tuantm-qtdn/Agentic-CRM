@@ -3,13 +3,14 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { hasPermission, type Permission, type Principal } from '@crm/auth';
 import type { Db } from '@crm/db';
 import {
-  addAttachment, AttachmentEntities, AuditFilter, ContactFilter, contactImportTemplate, CustomEntities, dbFileStore, deleteAttachment,
+  addAttachment, AttachmentEntities, AuditFilter, ContactFilter, contactImportTemplate, CustomEntities, deleteAttachment,
   entityInScope, exportContacts, getAttachment, importContacts, invalid, listAttachments, listAuditLogs, listCustomFields, ListQuery,
   notFound, readAttachment,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, DB, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
 import { TenantController } from './base.js';
+import { fileStores } from '../files.js';
 import { AttachmentRow, AuditRow, CustomFieldRow, ImportResultSchema, listQueryWith, Ok } from './schemas.js';
 
 type Upload = { originalname: string; buffer: Buffer; size: number };
@@ -17,6 +18,7 @@ type Upload = { originalname: string; buffer: Buffer; size: number };
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const MB = 1024 * 1024;
 const ATTACHMENT_MAX_BYTES = Number(process.env.ATTACHMENT_MAX_MB ?? 10) * MB;
+const stores = fileStores();
 
 /** Quyền đọc/ghi tệp đính kèm theo quyền trên đối tượng cha. */
 const ENTITY_PERM: Record<string, [Permission, Permission]> = {
@@ -105,7 +107,7 @@ export class DataController extends TenantController {
     await this.checkEntity(p, q.entity, q.entityId, true);
     // Multer giải mã tên tệp theo latin1; đổi lại UTF-8 để giữ tên tiếng Việt.
     const fileName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-    return this.tx(p, (tx) => addAttachment(tx, p.tenantId, { ...q, fileName, data: file.buffer }, actorOf(p), { store: dbFileStore, maxBytes: ATTACHMENT_MAX_BYTES }));
+    return this.tx(p, (tx) => addAttachment(tx, p.tenantId, { ...q, fileName, data: file.buffer }, actorOf(p), { store: stores.forWrite(), maxBytes: ATTACHMENT_MAX_BYTES }));
   }
 
   @Get('attachments/:id/download') @Header('X-Content-Type-Options', 'nosniff')
@@ -113,7 +115,7 @@ export class DataController extends TenantController {
   async download(@Auth() p: Principal, @Param('id') id: string, @Query('inline') inline?: string) {
     const meta = await this.tx(p, (tx) => getAttachment(tx, id));
     await this.checkEntity(p, meta.entity, meta.entity_id, false);
-    const { data } = await this.tx(p, (tx) => readAttachment(tx, id, dbFileStore));
+    const { data } = await this.tx(p, (tx) => readAttachment(tx, id, stores.forRead(meta.storage)));
     // Chỉ hiển thị trực tiếp ảnh và PDF; loại khác luôn tải về.
     const canInline = inline === '1' && /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(meta.content_type);
     return new StreamableFile(data, { type: meta.content_type, length: data.length, disposition: disposition(canInline ? 'inline' : 'attachment', meta.file_name) });

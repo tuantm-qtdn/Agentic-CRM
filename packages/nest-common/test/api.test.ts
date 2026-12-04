@@ -48,3 +48,24 @@ describe('sinh OpenAPI từ controller', () => {
     expect(act.requestBody.content['application/json'].schema.required).toEqual(['x']);
   });
 });
+
+import { environmentProblems, loadConfig } from '../src/config.js';
+
+describe('cấu hình theo môi trường', () => {
+  const base = { DATABASE_URL: 'postgres://x' };
+  it('dev chạy được với đăng nhập dev', () => {
+    expect(loadConfig({ ...base, AUTH_DEV_SECRET: 's' }).APP_ENV).toBe('dev');
+  });
+  it('production chặn cấu hình nguy hiểm và nêu đủ lý do', () => {
+    expect(() => loadConfig({ ...base, APP_ENV: 'production', AUTH_DEV_SECRET: 's', SEED_DEMO: 'true' })).toThrow(/OIDC[\s\S]*đăng nhập dev[\s\S]*seed[\s\S]*METRICS_TOKEN[\s\S]*CORS/);
+  });
+  it('production đúng chuẩn thì không còn lỗi', () => {
+    const ok = loadConfig({ ...base, APP_ENV: 'production', OIDC_JWKS_URL: 'https://id/jwks', METRICS_TOKEN: 'm', CORS_ORIGINS: 'https://crm.vidu.vn', FILE_STORE: 's3' });
+    expect(environmentProblems(ok)).toEqual([]);
+  });
+  it('staging nghiêm như production về đăng nhập và seed, nhưng cho lưu tệp ở Postgres', () => {
+    const p = environmentProblems({ ...loadConfig({ ...base, AUTH_DEV_SECRET: 's' }), APP_ENV: 'staging' });
+    expect(p.join(' ')).toMatch(/OIDC/);
+    expect(p.join(' ')).not.toMatch(/S3/);
+  });
+});
