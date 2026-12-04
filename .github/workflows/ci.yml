@@ -34,6 +34,41 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+  e2e:
+    # Test giao diện đầu-cuối: server + web thật, Chrome headless, DB Postgres riêng.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: crm_owner, POSTGRES_PASSWORD: crm, POSTGRES_DB: crm_e2e }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U crm_owner" --health-interval 5s --health-retries 20
+    env:
+      E2E_DATABASE_URL: postgresql://app_owner:app@localhost:5432/crm_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Tạo owner không phải superuser
+        run: |
+          psql postgresql://crm_owner:crm@localhost:5432/crm_e2e -c "create role app_owner login password 'app' createrole" -c "alter database crm_e2e owner to app_owner" -c "alter schema public owner to app_owner"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Cài Chromium cho Playwright
+        run: pnpm --filter @crm/e2e exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - name: Lưu báo cáo khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 7
+
   helm-lint:
     runs-on: ubuntu-latest
     steps:

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Modal, Space, Statistic, Table, Tag, Upload, message } from 'antd'
+import { message } from '../feedback'
+import { Alert, Button, Modal, Space, Statistic, Table, Tag, Upload } from 'antd'
 import { DownloadOutlined, InboxOutlined } from '@ant-design/icons'
 import { api, download, errorText } from '../api'
 

@@ -3,7 +3,7 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { migrate, seedDemo, type Db } from '@crm/db';
 import type { EventBus } from '@crm/kafka';
-import { AuthGuard, bootstrap, BUS, CoreModule, DB, HealthController } from '@crm/nest-common';
+import { AuthGuard, bootstrap, BUS, CoreModule, DB, HealthController, ObservabilityController } from '@crm/nest-common';
 import { createLogger } from '@crm/observability';
 import { startRoles, type Role } from '@crm/workers';
 import { ApiModule } from './api/api.module.js';
@@ -32,14 +32,14 @@ function rootModule(): DynamicModule {
   return {
     module: Root,
     imports: [CoreModule.forRoot(name), SharedModule, ...services.map((s) => MODULES[s])],
-    controllers: [HealthController],
+    controllers: [HealthController, ObservabilityController],
     providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
   };
 }
 
 await bootstrap(name, rootModule(), {
   beforeListen: async (app) => {
-    app.setGlobalPrefix(API_PREFIX, { exclude: ['healthz', 'readyz', 'webhooks/{*path}', 'v1/{*path}'] });
+    app.setGlobalPrefix(API_PREFIX, { exclude: ['healthz', 'readyz', 'metrics', 'webhooks/{*path}', 'v1/{*path}'] });
     const db = app.get<Db>(DB);
     if (process.env.MIGRATE_ON_START === 'true') {
       const applied = await migrate(db, { citus: process.env.CITUS_ENABLED === 'true' });

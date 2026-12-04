@@ -10,6 +10,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "e2e": "pnpm --filter @crm/e2e e2e",
     "gen:api": "pnpm --filter @crm/server gen:openapi && pnpm --filter @crm/web gen:api",
     "db:migrate": "pnpm --filter @crm/db migrate",
     "db:seed": "pnpm --filter @crm/db seed",

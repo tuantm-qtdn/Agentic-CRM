@@ -27,7 +27,7 @@ export default function Contacts() {
     setExporting(false)
   }
   const columns: ListColumn<Row>[] = [
-    { key: 'full_name', title: 'Họ tên', dataIndex: 'full_name', sortable: true, render: (v, r) => <Link to={`/contacts/${r.id}`}>{v}</Link> },
+    { key: 'full_name', title: 'Họ tên', dataIndex: 'full_name', width: 240, sortable: true, render: (v, r) => <Link to={`/contacts/${r.id}`}>{v}</Link> },
     { key: 'phone', title: 'Số điện thoại', dataIndex: 'phone', width: 140 },
     { key: 'email', title: 'Email', dataIndex: 'email' },
     { key: 'tags', title: 'Nhãn', dataIndex: 'tags', render: (t: string[]) => t?.map((x) => <Tag key={x}>{x}</Tag>) },
