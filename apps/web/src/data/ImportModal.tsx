@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { message } from '../feedback'
-import { Alert, Button, Checkbox, Input, Modal, Space, Statistic, Table, Tag, Upload } from 'antd'
+import { Alert, Button, Checkbox, Input, Modal, Select, Space, Statistic, Table, Tag, Upload } from 'antd'
 import { DownloadOutlined, InboxOutlined } from '@ant-design/icons'
 import { api, download, errorText } from '../api'
+import { can, useAuth } from '../auth'
+import { LEAD_SOURCES } from '../pages/sales/LeadDrawer'
 import { CONSENT_CHANNEL } from './contacts'
 
 type Result = { total: number; created: number; updated: number; errors: number; dryRun: boolean; rows: { row: number; action: 'create' | 'update' | 'error'; fullName?: string; phone?: string | null; message?: string }[] }
@@ -17,12 +19,16 @@ export function ImportModal({ open, onClose, onDone }: { open: boolean; onClose:
   // Khách trong tệp đã đồng ý nhận quảng cáo (có bằng chứng chung); để trống = "Chưa rõ"
   const [channels, setChannels] = useState<string[]>([])
   const [evidence, setEvidence] = useState('')
-  const reset = () => { setFile(undefined); setResult(undefined); setChannels([]); setEvidence('') }
+  // Tạo lead cho từng khách trong tệp (M3), ví dụ danh sách khách hỏi ở hội chợ
+  const { me } = useAuth()
+  const [leadSource, setLeadSource] = useState<string>()
+  const reset = () => { setFile(undefined); setResult(undefined); setChannels([]); setEvidence(''); setLeadSource(undefined) }
   const consentInvalid = channels.length > 0 && evidence.trim().length < 5
   const send = async (dryRun: boolean) => {
     if (!file) return
     const fd = new FormData(); fd.append('file', file)
     if (channels.length) { fd.append('consentChannels', channels.join(',')); fd.append('consentEvidence', evidence.trim()) }
+    if (leadSource) fd.append('leadSource', leadSource)
     setBusy(true)
     try {
       const r = await api.post<Result>(`/contacts/import?dryRun=${dryRun}`, fd)
@@ -54,6 +60,10 @@ export function ImportModal({ open, onClose, onDone }: { open: boolean; onClose:
           {channels.length > 0 && <Input.TextArea style={{ marginTop: 8 }} rows={2} maxLength={500} value={evidence} onChange={(e) => setEvidence(e.target.value)}
             status={consentInvalid ? 'error' : undefined} placeholder="Bằng chứng khách đã đồng ý, ví dụ: phiếu đăng ký thành viên có ô đồng ý, lưu tại cửa hàng" />}
         </div>
+        {can(me, 'lead:write') && <div style={{ marginTop: 16 }}>
+          <div style={{ marginBottom: 6 }}>Tạo lead cho từng khách trong tệp (bỏ trống nếu chỉ nhập hồ sơ):</div>
+          <Select allowClear placeholder="Nguồn lead" style={{ width: 220 }} value={leadSource} onChange={setLeadSource} options={LEAD_SOURCES} className="import-lead-source" />
+        </div>}
       </>}
       {result && <>
         {committed && <Alert type="success" showIcon style={{ marginBottom: 12 }} title="Đã ghi xong. Các dòng lỗi không được ghi; sửa trong tệp rồi nhập lại." />}

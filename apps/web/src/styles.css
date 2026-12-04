@@ -350,3 +350,9 @@ h3.page-title.ant-typography { font-size: 22px; font-weight: 700; letter-spacing
 .ntf-row { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line2); cursor: pointer; }
 .ntf-row:last-child { border-bottom: 0; }
 .ntf-row:hover { background: var(--hover); }
+
+/* M3: lead */
+.lead-breakdown { border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; }
+.lead-breakdown-row, .lead-reason-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.lead-breakdown-row:last-child, .lead-reason-row:last-child { border-bottom: 0; }
+.lead-snippet { white-space: pre-wrap; font-size: 12px; background: var(--surface-2, rgba(0,0,0,.03)); padding: 8px; border-radius: 6px; margin: 4px 0 0; }

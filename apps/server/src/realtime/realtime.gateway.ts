@@ -8,7 +8,7 @@ import type { Db } from '@crm/db';
 import { BUS, CONFIG, DB, resolvePrincipal, VERIFIER, type AppConfig } from '@crm/nest-common';
 import type { Server, Socket } from 'socket.io';
 
-const PUSHED = [Topics.MessageReceived, Topics.MessageSent, Topics.MessageFailed, Topics.AgentApprovalRequested, Topics.OrderCreated, Topics.PaymentSucceeded, Topics.VoiceCallMissed, Topics.DealStageChanged];
+const PUSHED = [Topics.MessageReceived, Topics.MessageSent, Topics.MessageFailed, Topics.AgentApprovalRequested, Topics.OrderCreated, Topics.PaymentSucceeded, Topics.VoiceCallMissed, Topics.DealStageChanged, Topics.LeadCreated, Topics.LeadUpdated];
 
 /**
  * Đẩy sự kiện thời gian thực tới trình duyệt theo phòng tenant.

@@ -49,6 +49,7 @@ const AdminBranches = lazy(() => import('./pages/admin/Branches'))
 const AdminAuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
 const AdminCustomFields = lazy(() => import('./pages/admin/CustomFields'))
 const AdminStore = lazy(() => import('./pages/admin/StoreSettings'))
+const AdminSales = lazy(() => import('./pages/admin/SalesSettings'))
 const AdminAccessLogs = lazy(() => import('./pages/admin/AccessLogs'))
 const OidcCallback = lazy(() => import('./pages/OidcCallback'))
 
@@ -168,7 +169,7 @@ function buildMenu(me: any): MenuNode[] {
     ] }] : []),
     ...(has('user:manage') || has('integration:configure') || has('audit:read') || has('settings:manage') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
       ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh và nhóm' }] : []),
-      ...(has('settings:manage') ? [{ key: '/admin/store', label: 'Thông tin cửa hàng' }, { key: '/admin/custom-fields', label: 'Trường tùy biến' }] : []),
+      ...(has('settings:manage') ? [{ key: '/admin/store', label: 'Thông tin cửa hàng' }, { key: '/admin/sales', label: 'Cài đặt bán hàng' }, { key: '/admin/custom-fields', label: 'Trường tùy biến' }] : []),
       ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
       ...(has('audit:read') ? [{ key: '/admin/audit-logs', label: 'Nhật ký thao tác' }, { key: '/admin/access-logs', label: 'Nhật ký truy cập dữ liệu' }] : []),
     ] }] : []),
@@ -320,6 +321,7 @@ export default function App() {
               <Route path="/admin/roles" element={<AdminRoles />} />
               <Route path="/admin/branches" element={<AdminBranches />} />
               <Route path="/admin/store" element={<AdminStore />} />
+              <Route path="/admin/sales" element={<AdminSales />} />
               <Route path="/admin/custom-fields" element={<AdminCustomFields />} />
               <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
               <Route path="/admin/access-logs" element={<AdminAccessLogs />} />

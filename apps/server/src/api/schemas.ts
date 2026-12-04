@@ -19,8 +19,10 @@ export const ContactRow = z.object({
 export const ContactLookupRow = z.object({ id: uuid, full_name: z.string(), phone: z.string().nullable(), email: z.string().nullable() }).passthrough();
 
 export const LeadRow = z.object({
-  id: uuid, source: z.string(), status: z.string(), score: z.number().nullable(), score_reason: z.string().nullable(),
-  created_at: ts, full_name: z.string(), contact_id: uuid,
+  id: uuid, source: z.string(), status: z.enum(['new', 'working', 'qualified', 'disqualified', 'converted']), score: z.number().nullable(), score_reason: z.string().nullable(),
+  temperature: z.enum(['hot', 'warm', 'cold']), need: z.string().nullable(), estimated_value_vnd: z.string().nullable(), inquiry_count: z.number(), last_inquiry_at: ts,
+  first_contact_due_at: ts.nullable(), first_contacted_at: ts.nullable(), owner_id: uuid.nullable(), owner_name: z.string().nullable(),
+  created_at: ts, updated_at: ts, full_name: z.string(), phone: z.string().nullable(), contact_id: uuid,
 });
 
 export const OrderRow = z.object({

@@ -14,6 +14,7 @@ export interface TenantsTable {
   timezone: Generated<string>; business_hours: Generated<Json>; trial_ends_at: TsOpt; updated_at: Generated<Date>;
   auto_merge_duplicates: Generated<boolean>;
   workflow_max_active: Generated<number | null>; workflow_max_runs_month: Generated<number | null>;
+  sales_settings: Generated<Json>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
 export interface AccountsTable { id: Id; email: string; full_name: string; oidc_subject: Generated<string | null>; created_at: Generated<Date>; last_login_at: TsOpt }
@@ -44,7 +45,19 @@ export interface ContactsTable extends TenantScoped {
 }
 export interface ContactIdentitiesTable extends TenantScoped { contact_id: string; kind: string; value: string; created_at: Generated<Date> }
 export interface TimelineEventsTable extends TenantScoped { contact_id: string; kind: string; ref_id: string | null; summary: string; actor_type: Generated<string>; actor_id: string | null; occurred_at: Generated<Date> }
-export interface LeadsTable extends TenantScoped { contact_id: string; source: string; status: Generated<string>; score: number | null; score_reason: string | null; owner_id: string | null; created_at: Generated<Date> }
+export interface LeadsTable extends TenantScoped {
+  contact_id: string; source: string; status: Generated<string>; score: number | null; score_reason: string | null; owner_id: string | null; created_at: Generated<Date>;
+  need: Generated<string | null>; estimated_value_vnd: Generated<string | null>; branch_id: Generated<string | null>; score_breakdown: Generated<Json>; ai_score_delta: Generated<number>;
+  inquiry_count: Generated<number>; last_inquiry_at: Generated<Date>; assigned_at: TsOpt; assignment_rule_id: Generated<string | null>;
+  first_contact_due_at: TsOpt; first_contacted_at: TsOpt; sla_reminded_at: TsOpt; sla_reassigned_at: TsOpt;
+  disqualify_reason_id: Generated<string | null>; disqualify_note: Generated<string | null>; converted_deal_id: Generated<string | null>; converted_order_id: Generated<string | null>;
+  closed_at: TsOpt; updated_at: Generated<Date>;
+}
+export interface SalesReasonsTable extends TenantScoped { kind: 'lead_disqualified' | 'deal_lost'; label: string; needs_note: Generated<boolean>; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
+export interface LeadAssignmentRulesTable extends TenantScoped {
+  name: string; position: Generated<number>; active: Generated<boolean>; sources: Generated<string[]>; branch_id: Generated<string | null>; min_score: Generated<number | null>;
+  mode: 'round_robin' | 'least_loaded' | 'user'; team_id: Generated<string | null>; user_id: Generated<string | null>; last_user_id: Generated<string | null>; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
 export interface PipelinesTable extends TenantScoped { name: string }
 export interface PipelineStagesTable extends TenantScoped { pipeline_id: string; name: string; position: number; is_won: Generated<boolean>; is_lost: Generated<boolean> }
 export interface DealsTable extends TenantScoped { title: string; contact_id: string; pipeline_id: string; stage_id: string; amount_vnd: Generated<string>; owner_id: string | null; lost_reason: string | null; created_at: Generated<Date>; updated_at: Generated<Date> }
@@ -126,6 +139,8 @@ export interface Database {
   contact_merges: ContactMergesTable;
   timeline_events: TimelineEventsTable;
   leads: LeadsTable;
+  sales_reasons: SalesReasonsTable;
+  lead_assignment_rules: LeadAssignmentRulesTable;
   pipelines: PipelinesTable;
   pipeline_stages: PipelineStagesTable;
   deals: DealsTable;

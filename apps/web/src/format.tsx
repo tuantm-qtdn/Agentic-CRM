@@ -45,8 +45,8 @@ export const ORDER_STATUS: Record<string, [string, string]> = {
   shipping: ['Đang giao', 'cyan'], completed: ['Hoàn tất', 'green'], cancelled: ['Đã hủy', 'error'],
 }
 export const LEAD_STATUS: Record<string, [string, string]> = {
-  new: ['Mới', 'blue'], working: ['Đang chăm sóc', 'processing'], qualified: ['Đủ điều kiện', 'success'],
-  disqualified: ['Loại', 'default'], converted: ['Đã chuyển đổi', 'green'],
+  new: ['Mới', 'blue'], working: ['Đang liên hệ', 'processing'], qualified: ['Đủ điều kiện', 'success'],
+  disqualified: ['Không phù hợp', 'default'], converted: ['Đã chuyển', 'green'],
 }
 export const TASK_STATUS: Record<string, [string, string]> = {
   open: ['Đang mở', 'processing'], done: ['Xong', 'success'], cancelled: ['Đã hủy', 'default'],

@@ -9,7 +9,8 @@ import { requestReply } from './conversations';
 import { DomainError, invalid } from './errors';
 import { json } from './json';
 import { normalizeVnPhone } from './phone';
-import { createLead, moveDealStage } from './sales';
+import { moveDealStage } from './sales';
+import { createLead } from './leads';
 import { segmentWhere, SegmentFilter } from './segments';
 import {
   ApprovalConfig, AssignOwnerConfig, ConditionConfig, CreateLeadConfig, CreateTaskConfig, MoveDealStageConfig, NODE_CATALOG, nextNodes, NotifyConfig,
@@ -444,7 +445,7 @@ type Hours = Partial<Record<'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 /** Giờ Việt Nam cố định UTC+7 (không đổi giờ mùa hè). */
 const VN = 7 * 3_600_000;
-async function businessHours(tx: Tx): Promise<Hours> {
+export async function businessHours(tx: Tx): Promise<Hours> {
   const t = await tx.selectFrom('tenants').select('business_hours').executeTakeFirst();
   const h = (t?.business_hours ?? {}) as Hours;
   // Chưa cài giờ: coi như 8:00-17:30 thứ 2 đến thứ 7
@@ -481,7 +482,7 @@ const toMinutes = (c: { amount: number; unit: string }) => c.amount * (c.unit ==
 
 // ---------- Người nhận ----------
 
-async function usersWithRole(tx: Tx, role: string) {
+export async function usersWithRole(tx: Tx, role: string) {
   // Người đã mời chưa đăng nhập vẫn nhận (thấy khi vào lần đầu); bỏ người bị khóa, đã nghỉ
   return (await tx.selectFrom('users').select('id').where('role', '=', role).where('status', 'not in', ['locked', 'left', 'expired']).execute()).map((u) => u.id);
 }

@@ -2,13 +2,13 @@ import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common
 import type { Principal } from '@crm/auth';
 import { newId } from '@crm/db';
 import {
-  ContactFilter, createContact, LeadFilter, listLeads, CreateContactInput, listContacts, ListQuery, updateContact, UpdateContactInput, createDeal, CreateDealInput, createLead, CreateLeadInput, getContact,
+  ContactFilter, createContact, CreateContactInput, listContacts, ListQuery, updateContact, UpdateContactInput, createDeal, CreateDealInput, getContact,
   contactInScope, moveDealStage, notFound, pipelineBoard, recordConsent, searchContacts, taskScope, logAccess, RecordConsentInput, consentHistory,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
 import { TenantController } from './base.js';
-import { ContactLookupRow, ContactRow, LeadRow, listQueryWith, Ok } from './schemas.js';
+import { ContactLookupRow, ContactRow, listQueryWith, Ok } from './schemas.js';
 
 const MoveDealBody = z.object({ stageId: z.string().uuid(), lostReason: z.string().optional() });
 const CreateTaskBody = z.object({ title: z.string().min(1), contactId: z.string().uuid().optional(), assigneeId: z.string().uuid().optional(), dueAt: z.string().optional() });
@@ -96,20 +96,6 @@ export class CrmController extends TenantController {
   }
 
   // ---- Lead, cơ hội, pipeline ----
-  @Get('leads') @RequirePermission('lead:read')
-  @ApiDoc({ summary: 'Danh sách lead (phân trang, sắp xếp: created_at, score, full_name)', query: listQueryWith(LeadFilter.shape), response: PageOf(LeadRow) })
-  leads(@Auth() p: Principal, @Query() query: Record<string, string>) {
-    const q = ListQuery.parse(query);
-    const f = LeadFilter.parse(query);
-    return this.tx(p, (tx) => listLeads(tx, q, f, accessOf(p)));
-  }
-
-  @Post('leads') @RequirePermission('lead:write')
-  @ApiDoc({ summary: 'Tạo lead', body: CreateLeadInput })
-  createLead(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => createLead(tx, p.tenantId, CreateLeadInput.parse(body), actorOf(p)));
-  }
-
   @Get('pipelines') @RequirePermission('deal:read')
   pipelines(@Auth() p: Principal) {
     return this.tx(p, (tx) => tx.selectFrom('pipelines').selectAll().execute());
