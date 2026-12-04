@@ -1,21 +1,90 @@
-import { Tag } from 'antd'
-import { PageTitle } from '../components/common'
-import { GridTable } from '../components/GridTable'
-import { num, vnd } from '../format'
+import { useState } from 'react'
+import { Button, Form, InputNumber, Select, Space, Tag } from 'antd'
+import { PlusOutlined, UploadOutlined } from '@ant-design/icons'
+import { useSearchParams } from 'react-router-dom'
+import { api } from '../api'
+import { can, useAuth } from '../auth'
+import { message } from '../feedback'
+import { num, numInputProps, vnd } from '../format'
 import { useLoad } from '../useLoad'
+import { FormDrawer, ListPage, useServerList, type ListColumn } from '../templates'
+import { ImportModal } from '../data/ImportModal'
+import { ProductDrawer, ProductFields, StockStateTag, type Category } from './sales/ProductDrawer'
 
+type Counts = { active: number; out: number; low: number; inactive: number; lowStockThreshold: number; branches: { id: string; name: string }[] }
+
+/** M5: danh mục sản phẩm, giá, VAT, tồn kho theo chi nhánh (Q1). Giá vốn chỉ hiện với người quản lý sản phẩm. */
 export default function Products() {
-  const { data, loading } = useLoad<any[]>('/products')
+  const { me } = useAuth()
+  const [sp, setSp] = useSearchParams()
+  const list = useServerList<any>('/products', { filters: ['status', 'stock', 'categoryId', 'branchId'] })
+  const p = list.params
+  const counts = useLoad<Counts>('/products/counts', p.branchId ? { branchId: p.branchId } : undefined)
+  const cats = useLoad<Category[]>('/product-categories')
+  const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const manage = can(me, 'product:manage')
+  const openId = sp.get('open')
+  const setOpen = (id: string | null) => setSp((prev) => { const n = new URLSearchParams(prev); if (id) n.set('open', id); else n.delete('open'); return n }, { replace: true })
+  const refresh = () => { void list.reload(); void counts.reload(); void cats.reload() }
+
+  const columns: ListColumn<any>[] = [
+    { key: 'sku', title: 'Mã SKU', dataIndex: 'sku', width: 140, sortable: true },
+    { key: 'name', title: 'Tên sản phẩm', dataIndex: 'name', sortable: true, render: (v, r: any) => <>
+      {v}{!r.active && <Tag style={{ marginLeft: 6 }}>Ngừng bán</Tag>}
+      {r.category_name && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.category_name}</div>}
+    </> },
+    { key: 'unit', title: 'Đơn vị', dataIndex: 'unit', width: 90 },
+    { key: 'price_vnd', title: 'Giá bán', dataIndex: 'price_vnd', align: 'right', width: 140, sortable: true, render: vnd },
+    ...(manage ? [{ key: 'cost_vnd', title: 'Giá vốn', dataIndex: 'cost_vnd', align: 'right' as const, width: 130, render: vnd }] : []),
+    { key: 'vat_rate', title: 'VAT', dataIndex: 'vat_rate', align: 'right', width: 70, render: (v) => `${v}%` },
+    { key: 'on_hand', title: 'Tồn thực', dataIndex: 'on_hand', align: 'right', width: 100, render: (v, r: any) => r.track_stock ? num(v) : '—' },
+    { key: 'reserved', title: 'Đang giữ', dataIndex: 'reserved', align: 'right', width: 100, render: (v, r: any) => r.track_stock ? num(v) : '—' },
+    { key: 'available', title: 'Có thể bán', dataIndex: 'available', align: 'right', width: 150, sortable: true, render: (v, r: any) => <StockStateTag state={r.stock_state} available={v} /> },
+  ]
+
+  const chip = (label: string, value: number | undefined, patch: Record<string, string | undefined>, active: boolean) => (
+    <Button size="small" type={active ? 'primary' : 'default'} onClick={() => list.set(active ? Object.fromEntries(Object.keys(patch).map((k) => [k, undefined])) : patch)}>
+      {label}: <b style={{ marginLeft: 4 }}>{value ?? '…'}</b>
+    </Button>
+  )
   return (
     <>
-      <PageTitle title="Sản phẩm & tồn kho" sub="Danh mục giá dùng cho đơn hàng và cho AI Agent tư vấn" />
-      <GridTable gridKey="products" rowKey="id" size="small" loading={loading} dataSource={data} pagination={{ pageSize: 50, showSizeChanger: false }}
-        columns={[
-          { key: 'sku', title: 'Mã SKU', dataIndex: 'sku', width: 140 },
-          { key: 'name', title: 'Tên sản phẩm', dataIndex: 'name' },
-          { key: 'priceVnd', title: 'Đơn giá', dataIndex: 'priceVnd', align: 'right', width: 150, render: vnd },
-          { key: 'stock', title: 'Tồn kho', dataIndex: 'stock', align: 'right', width: 110, render: (v) => v > 0 ? num(v) : <Tag color="error">Hết hàng</Tag> },
-        ]} />
+      <ListPage title="Sản phẩm & tồn kho" sub="Giá, thuế VAT và tồn kho theo từng chi nhánh; dùng cho đơn hàng và cho AI tư vấn" gridKey="products" list={list} columns={columns}
+        searchPlaceholder="Tên (gõ không dấu được) hoặc mã SKU" onRowClick={(r) => setOpen(r.id)}
+        above={<Space wrap style={{ marginBottom: 12 }} className="product-counts">
+        {chip('Đang bán', counts.data?.active, { status: undefined, stock: undefined }, !p.status && !p.stock)}
+        {chip(`Sắp hết (≤ ${counts.data?.lowStockThreshold ?? 5})`, counts.data?.low, { stock: 'low', status: undefined }, p.stock === 'low')}
+        {chip('Hết hàng', counts.data?.out, { stock: 'out', status: undefined }, p.stock === 'out')}
+        {chip('Ngừng bán', counts.data?.inactive, { status: 'inactive', stock: undefined }, p.status === 'inactive')}
+      </Space>}
+        filters={<>
+          <Select allowClear placeholder="Danh mục" style={{ width: 160 }} value={p.categoryId} showSearch optionFilterProp="label"
+            options={(cats.data ?? []).map((c) => ({ value: c.id, label: c.name }))} onChange={(categoryId) => list.set({ categoryId })} />
+          {(counts.data?.branches.length ?? 0) > 1 && <Select allowClear placeholder="Kho: cả cửa hàng" style={{ width: 180 }} value={p.branchId} className="product-branch-filter"
+            options={(counts.data?.branches ?? []).map((b) => ({ value: b.id, label: `Kho ${b.name}` }))} onChange={(branchId) => list.set({ branchId })} />}
+        </>}
+        actions={manage && <Space>
+          <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>Nhập Excel</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm sản phẩm</Button>
+        </Space>} />
+      <FormDrawer title="Thêm sản phẩm" open={creating} onClose={() => setCreating(false)} width={560}
+        initialValues={{ unit: 'cái', vatRate: 0, trackStock: true, active: true }}
+        onSubmit={async (v: any) => {
+          const r = (await api.post('/products', { ...v, costVnd: v.costVnd ?? undefined, categoryId: v.categoryId || undefined, imageUrl: v.imageUrl || undefined, description: v.description || undefined, openingStock: v.openingStock || undefined })).data
+          message.success('Đã thêm sản phẩm')
+          refresh(); setOpen(r.id)
+        }}>
+        <ProductFields categories={cats.data ?? []} showCost />
+        <Form.Item noStyle shouldUpdate={(a, b) => a.trackStock !== b.trackStock}>
+          {({ getFieldValue }) => getFieldValue('trackStock') && <Form.Item name="openingStock" label="Tồn đầu" extra="Nhập vào kho chi nhánh của bạn; sau này nhập thêm ở chi tiết sản phẩm">
+            <InputNumber min={0} style={{ width: '100%' }} {...numInputProps(0)} />
+          </Form.Item>}
+        </Form.Item>
+      </FormDrawer>
+      <ImportModal kind="product" open={importing} onClose={() => setImporting(false)} onDone={refresh} />
+      <ProductDrawer id={openId} categories={cats.data ?? []} onClose={() => setOpen(null)} onChanged={refresh} />
     </>
   )
 }
+

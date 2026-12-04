@@ -8,7 +8,7 @@ test('báo cáo bán hàng: lead tạo đơn ngay được tính là thắng the
   const before = await api.get('/sales/report', { from: today, to: today });
   const c = await api.post('/contacts', { fullName: `Khách BC ${u}` });
   const { lead } = await api.post('/leads', { contactId: c.id, source: 'referral' });
-  const products = await api.get('/products');
+  const products = await api.get('/products/picker');
   await api.post(`/leads/${lead.id}/order`, { items: [{ productId: products.find((p: any) => p.stock > 0).id, quantity: 1 }] });
   const [pipeline] = await api.get('/pipelines');
   const deal = await api.post('/deals', { title: `Thua BC ${u}`, contactId: c.id, pipelineId: pipeline.id, amountVnd: 700_000 });
@@ -20,9 +20,11 @@ test('báo cáo bán hàng: lead tạo đơn ngay được tính là thắng the
   expect(after.funnel.won).toBe(before.funnel.won + 1);
   expect(after.deals.lost).toBe(before.deals.lost + 1);
 
+  // Trang mặc định "Tháng này" theo giờ trình duyệt (Asia/Ho_Chi_Minh, playwright.config); so với API cùng khoảng ngày
+  const shown = await api.get('/sales/report', { from: `${today.slice(0, 8)}01`, to: today });
   await loginPage(page, token);
   await page.goto('/sales/reports');
-  await expect(page.locator('.rpt-funnel')).toContainText(`${after.funnel.leads}`);
+  await expect(page.locator('.rpt-funnel')).toContainText(`${shown.funnel.leads}`);
   await expect(page.locator('.rpt-source .ant-table-row', { hasText: 'Giới thiệu' })).toBeVisible();
   await expect(page.locator('.rpt-row', { hasText: 'Chọn đối thủ' })).toBeVisible();
 });

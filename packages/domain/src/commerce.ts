@@ -6,15 +6,12 @@ import { addTimeline, contactSearch, likeEsc } from './contacts';
 import { paginate, type ListQuery, type Page } from './list';
 import { contactScope, type DataAccess } from './scope';
 import { DomainError, invalid, notFound } from './errors';
-import { removeVietnameseTones } from './phone';
+import { getCommerceSettings, pickProducts } from './products';
 
+/** Agent tool tra sản phẩm: chỉ hàng đang bán, `stock` là số có thể bán (null = không quản tồn). */
 export async function searchProducts(tx: Tx, query: string, limit = 5) {
-  const q = `%${removeVietnameseTones(query).toLowerCase()}%`;
-  const rows = await tx.selectFrom('products').select(['id', 'sku', 'name', 'price_vnd', 'stock']).where('active', '=', true).execute();
-  // Dev: lọc trong bộ nhớ trên danh mục nhỏ; production dùng OpenSearch.
-  return rows.filter((r) => `%${removeVietnameseTones(r.name).toLowerCase()}%`.includes(q.slice(1, -1)) || r.sku.toLowerCase().includes(query.toLowerCase()))
-    .slice(0, limit)
-    .map((r) => ({ id: r.id, sku: r.sku, name: r.name, priceVnd: Number(r.price_vnd), stock: r.stock }));
+  const rows = await pickProducts(tx, { query, limit });
+  return rows.map((r) => ({ id: r.id, sku: r.sku, name: r.name, unit: r.unit, priceVnd: r.priceVnd, stock: r.stock }));
 }
 
 export const CreateOrderInput = z.object({
@@ -27,11 +24,12 @@ export const CreateOrderInput = z.object({
 export async function createOrder(tx: Tx, tenantId: string, input: z.infer<typeof CreateOrderInput>, actor: Actor, opts: { branchId?: string | null } = {}) {
   const ids = input.items.map((i) => i.productId);
   const products = await tx.selectFrom('products').selectAll().where('id', 'in', ids).execute();
+  const settings = await getCommerceSettings(tx);
   let total = 0;
   const lines = input.items.map((i) => {
     const p = products.find((x) => x.id === i.productId);
     if (!p || !p.active) throw notFound(`sản phẩm ${i.productId}`);
-    if (p.stock < i.quantity) throw new DomainError('conflict', `Sản phẩm ${p.name} chỉ còn ${p.stock}`);
+    if (p.track_stock && !settings.allowNegativeStock && p.stock < i.quantity) throw new DomainError('conflict', `Sản phẩm ${p.name} chỉ còn ${p.stock}`);
     total += Number(p.price_vnd) * i.quantity;
     return { ...i, unitPrice: Number(p.price_vnd) };
   });

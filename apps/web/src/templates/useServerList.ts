@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { TablePaginationConfig, TableProps } from 'antd'
 import { api, errorText } from '../api'
@@ -26,10 +26,13 @@ export function useServerList<T = any>(url: string, opts: { filters?: string[]; 
   const [error, setError] = useState<string>()
   const paramKey = JSON.stringify(params)
 
+  // Chỉ nhận kết quả của lần gọi mới nhất: lần tải cũ về sau (ví dụ tải lại khi vừa gõ tìm kiếm) không được ghi đè
+  const seq = useRef(0)
   const reload = useCallback(() => {
+    const mine = ++seq.current
     setLoading(true)
-    return api.get<Page<T>>(url, { params }).then((r) => { setData(r.data); setError(undefined) })
-      .catch((e) => setError(errorText(e))).finally(() => setLoading(false))
+    return api.get<Page<T>>(url, { params }).then((r) => { if (mine === seq.current) { setData(r.data); setError(undefined) } })
+      .catch((e) => { if (mine === seq.current) setError(errorText(e)) }).finally(() => { if (mine === seq.current) setLoading(false) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, paramKey])
   useEffect(() => { void reload() }, [reload])

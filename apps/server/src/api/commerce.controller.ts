@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
-import { createOrder, CreateOrderInput, ListQuery, listOrders, notFound, OrderFilter, searchProducts } from '@crm/domain';
+import { createOrder, CreateOrderInput, ListQuery, listOrders, notFound, OrderFilter } from '@crm/domain';
 import type { IntegrationRegistry, PaymentProvider } from '@crm/integrations';
 import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
 import { listQueryWith, OrderRow } from './schemas.js';
@@ -13,12 +13,6 @@ import type { Db } from '@crm/db';
 @Controller()
 export class CommerceController extends TenantController {
   constructor(@Inject(DB) db: Db, @Inject(INTEGRATIONS) private readonly integrations: IntegrationRegistry) { super(db); }
-
-  @Get('products') @RequirePermission('order:read')
-  products(@Auth() p: Principal, @Query('q') q?: string) {
-    return this.tx(p, async (tx) => q ? searchProducts(tx, q, 50) : (await tx.selectFrom('products').selectAll().orderBy('name').limit(200).execute())
-      .map((r) => ({ id: r.id, sku: r.sku, name: r.name, priceVnd: Number(r.price_vnd), stock: r.stock, active: r.active })));
-  }
 
   @Get('orders') @RequirePermission('order:read')
   @ApiDoc({ summary: 'Danh sách đơn hàng (phân trang, sắp xếp: created_at, total_vnd, code)', query: listQueryWith(OrderFilter.shape), response: PageOf(OrderRow) })

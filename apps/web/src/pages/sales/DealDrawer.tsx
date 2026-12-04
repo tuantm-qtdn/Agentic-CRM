@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
-import { d as day, dt, numInputProps, vnd } from '../../format'
+import { d as day, dt, numInputProps, stockText, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import type { SalesPickers } from './LeadDrawer'
 
@@ -52,7 +52,7 @@ export function DealDrawer({ id, pickers, onClose, onChanged }: { id: string | n
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
   const [qty, setQty] = useState<Record<string, { quantity: number; discountPct: number }>>({})
-  const products = useLoad<any[]>(mode === 'items' ? '/products' : null)
+  const products = useLoad<any[]>(mode === 'items' ? '/products/picker?limit=200' : null)
   const write = can(me, 'deal:write')
   const isOpen = d?.status === 'open'
 
@@ -154,7 +154,7 @@ export function DealDrawer({ id, pickers, onClose, onChanged }: { id: string | n
         <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>Đơn giá lấy từ danh mục. Chiết khấu tối đa {unlimited ? 'không giới hạn (quyền quản lý)' : `${d?.max_discount_pct ?? 0}%`}.</Typography.Paragraph>
         <Table size="small" rowKey="id" pagination={false} dataSource={products.data} loading={products.loading} scroll={{ y: 340 }}
           columns={[
-            { title: 'Sản phẩm', dataIndex: 'name', render: (v, p: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · tồn {p.stock}</div></> },
+            { title: 'Sản phẩm', dataIndex: 'name', render: (v, p: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · {stockText(p.stock)}</div></> },
             { title: 'Đơn giá', dataIndex: 'priceVnd', align: 'right', width: 120, render: vnd },
             { title: 'Số lượng', width: 100, render: (_, p: any) => <InputNumber size="small" min={0} value={qty[p.id]?.quantity ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: { quantity: Number(v ?? 0), discountPct: qty[p.id]?.discountPct ?? 0 } })} /> },
             { title: 'CK (%)', width: 90, render: (_, p: any) => <InputNumber size="small" min={0} max={unlimited ? 100 : d?.max_discount_pct} value={qty[p.id]?.discountPct ?? 0} disabled={!qty[p.id]?.quantity}

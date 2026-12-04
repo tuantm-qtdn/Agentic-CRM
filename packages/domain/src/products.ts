@@ -1,0 +1,367 @@
+import type { Actor } from '@crm/contracts';
+import { newId, sql, type Tx } from '@crm/db';
+import { z } from 'zod';
+import { audit, auditable } from './audit';
+import { likeEsc } from './contacts';
+import { DomainError, invalid, notFound } from './errors';
+import { json } from './json';
+import { paginate, type ListQuery, type Page } from './list';
+import { removeVietnameseTones } from './phone';
+
+// ===== Cấu hình bán hàng của cửa hàng (Q2, Q4) =====
+
+export const CommerceSettings = z.object({
+  /** Q4: mặc định không cho bán khi hết hàng; cửa hàng tự bật */
+  allowNegativeStock: z.boolean().default(false),
+  /** Q2: giá trong danh mục đã gồm VAT (mặc định, bán lẻ quen niêm yết giá cuối) */
+  pricesIncludeVat: z.boolean().default(true),
+  /** Tồn có thể bán từ mức này trở xuống thì báo "sắp hết" */
+  lowStockThreshold: z.number().int().min(0).max(100_000).default(5),
+});
+export type CommerceSettings = z.infer<typeof CommerceSettings>;
+
+export async function getCommerceSettings(tx: Tx): Promise<CommerceSettings> {
+  const t = await tx.selectFrom('tenants').select('commerce_settings').executeTakeFirst();
+  const r = CommerceSettings.safeParse(t?.commerce_settings ?? {});
+  return r.success ? r.data : CommerceSettings.parse({});
+}
+
+export const CommerceSettingsPatch = z.object({
+  allowNegativeStock: z.boolean().optional(),
+  pricesIncludeVat: z.boolean().optional(),
+  lowStockThreshold: z.number().int().min(0).max(100_000).optional(),
+});
+export async function updateCommerceSettings(tx: Tx, tenantId: string, raw: unknown, actor: Actor) {
+  const patch = CommerceSettingsPatch.parse(raw);
+  const cur = await getCommerceSettings(tx);
+  const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
+  await tx.updateTable('tenants').set({ commerce_settings: json(next) }).where('id', '=', tenantId).execute();
+  await audit(tx, tenantId, actor, 'commerce.settings', 'tenant', tenantId, cur, next);
+  return next;
+}
+
+// ===== Danh mục sản phẩm =====
+
+export async function listCategories(tx: Tx, includeInactive = false) {
+  let qb = tx.selectFrom('product_categories as c')
+    .select((eb) => ['c.id', 'c.name', 'c.position', 'c.active',
+      eb.selectFrom('products as p').select((e) => e.fn.countAll<string>().as('n')).whereRef('p.category_id', '=', 'c.id').as('product_count')])
+    .orderBy('c.position').orderBy('c.name');
+  if (!includeInactive) qb = qb.where('c.active', '=', true);
+  return (await qb.execute()).map((r) => ({ ...r, product_count: Number(r.product_count ?? 0) }));
+}
+
+export const CategoryInput = z.object({
+  name: z.string().trim().min(1, 'Nhập tên danh mục').max(80),
+  position: z.number().int().min(0).max(10_000).optional(),
+  active: z.boolean().optional(),
+});
+export async function saveCategory(tx: Tx, tenantId: string, id: string | null, raw: unknown, actor: Actor) {
+  const input = CategoryInput.parse(raw);
+  const dup = await tx.selectFrom('product_categories').select('id').where(sql<boolean>`lower(name) = lower(${input.name})`).executeTakeFirst();
+  if (dup && dup.id !== id) throw new DomainError('conflict', `Đã có danh mục "${input.name}"`);
+  if (id) {
+    const before = await tx.selectFrom('product_categories').selectAll().where('id', '=', id).executeTakeFirst();
+    if (!before) throw notFound('danh mục');
+    const row = await tx.updateTable('product_categories').set({ name: input.name, ...(input.position !== undefined ? { position: input.position } : {}), ...(input.active !== undefined ? { active: input.active } : {}) })
+      .where('id', '=', id).returningAll().executeTakeFirstOrThrow();
+    await audit(tx, tenantId, actor, 'product_category.update', 'product_category', id, auditable(before), auditable(row));
+    return row;
+  }
+  const max = await tx.selectFrom('product_categories').select((eb) => eb.fn.max('position').as('m')).executeTakeFirst();
+  const row = await tx.insertInto('product_categories').values({ tenant_id: tenantId, id: newId(), name: input.name, position: input.position ?? Number(max?.m ?? -1) + 1, active: input.active ?? true })
+    .returningAll().executeTakeFirstOrThrow();
+  await audit(tx, tenantId, actor, 'product_category.create', 'product_category', row.id, null, auditable(row));
+  return row;
+}
+
+/** Xóa danh mục chỉ khi không còn sản phẩm nào; còn sản phẩm thì ẩn danh mục. */
+export async function deleteCategory(tx: Tx, tenantId: string, id: string, actor: Actor) {
+  const before = await tx.selectFrom('product_categories').selectAll().where('id', '=', id).executeTakeFirst();
+  if (!before) throw notFound('danh mục');
+  const used = await tx.selectFrom('products').select('id').where('category_id', '=', id).executeTakeFirst();
+  if (used) throw new DomainError('conflict', 'Danh mục còn sản phẩm; hãy chuyển sản phẩm sang danh mục khác hoặc ẩn danh mục');
+  await tx.deleteFrom('product_categories').where('id', '=', id).execute();
+  await audit(tx, tenantId, actor, 'product_category.delete', 'product_category', id, auditable(before), null);
+  return { ok: true };
+}
+
+// ===== Sản phẩm =====
+
+export const VAT_RATES = [0, 5, 8, 10] as const;
+const vat = z.number().int().refine((v) => (VAT_RATES as readonly number[]).includes(v), 'Thuế VAT chỉ được 0, 5, 8 hoặc 10%');
+const money = z.number().int('Số tiền phải là số nguyên đồng').min(0).max(1_000_000_000_000);
+
+const ProductFields = {
+  sku: z.string().trim().min(1, 'Nhập mã SKU').max(60).regex(/^\S+$/, 'Mã SKU không có dấu cách'),
+  name: z.string().trim().min(1, 'Nhập tên sản phẩm').max(200),
+  priceVnd: money,
+  costVnd: money.nullable(),
+  unit: z.string().trim().min(1).max(20),
+  vatRate: vat,
+  categoryId: z.string().uuid().nullable(),
+  imageUrl: z.string().trim().url('Ảnh phải là đường dẫn http(s)').max(1000).regex(/^https?:\/\//, 'Ảnh phải là đường dẫn http(s)').nullable(),
+  description: z.string().trim().max(5000).nullable(),
+  trackStock: z.boolean(),
+  active: z.boolean(),
+};
+export const CreateProductInput = z.object({
+  ...ProductFields,
+  costVnd: ProductFields.costVnd.optional(),
+  unit: ProductFields.unit.optional(),
+  vatRate: ProductFields.vatRate.optional(),
+  categoryId: ProductFields.categoryId.optional(),
+  imageUrl: ProductFields.imageUrl.optional(),
+  description: ProductFields.description.optional(),
+  trackStock: ProductFields.trackStock.optional(),
+  active: ProductFields.active.optional(),
+  /** Tồn đầu khi tạo, nhập vào kho của chi nhánh người tạo */
+  openingStock: z.number().int().min(0).max(10_000_000).optional(),
+});
+export const UpdateProductInput = z.object(ProductFields).partial();
+
+async function checkSku(tx: Tx, sku: string, exceptId?: string) {
+  const dup = await tx.selectFrom('products').select(['id', 'name']).where(sql<boolean>`lower(sku) = lower(${sku})`).executeTakeFirst();
+  if (dup && dup.id !== exceptId) throw new DomainError('conflict', `Mã SKU ${sku} đã dùng cho "${dup.name}"`);
+}
+async function checkCategory(tx: Tx, id: string | null | undefined) {
+  if (!id) return;
+  const c = await tx.selectFrom('product_categories').select('id').where('id', '=', id).executeTakeFirst();
+  if (!c) throw notFound('danh mục');
+}
+
+/** Kho mặc định: chi nhánh đầu tiên của cửa hàng (mỗi cửa hàng luôn có ít nhất một chi nhánh). */
+export async function defaultBranchId(tx: Tx): Promise<string> {
+  const b = await tx.selectFrom('branches').select('id').orderBy('created_at').orderBy('id').executeTakeFirst();
+  if (b) return b.id;
+  // Cửa hàng cũ chưa có chi nhánh: tạo "Cửa hàng chính" làm kho mặc định
+  const t = await tx.selectFrom('tenants').select('id').executeTakeFirstOrThrow();
+  const id = newId();
+  await tx.insertInto('branches').values({ tenant_id: t.id, id, name: 'Cửa hàng chính' }).execute();
+  return id;
+}
+async function resolveBranch(tx: Tx, branchId?: string | null) {
+  if (!branchId) return defaultBranchId(tx);
+  const b = await tx.selectFrom('branches').select('id').where('id', '=', branchId).executeTakeFirst();
+  if (!b) throw notFound('chi nhánh');
+  return b.id;
+}
+
+export async function createProduct(tx: Tx, tenantId: string, raw: unknown, actor: Actor, opts: { branchId?: string | null } = {}) {
+  const input = CreateProductInput.parse(raw);
+  await checkSku(tx, input.sku);
+  await checkCategory(tx, input.categoryId);
+  const id = newId();
+  const row = await tx.insertInto('products').values({
+    tenant_id: tenantId, id, sku: input.sku, name: input.name, price_vnd: input.priceVnd, cost_vnd: input.costVnd ?? null, unit: input.unit ?? 'cái',
+    vat_rate: input.vatRate ?? 0, category_id: input.categoryId ?? null, image_url: input.imageUrl ?? null, description: input.description ?? null,
+    track_stock: input.trackStock ?? true, active: input.active ?? true, stock: 0,
+  }).returningAll().executeTakeFirstOrThrow();
+  await audit(tx, tenantId, actor, 'product.create', 'product', id, null, auditable(row));
+  if (input.openingStock && row.track_stock) {
+    await receiveStock(tx, tenantId, { productId: id, branchId: opts.branchId ?? null, quantity: input.openingStock, reason: 'Tồn đầu khi tạo sản phẩm' }, actor, 'opening');
+  }
+  return getProduct(tx, id, { showCost: true });
+}
+
+export async function updateProduct(tx: Tx, tenantId: string, id: string, raw: unknown, actor: Actor) {
+  const input = UpdateProductInput.parse(raw);
+  const before = await tx.selectFrom('products').selectAll().where('id', '=', id).executeTakeFirst();
+  if (!before) throw notFound('sản phẩm');
+  if (input.sku !== undefined) await checkSku(tx, input.sku, id);
+  if (input.categoryId !== undefined) await checkCategory(tx, input.categoryId);
+  if (input.trackStock === false && before.track_stock) {
+    const held = await tx.selectFrom('stock_levels').select((eb) => eb.fn.sum<string>('reserved').as('r')).where('product_id', '=', id).executeTakeFirst();
+    if (Number(held?.r ?? 0) > 0) throw new DomainError('conflict', 'Sản phẩm đang được giữ cho đơn, chưa thể chuyển sang không quản tồn');
+  }
+  const set: Record<string, unknown> = {};
+  const map: [keyof typeof input, string][] = [['sku', 'sku'], ['name', 'name'], ['priceVnd', 'price_vnd'], ['costVnd', 'cost_vnd'], ['unit', 'unit'], ['vatRate', 'vat_rate'],
+    ['categoryId', 'category_id'], ['imageUrl', 'image_url'], ['description', 'description'], ['trackStock', 'track_stock'], ['active', 'active']];
+  for (const [k, col] of map) if (input[k] !== undefined) set[col] = input[k];
+  if (!Object.keys(set).length) return getProduct(tx, id, { showCost: true });
+  const row = await tx.updateTable('products').set({ ...set, updated_at: sql`now()` }).where('id', '=', id).returningAll().executeTakeFirstOrThrow();
+  await audit(tx, tenantId, actor, 'product.update', 'product', id, auditable(before), auditable(row));
+  return getProduct(tx, id, { showCost: true });
+}
+
+export const ProductFilter = z.object({
+  categoryId: z.string().uuid().optional(),
+  /** active (mặc định): đang bán; inactive: ngừng bán; all */
+  status: z.enum(['active', 'inactive', 'all']).optional(),
+  /** out: hết hàng; low: sắp hết; in: còn hàng (theo tồn có thể bán) */
+  stock: z.enum(['out', 'low', 'in']).optional(),
+  branchId: z.string().uuid().optional(),
+});
+
+/** Tồn gộp theo sản phẩm (một chi nhánh hoặc cả cửa hàng). */
+function levelsSub(tx: Tx, branchId?: string) {
+  let q = tx.selectFrom('stock_levels').select(['product_id', sql<number>`sum(on_hand)::int`.as('on_hand'), sql<number>`sum(reserved)::int`.as('reserved')]).groupBy('product_id');
+  if (branchId) q = q.where('branch_id', '=', branchId);
+  return q.as('lv');
+}
+
+export async function listProducts(tx: Tx, query: ListQuery, f: z.infer<typeof ProductFilter>, opts: { showCost?: boolean } = {}): Promise<Page<Record<string, unknown>>> {
+  const s = await getCommerceSettings(tx);
+  const available = sql<number>`coalesce(lv.on_hand, 0) - coalesce(lv.reserved, 0)`;
+  let qb = tx.selectFrom('products').leftJoin('product_categories as c', 'c.id', 'products.category_id').leftJoin(levelsSub(tx, f.branchId), 'lv.product_id', 'products.id')
+    .select(['products.id', 'products.sku', 'products.name', 'products.unit', 'products.price_vnd', 'products.vat_rate', 'products.track_stock', 'products.active', 'products.image_url',
+      'products.category_id', 'c.name as category_name', 'products.updated_at',
+      sql<number>`coalesce(lv.on_hand, 0)`.as('on_hand'), sql<number>`coalesce(lv.reserved, 0)`.as('reserved'), available.as('available')]);
+  if (opts.showCost) qb = qb.select('products.cost_vnd');
+  const status = f.status ?? 'active';
+  if (status !== 'all') qb = qb.where('products.active', '=', status === 'active');
+  if (f.categoryId) qb = qb.where('products.category_id', '=', f.categoryId);
+  if (f.stock) {
+    qb = qb.where('products.track_stock', '=', true);
+    if (f.stock === 'out') qb = qb.where(available, '<=', 0);
+    if (f.stock === 'low') qb = qb.where(available, '>', 0).where(available, '<=', s.lowStockThreshold);
+    if (f.stock === 'in') qb = qb.where(available, '>', 0);
+  }
+  if (query.q) qb = qb.where(productSearch(query.q));
+  const page = await paginate<Record<string, unknown>>(qb, query, {
+    name: 'products.name', sku: 'products.sku', price_vnd: 'products.price_vnd', available: 'available', updated_at: 'products.updated_at',
+  }, { defaultSort: 'name:asc', tiebreak: 'products.id' });
+  return { ...page, items: page.items.map((r) => ({ ...r, stock_state: stockState(r, s) })) };
+}
+
+function stockState(r: Record<string, any>, s: CommerceSettings): 'untracked' | 'out' | 'low' | 'in' {
+  if (!r.track_stock) return 'untracked';
+  const a = Number(r.available ?? 0);
+  return a <= 0 ? 'out' : a <= s.lowStockThreshold ? 'low' : 'in';
+}
+
+function productSearch(q: string) {
+  const plain = `%${likeEsc(removeVietnameseTones(q).toLowerCase())}%`;
+  return (eb: any) => eb.or([eb('products.name_plain', 'like', plain), eb(sql`lower(products.sku)`, 'like', `%${likeEsc(q.toLowerCase())}%`)]);
+}
+
+/** Số đếm cho các nút lọc nhanh của trang Sản phẩm, kèm danh sách kho (chi nhánh). */
+export async function productCounts(tx: Tx, branchId?: string) {
+  const s = await getCommerceSettings(tx);
+  const available = sql<number>`coalesce(lv.on_hand, 0) - coalesce(lv.reserved, 0)`;
+  const r = await tx.selectFrom('products').leftJoin(levelsSub(tx, branchId), 'lv.product_id', 'products.id').where('products.active', '=', true)
+    .select([
+      sql<number>`count(*)::int`.as('active'),
+      sql<number>`count(*) FILTER (WHERE products.track_stock AND ${available} <= 0)::int`.as('out'),
+      sql<number>`count(*) FILTER (WHERE products.track_stock AND ${available} > 0 AND ${available} <= ${s.lowStockThreshold})::int`.as('low'),
+    ]).executeTakeFirst();
+  const inactive = await tx.selectFrom('products').select(sql<number>`count(*)::int`.as('n')).where('active', '=', false).executeTakeFirst();
+  // Kho = chi nhánh: trả kèm danh sách để lọc tồn theo chi nhánh
+  const branches = await tx.selectFrom('branches').select(['id', 'name']).orderBy('created_at').orderBy('id').execute();
+  return { active: r?.active ?? 0, out: r?.out ?? 0, low: r?.low ?? 0, inactive: inactive?.n ?? 0, lowStockThreshold: s.lowStockThreshold, branches };
+}
+
+export async function getProduct(tx: Tx, id: string, opts: { showCost?: boolean } = {}) {
+  const p = await tx.selectFrom('products').leftJoin('product_categories as c', 'c.id', 'products.category_id').selectAll('products').select('c.name as category_name')
+    .where('products.id', '=', id).executeTakeFirst();
+  if (!p) throw notFound('sản phẩm');
+  const s = await getCommerceSettings(tx);
+  const levels = await tx.selectFrom('branches as b').leftJoin('stock_levels as l', (j) => j.onRef('l.branch_id', '=', 'b.id').on('l.product_id', '=', id))
+    .select(['b.id as branch_id', 'b.name as branch_name', sql<number>`coalesce(l.on_hand, 0)`.as('on_hand'), sql<number>`coalesce(l.reserved, 0)`.as('reserved')])
+    .orderBy('b.created_at').orderBy('b.id').execute();
+  const onHand = levels.reduce((a, l) => a + Number(l.on_hand), 0);
+  const reserved = levels.reduce((a, l) => a + Number(l.reserved), 0);
+  const { cost_vnd, name_plain: _np, tenant_id: _t, ...rest } = p;
+  const base = { ...rest, ...(opts.showCost ? { cost_vnd } : {}), price_vnd: Number(p.price_vnd), on_hand: onHand, reserved, available: onHand - reserved };
+  return { ...base, stock_state: stockState(base, s), levels: levels.map((l) => ({ ...l, available: Number(l.on_hand) - Number(l.reserved) })) };
+}
+
+/** Lịch sử nhập xuất của một sản phẩm, mới nhất trước. */
+export async function listStockMovements(tx: Tx, productId: string, query: ListQuery, f: { branchId?: string } = {}) {
+  let qb = tx.selectFrom('stock_movements as m').innerJoin('branches as b', 'b.id', 'm.branch_id')
+    .leftJoin('users as u', (j) => j.on('m.actor_type', '=', 'user').on(sql`u.id::text`, '=', sql.ref('m.actor_id')))
+    .leftJoin('orders as o', 'o.id', 'm.order_id')
+    .select(['m.id', 'm.kind', 'm.on_hand_delta', 'm.reserved_delta', 'm.on_hand_after', 'm.unit_cost_vnd', 'm.reason', 'm.order_id', 'o.code as order_code',
+      'm.actor_type', 'u.full_name as actor_name', 'm.created_at', 'm.branch_id', 'b.name as branch_name'])
+    .where('m.product_id', '=', productId);
+  if (f.branchId) qb = qb.where('m.branch_id', '=', f.branchId);
+  return paginate(qb, query, { created_at: 'm.created_at' }, { defaultSort: 'created_at:desc', tiebreak: 'm.id' });
+}
+
+// ===== Tồn kho =====
+
+/** Khóa dòng tồn (tạo nếu chưa có) để hai thao tác cùng lúc không làm sai số. */
+async function lockLevel(tx: Tx, tenantId: string, productId: string, branchId: string) {
+  await tx.insertInto('stock_levels').values({ tenant_id: tenantId, product_id: productId, branch_id: branchId, on_hand: 0, reserved: 0 })
+    .onConflict((oc) => oc.columns(['tenant_id', 'product_id', 'branch_id']).doNothing()).execute();
+  return tx.selectFrom('stock_levels').selectAll().where('product_id', '=', productId).where('branch_id', '=', branchId).forUpdate().executeTakeFirstOrThrow();
+}
+
+/** Ghi thay đổi tồn: cập nhật dòng tồn, số tổng ở products.stock, và một dòng lịch sử. */
+async function applyMovement(tx: Tx, tenantId: string, m: {
+  productId: string; branchId: string; kind: 'opening' | 'receive' | 'adjust' | 'reserve' | 'release' | 'ship' | 'return';
+  onHandDelta: number; reservedDelta: number; unitCostVnd?: number | null; reason?: string | null; orderId?: string | null;
+}, actor: Actor) {
+  const lv = await lockLevel(tx, tenantId, m.productId, m.branchId);
+  const onHand = Number(lv.on_hand) + m.onHandDelta;
+  const reserved = Number(lv.reserved) + m.reservedDelta;
+  if (reserved < 0) throw new DomainError('conflict', 'Số lượng nhả ra vượt số đang giữ');
+  await tx.updateTable('stock_levels').set({ on_hand: onHand, reserved, updated_at: sql`now()` })
+    .where('product_id', '=', m.productId).where('branch_id', '=', m.branchId).execute();
+  if (m.onHandDelta) await tx.updateTable('products').set({ stock: sql`stock + ${m.onHandDelta}`, updated_at: sql`now()` }).where('id', '=', m.productId).execute();
+  await tx.insertInto('stock_movements').values({
+    tenant_id: tenantId, id: newId(), product_id: m.productId, branch_id: m.branchId, kind: m.kind, on_hand_delta: m.onHandDelta, reserved_delta: m.reservedDelta,
+    on_hand_after: onHand, unit_cost_vnd: m.unitCostVnd ?? null, reason: m.reason ?? null, order_id: m.orderId ?? null, actor_type: actor.type, actor_id: actor.id ?? null,
+  }).execute();
+  return { onHand, reserved, available: onHand - reserved };
+}
+
+async function trackedProduct(tx: Tx, productId: string) {
+  const p = await tx.selectFrom('products').select(['id', 'name', 'track_stock']).where('id', '=', productId).executeTakeFirst();
+  if (!p) throw notFound('sản phẩm');
+  if (!p.track_stock) throw invalid(`"${p.name}" là sản phẩm không quản tồn`);
+  return p;
+}
+
+export const ReceiveStockInput = z.object({
+  productId: z.string().uuid(),
+  branchId: z.string().uuid().nullable().optional(),
+  quantity: z.number().int().min(1, 'Số lượng nhập phải lớn hơn 0').max(10_000_000),
+  unitCostVnd: money.nullable().optional(),
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+/** Nhập kho: cộng tồn thực của một chi nhánh. */
+export async function receiveStock(tx: Tx, tenantId: string, raw: unknown, actor: Actor, kind: 'receive' | 'opening' = 'receive') {
+  const input = ReceiveStockInput.parse(raw);
+  await trackedProduct(tx, input.productId);
+  const branchId = await resolveBranch(tx, input.branchId);
+  const r = await applyMovement(tx, tenantId, { productId: input.productId, branchId, kind, onHandDelta: input.quantity, reservedDelta: 0, unitCostVnd: input.unitCostVnd, reason: input.reason || 'Nhập kho' }, actor);
+  await audit(tx, tenantId, actor, 'stock.receive', 'product', input.productId, null, { branchId, quantity: input.quantity, unitCostVnd: input.unitCostVnd ?? null, onHand: r.onHand });
+  return r;
+}
+
+export const AdjustStockInput = z.object({
+  productId: z.string().uuid(),
+  branchId: z.string().uuid().nullable().optional(),
+  /** Số đếm thực tế sau kiểm kho */
+  countedQuantity: z.number().int().min(0).max(10_000_000),
+  reason: z.string().trim().min(3, 'Ghi lý do điều chỉnh (ví dụ: kiểm kho, hàng hỏng)').max(500),
+});
+/** Điều chỉnh tồn về số đếm thực tế, bắt buộc có lý do. */
+export async function adjustStock(tx: Tx, tenantId: string, raw: unknown, actor: Actor) {
+  const input = AdjustStockInput.parse(raw);
+  await trackedProduct(tx, input.productId);
+  const branchId = await resolveBranch(tx, input.branchId);
+  const lv = await lockLevel(tx, tenantId, input.productId, branchId);
+  const delta = input.countedQuantity - Number(lv.on_hand);
+  if (delta === 0) return { onHand: Number(lv.on_hand), reserved: Number(lv.reserved), available: Number(lv.on_hand) - Number(lv.reserved), unchanged: true };
+  const r = await applyMovement(tx, tenantId, { productId: input.productId, branchId, kind: 'adjust', onHandDelta: delta, reservedDelta: 0, reason: input.reason }, actor);
+  await audit(tx, tenantId, actor, 'stock.adjust', 'product', input.productId, { branchId, onHand: Number(lv.on_hand) }, { branchId, onHand: r.onHand, reason: input.reason });
+  return { ...r, unchanged: false };
+}
+
+/** Tìm nhanh cho ô chọn sản phẩm và agent: chỉ hàng đang bán, kèm tồn có thể bán. */
+export async function pickProducts(tx: Tx, q: { query?: string; branchId?: string | null; limit?: number }) {
+  const s = await getCommerceSettings(tx);
+  let qb = tx.selectFrom('products').leftJoin(levelsSub(tx, q.branchId ?? undefined), 'lv.product_id', 'products.id').where('products.active', '=', true)
+    .select(['products.id', 'products.sku', 'products.name', 'products.unit', 'products.price_vnd', 'products.vat_rate', 'products.track_stock', 'products.image_url',
+      sql<number>`coalesce(lv.on_hand, 0) - coalesce(lv.reserved, 0)`.as('available')])
+    .orderBy('products.name').limit(Math.min(q.limit ?? 50, 200));
+  if (q.query) qb = qb.where(productSearch(q.query));
+  return (await qb.execute()).map((r) => ({
+    id: r.id, sku: r.sku, name: r.name, unit: r.unit, priceVnd: Number(r.price_vnd), vatRate: r.vat_rate, trackStock: r.track_stock, imageUrl: r.image_url,
+    // `stock` giữ tên cũ cho màn hình và agent đã dùng: số có thể bán
+    stock: r.track_stock ? Number(r.available) : null, available: r.track_stock ? Number(r.available) : null,
+    canSell: !r.track_stock || s.allowNegativeStock || Number(r.available) > 0,
+  }));
+}

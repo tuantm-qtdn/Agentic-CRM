@@ -58,6 +58,12 @@ export default function Leads() {
     <>
       <ListPage title="Lead" sub="Khách tiềm năng từ mọi kênh: chấm điểm nêu lý do, tự giao người phụ trách, nhắc khi quá hạn liên hệ" gridKey="leads" list={list} columns={columns}
         searchPlaceholder="Tên hoặc SĐT khách" onRowClick={(r) => setOpen(r.id)}
+        above={<Space wrap style={{ marginBottom: 12 }} className="lead-counts">
+        {chip('Đang mở', counts.data?.open, { status: 'open' }, p.status === 'open' && !p.owner && !p.overdue)}
+        {chip('Chưa giao', counts.data?.unassigned, { status: 'new', owner: 'none' }, p.owner === 'none')}
+        {chip('Quá hạn liên hệ', counts.data?.overdue, { overdue: 'true' }, p.overdue === 'true')}
+        {chip('Đã chuyển 30 ngày', counts.data?.converted30d, { status: 'converted' }, p.status === 'converted')}
+      </Space>}
         filters={<>
           <Select allowClear placeholder="Trạng thái" style={{ width: 150 }} value={p.status}
             options={[{ value: 'open', label: 'Đang mở' }, ...Object.entries(LEAD_STATUS).map(([value, [label]]) => ({ value, label }))]}
@@ -69,12 +75,6 @@ export default function Leads() {
             onChange={(owner) => list.set({ owner })} />
         </>}
         actions={can(me, 'lead:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm lead</Button>} />
-      <Space wrap style={{ margin: '-4px 0 12px' }} className="lead-counts">
-        {chip('Đang mở', counts.data?.open, { status: 'open' }, p.status === 'open' && !p.owner && !p.overdue)}
-        {chip('Chưa giao', counts.data?.unassigned, { status: 'new', owner: 'none' }, p.owner === 'none')}
-        {chip('Quá hạn liên hệ', counts.data?.overdue, { overdue: 'true' }, p.overdue === 'true')}
-        {chip('Đã chuyển 30 ngày', counts.data?.converted30d, { status: 'converted' }, p.status === 'converted')}
-      </Space>
       <FormDrawer title="Thêm lead" open={creating} onClose={() => setCreating(false)} initialValues={{ source: 'manual' }}
         onSubmit={async (v: any) => {
           const r = (await api.post('/leads', { ...v, ownerId: v.ownerId || undefined, need: v.need || undefined, estimatedValueVnd: v.estimatedValueVnd ?? undefined })).data

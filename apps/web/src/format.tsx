@@ -37,6 +37,9 @@ export const dt = (v: any) => (v ? dayjs(v).format('DD/MM/YYYY HH:mm') : '—')
 /** Hiển thị tiền VNĐ. */
 export const vnd = (v: any) => (v === null || v === undefined ? '—' : `${num(v)} ₫`)
 
+/** Tồn có thể bán trong ô chọn sản phẩm; null = sản phẩm không quản tồn (dịch vụ). */
+export const stockText = (stock: number | null | undefined) => (stock === null || stock === undefined ? 'không quản tồn' : stock > 0 ? `còn ${num(stock)}` : 'hết hàng')
+
 export const ROLE_LABEL: Record<string, string> = {
   owner: 'Chủ cửa hàng', manager: 'Quản lý', sales: 'Nhân viên bán hàng', support: 'Chăm sóc khách hàng', accountant: 'Kế toán', agent: 'AI Agent', workflow: 'Workflow tự động',
 }

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
-import { dt, LEAD_STATUS, numInputProps, StatusTag, vnd } from '../../format'
+import { dt, LEAD_STATUS, numInputProps, StatusTag, stockText, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 
 export type SalesPickers = {
@@ -40,7 +40,7 @@ export function LeadDrawer({ id, pickers, onClose, onChanged }: { id: string | n
   const [init, setInit] = useState<Record<string, unknown>>({})
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
-  const products = useLoad<any[]>(mode === 'order' ? '/products' : null)
+  const products = useLoad<any[]>(mode === 'order' ? '/products/picker?limit=200' : null)
   const [qty, setQty] = useState<Record<string, number>>({})
   const write = can(me, 'lead:write')
   const isOpen = l && OPEN.includes(l.status)
@@ -125,9 +125,9 @@ export function LeadDrawer({ id, pickers, onClose, onChanged }: { id: string | n
         {mode === 'order' ? (<>
           <Table size="small" rowKey="id" pagination={false} dataSource={products.data} loading={products.loading} scroll={{ y: 320 }}
             columns={[
-              { title: 'Sản phẩm', dataIndex: 'name', render: (v, p: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · tồn {p.stock}</div></> },
+              { title: 'Sản phẩm', dataIndex: 'name', render: (v, p: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · {stockText(p.stock)}</div></> },
               { title: 'Đơn giá', dataIndex: 'priceVnd', align: 'right', width: 130, render: vnd },
-              { title: 'Số lượng', width: 110, render: (_, p: any) => <InputNumber size="small" min={0} max={p.stock} value={qty[p.id] ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: Number(v ?? 0) })} /> },
+              { title: 'Số lượng', width: 110, render: (_, p: any) => <InputNumber size="small" min={0} max={p.stock ?? undefined} value={qty[p.id] ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: Number(v ?? 0) })} /> },
             ]} />
           <Typography.Paragraph style={{ marginTop: 12, textAlign: 'right' }}>Tạm tính: <b>{vnd(preview)}</b> <span style={{ color: 'var(--muted)' }}>(giá chốt theo danh mục khi tạo đơn)</span></Typography.Paragraph>
         </>) : (

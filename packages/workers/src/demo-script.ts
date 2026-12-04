@@ -12,7 +12,7 @@ export function salesDemoScript(req: ChatRequest): Message {
     const out = safeParse(last.content);
     if (last.name === 'search_products' && Array.isArray(out)) {
       if (out.length === 0) return reply('Dạ em chưa tìm thấy sản phẩm này ạ. Anh/chị mô tả thêm giúp em nhé?');
-      const lines = out.map((p: { name: string; priceVnd: number; stock: number }) => `• ${p.name}: ${p.priceVnd.toLocaleString('vi-VN')}đ${p.stock > 0 ? '' : ' (tạm hết hàng)'}`);
+      const lines = out.map((p: { name: string; priceVnd: number; stock: number | null }) => `• ${p.name}: ${p.priceVnd.toLocaleString('vi-VN')}đ${p.stock === null || p.stock > 0 ? '' : ' (tạm hết hàng)'}`);
       return reply(`Dạ em là trợ lý AI của shop. Em gửi anh/chị thông tin ạ:\n${lines.join('\n')}\nAnh/chị muốn đặt sản phẩm nào ạ?`);
     }
     if (last.name === 'handoff_to_human') return reply('Dạ em đã chuyển nhân viên hỗ trợ, anh/chị đợi em một chút ạ.');
