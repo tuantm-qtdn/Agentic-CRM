@@ -1,7 +1,8 @@
-import { Body, Controller, ForbiddenException, Get, Inject, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { permissionsOf, signDevToken, type Principal } from '@crm/auth';
 import type { Role } from '@crm/contracts';
 import { withSystem, withTenant, type Db } from '@crm/db';
+import { getUserProfile, saveGridPref, saveUiPrefs, type GridPref } from '@crm/domain';
 import { Auth, CONFIG, DB, Public, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
 
@@ -25,7 +26,30 @@ export class AuthController {
   }
 
   @Get('me')
-  me(@Auth() p: Principal) {
-    return { ...p, permissions: permissionsOf(p.role) };
+  async me(@Auth() p: Principal) {
+    const u = p.kind === 'user' ? await withTenant(this.db, p.tenantId, (tx) => getUserProfile(tx, p.userId)) : undefined;
+    const tenant = await withSystem(this.db, (tx) => tx.selectFrom('tenants').select(['id', 'name', 'slug']).where('id', '=', p.tenantId).executeTakeFirst());
+    return {
+      ...p, permissions: permissionsOf(p.role), tenant,
+      full_name: u?.full_name ?? p.email ?? p.userId, ui_prefs: u?.ui_prefs ?? {}, grid_prefs: u?.grid_prefs ?? {},
+    };
+  }
+
+  /** Lưu theme/giao diện của người dùng (đồng bộ giữa các máy). */
+  @Put('me/ui-prefs')
+  async uiPrefs(@Auth() p: Principal, @Body() body: unknown) {
+    await withTenant(this.db, p.tenantId, (tx) => saveUiPrefs(tx, p.userId, body));
+    return { ok: true };
+  }
+
+  /** Lưu cấu hình cột (ẩn/thứ tự) của một lưới. */
+  @Put('me/grid-prefs/:key')
+  gridPref(@Auth() p: Principal, @Param('key') key: string, @Body() body: GridPref) {
+    return withTenant(this.db, p.tenantId, (tx) => saveGridPref(tx, p.userId, key, body ?? { order: [], hidden: [] }));
+  }
+
+  @Delete('me/grid-prefs/:key')
+  resetGridPref(@Auth() p: Principal, @Param('key') key: string) {
+    return withTenant(this.db, p.tenantId, (tx) => saveGridPref(tx, p.userId, key, null));
   }
 }

@@ -22,7 +22,7 @@ export class CommerceController extends TenantController {
   @Get('orders') @RequirePermission('order:read')
   orders(@Auth() p: Principal) {
     return this.tx(p, (tx) => tx.selectFrom('orders').innerJoin('contacts', 'contacts.id', 'orders.contact_id')
-      .select(['orders.id', 'orders.code', 'orders.status', 'orders.total_vnd', 'orders.created_by_type', 'orders.created_at', 'contacts.full_name'])
+      .select(['orders.id', 'orders.code', 'orders.status', 'orders.total_vnd', 'orders.created_by_type', 'orders.created_at', 'contacts.full_name', 'orders.contact_id'])
       .orderBy('orders.created_at', 'desc').limit(100).execute());
   }
 

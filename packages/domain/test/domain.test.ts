@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, migrate, seedDemo, withTenant, DEMO_TENANT_ID, type Db } from '@crm/db';
 import { InMemoryEventBus, relayOutboxOnce } from '@crm/kafka';
 import { Topics, type Actor } from '@crm/contracts';
-import { canContact, createContact, createOrder, markOrderPaid, normalizeVnPhone, recordConsent, recordInbound, removeVietnameseTones, searchContacts } from '../src';
+import { canContact, createContact, getUserProfile, saveGridPref, saveUiPrefs, createOrder, markOrderPaid, normalizeVnPhone, recordConsent, recordInbound, removeVietnameseTones, searchContacts } from '../src';
 
 describe('chuẩn hóa', () => {
   it('số điện thoại VN', () => {
@@ -75,5 +75,20 @@ describe.skipIf(!url)('nghiệp vụ trên Postgres (cần TEST_DATABASE_URL)', 
     while ((n = await relayOutboxOnce(db, bus)) > 0) { /* hết lô */ }
     expect(bus.published.length).toBeGreaterThan(0);
     expect(n).toBe(0);
+  });
+
+  it('lưu tùy chọn giao diện và cột lưới theo người dùng', async () => {
+    const u = await withTenant(db, DEMO_TENANT_ID, (tx) => tx.selectFrom('users').select('id').where('email', '=', 'chu@shop-demo.vn').executeTakeFirstOrThrow());
+    await withTenant(db, DEMO_TENANT_ID, async (tx) => {
+      await saveUiPrefs(tx, u.id, { mode: 'dark' });
+      await saveGridPref(tx, u.id, 'contacts', { order: ['email', 'full_name'], hidden: ['tags'] });
+    });
+    let p = await withTenant(db, DEMO_TENANT_ID, (tx) => getUserProfile(tx, u.id));
+    expect(p?.ui_prefs).toEqual({ mode: 'dark' });
+    expect(p?.grid_prefs.contacts).toEqual({ order: ['email', 'full_name'], hidden: ['tags'] });
+    await expect(withTenant(db, DEMO_TENANT_ID, (tx) => saveGridPref(tx, u.id, 'x y/z', null))).rejects.toThrow('Mã lưới không hợp lệ');
+    await withTenant(db, DEMO_TENANT_ID, (tx) => saveGridPref(tx, u.id, 'contacts', null));
+    p = await withTenant(db, DEMO_TENANT_ID, (tx) => getUserProfile(tx, u.id));
+    expect(p?.grid_prefs).toEqual({});
   });
 });
