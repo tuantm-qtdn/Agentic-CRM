@@ -1,0 +1,73 @@
+import type { ColumnType, Generated } from 'kysely';
+
+type Ts = ColumnType<Date, Date | string | undefined, Date | string>;
+type Json = ColumnType<unknown, unknown, unknown>;
+type Id = Generated<string>;
+
+interface TenantScoped { tenant_id: string; id: Id }
+
+export interface TenantsTable { id: Id; slug: string; name: string; plan: Generated<string>; cell: Generated<string>; status: Generated<string>; created_at: Generated<Date> }
+export interface BranchesTable extends TenantScoped { name: string; created_at: Generated<Date> }
+export interface UsersTable extends TenantScoped { email: string; full_name: string; role: string; branch_id: string | null; external_id: string | null; active: Generated<boolean>; created_at: Generated<Date> }
+export interface CompaniesTable extends TenantScoped { name: string; tax_code: string | null; custom: Generated<Json>; created_at: Generated<Date> }
+export interface ContactsTable extends TenantScoped {
+  full_name: string; phone: string | null; email: string | null; company_id: string | null; owner_id: string | null;
+  branch_id: string | null; tags: Generated<string[]>; custom: Generated<Json>; summary: string | null;
+  created_at: Generated<Date>; updated_at: Generated<Date>; deleted_at: Ts | null;
+}
+export interface ContactIdentitiesTable extends TenantScoped { contact_id: string; kind: string; value: string; created_at: Generated<Date> }
+export interface TimelineEventsTable extends TenantScoped { contact_id: string; kind: string; ref_id: string | null; summary: string; actor_type: Generated<string>; actor_id: string | null; occurred_at: Generated<Date> }
+export interface LeadsTable extends TenantScoped { contact_id: string; source: string; status: Generated<string>; score: number | null; score_reason: string | null; owner_id: string | null; created_at: Generated<Date> }
+export interface PipelinesTable extends TenantScoped { name: string }
+export interface PipelineStagesTable extends TenantScoped { pipeline_id: string; name: string; position: number; is_won: Generated<boolean>; is_lost: Generated<boolean> }
+export interface DealsTable extends TenantScoped { title: string; contact_id: string; pipeline_id: string; stage_id: string; amount_vnd: Generated<string>; owner_id: string | null; lost_reason: string | null; created_at: Generated<Date>; updated_at: Generated<Date> }
+export interface ProductsTable extends TenantScoped { sku: string; name: string; price_vnd: string | number; stock: Generated<number>; active: Generated<boolean> }
+export interface OrdersTable extends TenantScoped { code: string; contact_id: string; status: Generated<string>; total_vnd: Generated<string | number>; created_by_type: Generated<string>; created_at: Generated<Date> }
+export interface OrderItemsTable extends TenantScoped { order_id: string; product_id: string; quantity: number; unit_price_vnd: string | number }
+export interface PaymentsTable extends TenantScoped { order_id: string; provider: string; provider_txn_id: string | null; amount_vnd: string | number; status: Generated<string>; pay_url: string | null; created_at: Generated<Date> }
+export interface TasksTable extends TenantScoped { title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date> }
+export interface ChannelAccountsTable extends TenantScoped { channel: string; adapter: string; external_id: string; name: string }
+export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date> }
+export interface MessagesTable extends TenantScoped { conversation_id: string; direction: 'in' | 'out'; sender_type: string; sender_id: string | null; text: string; external_id: string | null; status: Generated<string>; created_at: Generated<Date> }
+export interface ConsentsTable extends TenantScoped { contact_id: string; channel: string; purpose: string; granted: boolean; source: string; evidence: Generated<Json>; recorded_at: Generated<Date> }
+export interface AuditLogsTable extends TenantScoped { actor_type: string; actor_id: string; action: string; entity: string; entity_id: string | null; before: Json | null; after: Json | null; at: Generated<Date> }
+export interface AgentConfigsTable extends TenantScoped { agent_key: string; autonomy: Generated<string>; persona: Generated<string>; settings: Generated<Json> }
+export interface KnowledgeDocsTable extends TenantScoped { title: string; content: string; created_at: Generated<Date> }
+export interface AgentRunsTable extends TenantScoped { agent_key: string; trigger: string; status: Generated<string>; input: Generated<Json>; output: Json | null; tokens_in: Generated<number>; tokens_out: Generated<number>; provider: string | null; started_at: Generated<Date>; finished_at: Ts | null }
+export interface AgentStepsTable extends TenantScoped { run_id: string; seq: number; kind: string; name: string | null; input: Json | null; output: Json | null; at: Generated<Date> }
+export interface ApprovalRequestsTable extends TenantScoped { run_id: string; tool: string; args: Json; risk: string; status: Generated<string>; decided_by: string | null; decided_at: Ts | null; created_at: Generated<Date> }
+export interface IntegrationConfigsTable extends TenantScoped { kind: string; adapter: string; enabled: Generated<boolean>; settings: Generated<Json>; secret_ref: string | null }
+export interface OutboxTable extends TenantScoped { topic: string; key: string; payload: Json; created_at: Generated<Date>; published_at: Ts | null }
+export interface ProcessedEventsTable { tenant_id: string; consumer: string; event_id: string; processed_at: Generated<Date> }
+
+export interface Database {
+  tenants: TenantsTable;
+  branches: BranchesTable;
+  users: UsersTable;
+  companies: CompaniesTable;
+  contacts: ContactsTable;
+  contact_identities: ContactIdentitiesTable;
+  timeline_events: TimelineEventsTable;
+  leads: LeadsTable;
+  pipelines: PipelinesTable;
+  pipeline_stages: PipelineStagesTable;
+  deals: DealsTable;
+  products: ProductsTable;
+  orders: OrdersTable;
+  order_items: OrderItemsTable;
+  payments: PaymentsTable;
+  tasks: TasksTable;
+  channel_accounts: ChannelAccountsTable;
+  conversations: ConversationsTable;
+  messages: MessagesTable;
+  consents: ConsentsTable;
+  audit_logs: AuditLogsTable;
+  agent_configs: AgentConfigsTable;
+  knowledge_docs: KnowledgeDocsTable;
+  agent_runs: AgentRunsTable;
+  agent_steps: AgentStepsTable;
+  approval_requests: ApprovalRequestsTable;
+  integration_configs: IntegrationConfigsTable;
+  outbox: OutboxTable;
+  processed_events: ProcessedEventsTable;
+}

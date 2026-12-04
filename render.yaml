@@ -1,0 +1,43 @@
+# Render Blueprint cho môi trường DEMO (không phải production).
+# - Database: Supabase Postgres (không Citus). Điền DATABASE_URL = chuỗi "Session pooler" của Supabase.
+# - Không Kafka: server chạy gọn một tiến trình (SERVICES=all, EMBED_WORKERS=true, bus in-memory).
+# Production chạy trên K8s + Kafka + Citus bằng Helm chart ở deploy/helm.
+services:
+  - type: web
+    name: agentic-crm-server
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@crm/server...
+    startCommand: node apps/server/dist/main.js
+    healthCheckPath: /healthz
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: APP_ENV, value: demo }
+      - { key: SERVICES, value: all }
+      - { key: EMBED_WORKERS, value: "true" }
+      - { key: MIGRATE_ON_START, value: "true" }
+      - { key: SEED_DEMO, value: "true" }
+      - { key: DATABASE_SSL, value: "true" }
+      - { key: DATABASE_POOL_MAX, value: "5" }
+      - { key: DATABASE_URL, sync: false }
+      - { key: AUTH_DEV_SECRET, generateValue: true }
+      - { key: LLM_CHAIN, value: "vnpt,openai,mock" }
+      # Tùy chọn: cắm LLM thật (BYO, chuẩn OpenAI) hoặc VNPT khi có API.
+      - { key: LLM_OPENAI_BASE_URL, sync: false }
+      - { key: LLM_OPENAI_API_KEY, sync: false }
+      - { key: LLM_OPENAI_MODEL, sync: false }
+      - { key: CORS_ORIGINS, value: "*" }
+
+  - type: web
+    name: agentic-crm-web
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @crm/web build && cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/
+    startCommand: cd apps/web && node .next/standalone/apps/web/server.js
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: HOSTNAME, value: 0.0.0.0 }
+      # URL công khai của agentic-crm-server (sửa nếu Render gán tên khác). Biến này được nhúng lúc build.
+      - { key: NEXT_PUBLIC_API_URL, value: "https://agentic-crm-server.onrender.com" }

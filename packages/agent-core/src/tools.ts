@@ -1,0 +1,50 @@
+import type { AutonomyLevel, RiskLevel } from '@crm/contracts';
+import { can, type Permission, type Principal } from '@crm/auth';
+import type { ToolSpec } from '@crm/llm';
+
+export interface ToolContext { tenantId: string; principal: Principal; runId: string }
+
+export interface ToolDefinition<A = Record<string, unknown>, R = unknown> {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  risk: RiskLevel;
+  permission: Permission;
+  execute(args: A, ctx: ToolContext): Promise<R>;
+}
+
+export class ToolRegistry {
+  private readonly tools = new Map<string, ToolDefinition>();
+
+  register<A, R>(tool: ToolDefinition<A, R>): this {
+    this.tools.set(tool.name, tool as unknown as ToolDefinition);
+    return this;
+  }
+
+  get(name: string): ToolDefinition | undefined {
+    return this.tools.get(name);
+  }
+
+  /** Chỉ đưa cho LLM các tool mà danh tính agent có quyền dùng. */
+  specsFor(principal: Principal, allow?: string[]): ToolSpec[] {
+    return [...this.tools.values()]
+      .filter((t) => can(principal.role, t.permission) && (!allow || allow.includes(t.name)))
+      .map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+  }
+}
+
+export type PolicyDecision = 'execute' | 'approve' | 'skip_draft' | 'deny';
+
+/**
+ * Quyết định cho một lời gọi tool theo mức tự chủ và mức rủi ro (ARCHITECTURE mục 9).
+ * - draft: chỉ chạy tool đọc/ghi nội bộ; gửi tin, tiền, xóa thì không chạy (để người gửi bản nháp).
+ * - auto_with_approval: tiền và xóa cần người duyệt.
+ * - auto: chỉ thao tác xóa cần người duyệt.
+ */
+export function decide(autonomy: AutonomyLevel, risk: RiskLevel, hasPermission: boolean): PolicyDecision {
+  if (!hasPermission || autonomy === 'off') return 'deny';
+  if (risk === 'read' || risk === 'write') return 'execute';
+  if (autonomy === 'draft') return 'skip_draft';
+  if (autonomy === 'auto_with_approval') return risk === 'send' ? 'execute' : 'approve';
+  return risk === 'destructive' ? 'approve' : 'execute';
+}

@@ -1,0 +1,1 @@
+{ "extends": "../tsconfig.esm.json", "compilerOptions": { "rootDir": ".", "noEmit": true }, "include": ["src", "test"] }

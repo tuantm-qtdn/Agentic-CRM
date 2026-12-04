@@ -1,0 +1,26 @@
+{
+  "name": "@crm/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tiến trình nền: outbox relay, gửi tin, agent, scheduler. Chọn vai trò bằng WORKER_ROLES.",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@crm/db": "workspace:*",
+    "@crm/kafka": "workspace:*",
+    "@crm/observability": "workspace:*",
+    "@crm/workers": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist"
+  ]
+}

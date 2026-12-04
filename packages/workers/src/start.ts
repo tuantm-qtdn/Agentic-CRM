@@ -1,0 +1,25 @@
+import type { Db } from '@crm/db';
+import { createDefaultRegistry } from '@crm/integrations';
+import type { EventBus } from '@crm/kafka';
+import { chatGatewayFromEnv } from '@crm/llm';
+import type { Logger } from '@crm/observability';
+import { startSalesAgent } from './agent';
+import { salesDemoScript } from './demo-script';
+import { startOutboxRelay } from './relay';
+import { startScheduler } from './scheduler';
+import { startSender } from './sender';
+import type { WorkerDeps } from './deps';
+
+export type Role = 'relay' | 'sender' | 'agent' | 'scheduler';
+
+/** Khởi động các vai trò nền được chọn. Production: mỗi vai trò là một Deployment riêng để scale độc lập. */
+export async function startRoles(roles: Role[], base: { db: Db; bus: EventBus; log: Logger }) {
+  const d: WorkerDeps = { ...base, integrations: createDefaultRegistry(), llm: chatGatewayFromEnv(process.env, { mockScript: salesDemoScript }) };
+  const stops: (() => Promise<void>)[] = [];
+  if (roles.includes('sender')) await startSender(d);
+  if (roles.includes('agent')) await startSalesAgent(d);
+  if (roles.includes('relay')) stops.push(startOutboxRelay(d).stop);
+  if (roles.includes('scheduler')) stops.push(startScheduler(d.db, d.log).stop);
+  base.log.info({ roles }, 'đã khởi động vai trò nền');
+  return async () => { await Promise.all(stops.map((s) => s())); };
+}

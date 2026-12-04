@@ -1,0 +1,41 @@
+{
+  "name": "@crm/nest-common",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@crm/auth": "workspace:*",
+    "@crm/contracts": "workspace:*",
+    "@crm/db": "workspace:*",
+    "@crm/domain": "workspace:*",
+    "@crm/kafka": "workspace:*",
+    "@crm/observability": "workspace:*",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist"
+  ]
+}

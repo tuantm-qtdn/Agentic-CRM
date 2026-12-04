@@ -1,0 +1,95 @@
+import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
+import { createEvent, Topics } from '@crm/contracts';
+import { withTenant, type Db, type Tx } from '@crm/db';
+import { addTimeline, findOrCreateByIdentity, markOrderPaid, normalizeVnPhone, recordInbound } from '@crm/domain';
+import type { AdapterContext, AnyProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
+import { enqueue } from '@crm/kafka';
+import { DB, Public } from '@crm/nest-common';
+import type { Request } from 'express';
+import { INTEGRATIONS } from '../tokens.js';
+
+const KINDS: IntegrationKind[] = ['messaging', 'voice', 'sms', 'email', 'payment'];
+const UUID = /^[0-9a-f-]{36}$/i;
+
+/**
+ * Cổng nhận webhook từ Zalo OA, Messenger, tổng đài, SMS, email, cổng thanh toán.
+ * Xác thực chữ ký bằng adapter → ghi DB + outbox trong một transaction → trả 200 nhanh.
+ * Production: ingest chạy nhiều replica sau Ingress, chịu được đỉnh tải livestream/flash sale.
+ */
+@Controller('webhooks')
+export class IngestController {
+  constructor(@Inject(DB) private readonly db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) {}
+
+  /** Xác minh đăng ký webhook kiểu Facebook (hub.challenge). */
+  @Public() @Get(':kind/:adapter/:tenantId')
+  verify(@Query('hub.challenge') challenge?: string) {
+    return challenge ?? 'ok';
+  }
+
+  @Public() @Post(':kind/:adapter/:tenantId') @HttpCode(200)
+  async receive(@Param('kind') kind: IntegrationKind, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string, @Req() req: Request & { rawBody?: Buffer }) {
+    if (!KINDS.includes(kind) || !UUID.test(tenantId)) throw new NotFoundException();
+    let adapter: AnyProvider;
+    try { adapter = this.reg.get(kind, adapterId); } catch { throw new NotFoundException('Adapter không tồn tại'); }
+    const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
+
+    return withTenant(this.db, tenantId, async (tx) => {
+      const ctx = await contextFor(tx, tenantId, kind, adapterId);
+      if (!ctx && !adapterId.startsWith('mock')) throw new ForbiddenException('Tenant chưa bật tích hợp này');
+      const c: AdapterContext = ctx ?? { tenantId, settings: {}, secrets: {} };
+      switch (adapter.kind) {
+        case 'messaging': return this.messaging(tx, tenantId, adapter, c, raw);
+        case 'payment': return this.payment(tx, tenantId, adapter, c, raw);
+        case 'voice': return this.voice(tx, tenantId, adapter, raw);
+        case 'sms': return this.statusEvents(tx, tenantId, Topics.SmsStatus, (adapter as SmsProvider).parseWebhook(raw));
+        case 'email': return this.statusEvents(tx, tenantId, Topics.EmailEvent, (adapter as EmailProvider).parseWebhook(raw));
+      }
+    });
+  }
+
+  private async messaging(tx: Tx, tenantId: string, a: MessagingProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+    if (!a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook');
+    const items = a.parseWebhook(raw);
+    for (const m of items) await recordInbound(tx, tenantId, { channel: a.channel, ...m });
+    return { received: items.length };
+  }
+
+  private async payment(tx: Tx, tenantId: string, a: PaymentProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+    const r = a.verifyWebhook(ctx, raw);
+    if (!r) throw new BadRequestException('Webhook thanh toán không hợp lệ');
+    if (!r.success) return { ok: true, success: false };
+    const res = await markOrderPaid(tx, tenantId, { orderCode: r.orderCode, provider: a.id, providerTxnId: r.providerTxnId, amountVnd: r.amountVnd }, { type: 'integration', id: a.id });
+    return { ok: true, ...res };
+  }
+
+  /** Tổng đài: cuộc gọi đến/nhỡ tự ghép khách theo SĐT và ghi lên timeline; gọi nhỡ phát sự kiện để agent gọi lại/nhắn tin. */
+  private async voice(tx: Tx, tenantId: string, a: VoiceProvider, raw: RawWebhookInput) {
+    const events = a.parseWebhook(raw);
+    const actor = { type: 'integration' as const, id: a.id };
+    for (const e of events) {
+      const phone = normalizeVnPhone(e.from) ?? e.from;
+      const { contactId } = await findOrCreateByIdentity(tx, tenantId, 'phone', phone, undefined, actor);
+      const topic = e.type === 'missed' ? Topics.VoiceCallMissed : e.type === 'ended' ? Topics.VoiceCallEnded : Topics.VoiceCallStarted;
+      await addTimeline(tx, tenantId, contactId, `call.${e.type}`, e.type === 'missed' ? `Cuộc gọi nhỡ từ ${phone}` : `Cuộc gọi ${e.type} (${e.durationSec ?? 0}s)`, actor, e.callId);
+      await enqueue(tx, topic, createEvent({ type: topic, tenantId, actor, data: { ...e, contactId } }));
+    }
+    return { received: events.length };
+  }
+
+  private async statusEvents(tx: Tx, tenantId: string, topic: string, events: object[]) {
+    for (const e of events) await enqueue(tx, topic, createEvent({ type: topic, tenantId, data: e }));
+    return { received: events.length };
+  }
+}
+
+async function contextFor(tx: Tx, tenantId: string, kind: string, adapter: string): Promise<AdapterContext | null> {
+  const c = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', kind).where('adapter', '=', adapter).where('enabled', '=', true).executeTakeFirst();
+  if (!c) return null;
+  const raw = c.secret_ref ? process.env[c.secret_ref] : undefined;
+  let secrets: Record<string, string> = {};
+  if (raw) { try { secrets = JSON.parse(raw); } catch { secrets = { value: raw }; } }
+  return { tenantId, settings: (c.settings ?? {}) as Record<string, unknown>, secrets };
+}
+
+const lower = (h: Request['headers']): Record<string, string> =>
+  Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v.join(',') : String(v ?? '')]));

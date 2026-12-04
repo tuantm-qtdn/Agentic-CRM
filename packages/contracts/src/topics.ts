@@ -1,0 +1,35 @@
+/**
+ * Danh sách topic Kafka. Quy ước: <miền>.<thực thể>.<sự kiện>.v<phiên bản>.
+ * Xem docs/ARCHITECTURE.md mục 7.2.
+ */
+export const Topics = {
+  IngestWebhookRaw: 'ingest.webhook.raw.v1',
+  MessageReceived: 'conversation.message.received.v1',
+  MessageSendRequested: 'conversation.message.send.requested.v1',
+  MessageSent: 'conversation.message.sent.v1',
+  MessageFailed: 'conversation.message.failed.v1',
+  ContactChanged: 'crm.contact.changed.v1',
+  LeadCreated: 'sales.lead.created.v1',
+  DealStageChanged: 'sales.deal.stage_changed.v1',
+  OrderCreated: 'commerce.order.created.v1',
+  PaymentSucceeded: 'payment.txn.succeeded.v1',
+  PaymentFailed: 'payment.txn.failed.v1',
+  VoiceCallStarted: 'voice.call.started.v1',
+  VoiceCallEnded: 'voice.call.ended.v1',
+  VoiceCallMissed: 'voice.call.missed.v1',
+  SmsStatus: 'sms.message.status.v1',
+  EmailEvent: 'email.message.event.v1',
+  AgentRunRequested: 'agent.run.requested.v1',
+  AgentStepCompleted: 'agent.step.completed.v1',
+  AgentApprovalRequested: 'agent.approval.requested.v1',
+  SchedulerTick: 'scheduler.tick.v1',
+  AuditEvent: 'audit.event.v1',
+  ComplianceErasureRequested: 'compliance.erasure.requested.v1',
+} as const;
+
+export type Topic = (typeof Topics)[keyof typeof Topics];
+
+export const ALL_TOPICS: Topic[] = Object.values(Topics);
+
+export const retryTopic = (topic: string, attempt: number): string => `${topic}.retry.${attempt}`;
+export const dlqTopic = (topic: string): string => `${topic}.dlq`;
