@@ -1,5 +1,6 @@
 {
   "name": "agentic-crm",
+  "version": "0.1.0",
   "private": true,
   "description": "Agentic CRM cho doanh nghiệp Việt Nam",
   "packageManager": "pnpm@10.28.0",

@@ -1,14 +1,15 @@
+import { config } from './runtimeConfig'
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
 
 /**
  * Đăng nhập Keycloak (OIDC, Authorization Code + PKCE). Bật khi build có VITE_OIDC_ISSUER và VITE_OIDC_CLIENT_ID.
  * Không cấu hình thì web dùng đăng nhập demo (POST /auth/dev-login).
  */
-const issuer = import.meta.env.VITE_OIDC_ISSUER
-const clientId = import.meta.env.VITE_OIDC_CLIENT_ID
+const issuer = config.oidcIssuer
+const clientId = config.oidcClientId
 export const oidcEnabled = !!(issuer && clientId)
 /** Ẩn đăng nhập demo trên môi trường thật (VITE_DEV_LOGIN=false). */
-export const devLoginEnabled = import.meta.env.VITE_DEV_LOGIN !== 'false'
+export const devLoginEnabled = config.devLogin
 
 const mgr = oidcEnabled ? new UserManager({
   authority: issuer!, client_id: clientId!,

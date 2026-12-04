@@ -39,7 +39,7 @@ function rootModule(): DynamicModule {
 
 await bootstrap(name, rootModule(), {
   beforeListen: async (app) => {
-    app.setGlobalPrefix(API_PREFIX, { exclude: ['healthz', 'readyz', 'metrics', 'webhooks/{*path}', 'v1/{*path}'] });
+    app.setGlobalPrefix(API_PREFIX, { exclude: ['healthz', 'readyz', 'version', 'metrics', 'webhooks/{*path}', 'v1/{*path}'] });
     const db = app.get<Db>(DB);
     if (process.env.MIGRATE_ON_START === 'true') {
       const applied = await migrate(db, { citus: process.env.CITUS_ENABLED === 'true' });

@@ -6,8 +6,11 @@ WORKDIR /repo
 COPY . .
 ARG VITE_API_URL=http://localhost:4000
 ARG VITE_REALTIME_URL=
-ENV VITE_API_URL=${VITE_API_URL} VITE_REALTIME_URL=${VITE_REALTIME_URL}
-RUN pnpm install --frozen-lockfile && pnpm --filter @crm/web build
+ARG APP_VERSION=
+ARG GIT_COMMIT=
+# Địa chỉ API mặc định lúc build; khi chạy có thể đổi bằng CRM_API_URL, CRM_OIDC_* (xem serve.mjs).
+ENV VITE_API_URL=${VITE_API_URL} VITE_REALTIME_URL=${VITE_REALTIME_URL} VITE_RELEASE=${GIT_COMMIT}
+RUN pnpm install --frozen-lockfile && VITE_APP_VERSION=${APP_VERSION#v} pnpm --filter @crm/web build
 
 FROM node:${NODE_VERSION}-bookworm-slim
 ENV NODE_ENV=production PORT=3001
