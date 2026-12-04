@@ -54,8 +54,8 @@ export async function download(url: string, params: any, filename: string) {
     a.click()
     URL.revokeObjectURL(a.href)
   } catch (e: any) {
-    let msg = 'Không xuất được báo cáo'
-    try { msg = JSON.parse(await e.response.data.text()).detail } catch { /* noop */ }
+    let msg = 'Không tải được tệp'
+    try { const d = JSON.parse(await e.response.data.text()); msg = d.error ?? d.detail ?? msg } catch { /* noop */ }
     message.error(msg)
   }
 }

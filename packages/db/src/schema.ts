@@ -35,6 +35,15 @@ export interface ChannelAccountsTable extends TenantScoped { channel: string; ad
 export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date> }
 export interface MessagesTable extends TenantScoped { conversation_id: string; direction: 'in' | 'out'; sender_type: string; sender_id: string | null; text: string; external_id: string | null; status: Generated<string>; created_at: Generated<Date> }
 export interface ConsentsTable extends TenantScoped { contact_id: string; channel: string; purpose: string; granted: boolean; source: string; evidence: Generated<Json>; recorded_at: Generated<Date> }
+export interface CustomFieldDefsTable extends TenantScoped {
+  entity: string; key: string; label: string; type: string; options: Generated<Json>;
+  required: Generated<boolean>; position: Generated<number>; updated_at: Generated<Date>;
+}
+export interface AttachmentsTable extends TenantScoped {
+  entity: string; entity_id: string; file_name: string; content_type: string; size_bytes: number | string; sha256: string;
+  storage: string; storage_key: string; uploaded_by: string; created_at: Generated<Date>; deleted_at: Ts | null;
+}
+export interface AttachmentBlobsTable { tenant_id: string; key: string; data: Buffer }
 export interface AuditLogsTable extends TenantScoped { actor_type: string; actor_id: string; action: string; entity: string; entity_id: string | null; before: Json | null; after: Json | null; at: Generated<Date> }
 export interface AgentConfigsTable extends TenantScoped { agent_key: string; autonomy: Generated<string>; persona: Generated<string>; settings: Generated<Json> }
 export interface KnowledgeDocsTable extends TenantScoped { title: string; content: string; created_at: Generated<Date> }
@@ -68,6 +77,9 @@ export interface Database {
   messages: MessagesTable;
   consents: ConsentsTable;
   audit_logs: AuditLogsTable;
+  custom_field_defs: CustomFieldDefsTable;
+  attachments: AttachmentsTable;
+  attachment_blobs: AttachmentBlobsTable;
   agent_configs: AgentConfigsTable;
   knowledge_docs: KnowledgeDocsTable;
   agent_runs: AgentRunsTable;

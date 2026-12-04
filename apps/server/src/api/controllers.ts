@@ -4,7 +4,8 @@ import { AuthController } from './auth.controller.js';
 import { CommerceController } from './commerce.controller.js';
 import { ConversationsController } from './conversations.controller.js';
 import { CrmController } from './crm.controller.js';
+import { DataController } from './data.controller.js';
 import { IntegrationsController } from './integrations.controller.js';
 
 /** Danh sách controller của dịch vụ api; dùng chung cho module và cho việc sinh OpenAPI. */
-export const API_CONTROLLERS = [AuthController, AdminController, CrmController, CommerceController, ConversationsController, AgentsController, IntegrationsController];
+export const API_CONTROLLERS = [AuthController, AdminController, DataController, CrmController, CommerceController, ConversationsController, AgentsController, IntegrationsController];

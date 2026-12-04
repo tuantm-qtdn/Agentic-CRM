@@ -11,6 +11,7 @@ const uuid = z.string().uuid();
 export const ContactRow = z.object({
   id: uuid, full_name: z.string(), phone: z.string().nullable(), email: z.string().nullable(), tags: z.array(z.string()),
   owner_id: uuid.nullable(), branch_id: uuid.nullable(), created_at: ts, updated_at: ts, owner_name: z.string().nullable(),
+  custom: z.record(z.string(), z.unknown()),
 });
 
 export const ContactLookupRow = z.object({ id: uuid, full_name: z.string(), phone: z.string().nullable(), email: z.string().nullable() }).passthrough();
@@ -29,3 +30,23 @@ export const Ok = z.object({ ok: z.literal(true) });
 
 /** Tham số danh sách chuẩn kèm bộ lọc riêng của từng API (để mô tả query trong OpenAPI). */
 export const listQueryWith = <T extends z.ZodRawShape>(shape: T) => ListQuery.extend(shape);
+
+export const AuditRow = z.object({
+  id: uuid, at: ts, actor_type: z.string(), actor_id: z.string(), actor_name: z.string().nullable(), action: z.string(),
+  entity: z.string(), entity_id: z.string().nullable(), before: z.unknown(), after: z.unknown(),
+});
+
+export const CustomFieldRow = z.object({
+  id: uuid, entity: z.string(), key: z.string(), label: z.string(),
+  type: z.enum(['text', 'number', 'date', 'select', 'multiselect', 'boolean']), options: z.array(z.string()), required: z.boolean(), position: z.number(),
+});
+
+export const AttachmentRow = z.object({
+  id: uuid, entity: z.string(), entity_id: uuid, file_name: z.string(), content_type: z.string(), size_bytes: z.number(),
+  uploaded_by: z.string(), uploaded_by_name: z.string().nullable(), created_at: ts,
+});
+
+export const ImportResultSchema = z.object({
+  total: z.number(), created: z.number(), updated: z.number(), errors: z.number(), dryRun: z.boolean(),
+  rows: z.array(z.object({ row: z.number(), action: z.enum(['create', 'update', 'error']), fullName: z.string().optional(), phone: z.string().nullable().optional(), message: z.string().optional() })),
+});

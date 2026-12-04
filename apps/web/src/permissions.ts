@@ -1,12 +1,12 @@
 /** Nhãn tiếng Việt cho mã quyền của @crm/auth, nhóm theo phân hệ (dùng ở màn hình Vai trò & quyền). */
 export const PERMISSION_GROUPS: { group: string; items: [string, string][] }[] = [
-  { group: 'Khách hàng', items: [['contact:read', 'Xem'], ['contact:write', 'Thêm, sửa'], ['contact:delete', 'Xóa'], ['contact:export', 'Xuất dữ liệu']] },
+  { group: 'Khách hàng', items: [['contact:read', 'Xem'], ['contact:write', 'Thêm, sửa'], ['contact:delete', 'Xóa'], ['contact:export', 'Xuất Excel'], ['contact:import', 'Nhập Excel']] },
   { group: 'Bán hàng', items: [['lead:read', 'Xem lead'], ['lead:write', 'Thêm, sửa lead'], ['deal:read', 'Xem cơ hội'], ['deal:write', 'Thêm, sửa cơ hội']] },
   { group: 'Đơn hàng & thanh toán', items: [['order:read', 'Xem đơn'], ['order:write', 'Tạo, sửa đơn'], ['payment:read', 'Xem thanh toán'], ['payment:refund', 'Hoàn tiền']] },
   { group: 'Hộp thư', items: [['conversation:read', 'Xem hội thoại'], ['conversation:reply', 'Trả lời khách']] },
   { group: 'Công việc', items: [['task:read', 'Xem'], ['task:write', 'Thêm, sửa']] },
   { group: 'AI Agent', items: [['agent:read_logs', 'Xem nhật ký'], ['agent:approve', 'Duyệt hành động'], ['agent:configure', 'Cấu hình agent']] },
-  { group: 'Quản trị', items: [['report:read', 'Xem báo cáo'], ['user:manage', 'Người dùng, vai trò, chi nhánh'], ['integration:configure', 'Cấu hình tích hợp'], ['compliance:manage', 'Quản lý dữ liệu cá nhân']] },
+  { group: 'Quản trị', items: [['report:read', 'Xem báo cáo'], ['user:manage', 'Người dùng, vai trò, chi nhánh'], ['integration:configure', 'Cấu hình tích hợp'], ['compliance:manage', 'Quản lý dữ liệu cá nhân'], ['audit:read', 'Xem nhật ký thao tác'], ['settings:manage', 'Cấu hình trường tùy biến']] },
 ]
 
 export const SCOPE_LABEL: Record<string, string> = {

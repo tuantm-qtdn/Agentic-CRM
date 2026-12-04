@@ -16,3 +16,7 @@ export * from './prefs';
 export * from './scope';
 export * from './access';
 export * from './list';
+export * from './audit';
+export * from './custom-fields';
+export * from './attachments';
+export * from './import-export';
