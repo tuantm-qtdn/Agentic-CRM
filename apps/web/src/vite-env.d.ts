@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 interface ImportMetaEnv {
   readonly VITE_API_URL?: string
+  /** Phiên bản phát hành (mã commit), gắn vào báo lỗi giao diện. */
+  readonly VITE_RELEASE?: string
   readonly VITE_REALTIME_URL?: string
   /** Keycloak realm, vd https://sso.example.vn/realms/crm */
   readonly VITE_OIDC_ISSUER?: string

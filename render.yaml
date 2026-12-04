@@ -28,13 +28,15 @@ services:
       - { key: LLM_OPENAI_API_KEY, sync: false }
       - { key: LLM_OPENAI_MODEL, sync: false }
       - { key: CORS_ORIGINS, value: "*" }
+      # /metrics chỉ mở khi có Authorization: Bearer <METRICS_TOKEN>.
+      - { key: METRICS_TOKEN, generateValue: true }
 
   - type: web
     name: agentic-crm-web
     runtime: node
     plan: free
     region: singapore
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @crm/web build
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && VITE_RELEASE=$RENDER_GIT_COMMIT pnpm --filter @crm/web build
     startCommand: node apps/web/serve.mjs
     envVars:
       - { key: NODE_VERSION, value: "22" }

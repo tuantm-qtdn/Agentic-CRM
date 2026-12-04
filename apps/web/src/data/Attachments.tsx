@@ -1,4 +1,5 @@
-import { Button, Empty, List, Popconfirm, Upload, message } from 'antd'
+import { Button, Empty, Popconfirm, Spin, Upload } from 'antd'
+import { message } from '../feedback'
 import { DeleteOutlined, DownloadOutlined, PaperClipOutlined, UploadOutlined } from '@ant-design/icons'
 import { api, download, errorText } from '../api'
 import { dt } from '../format'
@@ -23,18 +24,22 @@ export function Attachments({ entity, entityId, canWrite }: { entity: string; en
           <Button icon={<UploadOutlined />} style={{ marginBottom: 12 }}>Tải tệp lên</Button>
         </Upload>
       )}
-      <List loading={loading} dataSource={data} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có tệp" /> }}
-        renderItem={(f: any) => (
-          <List.Item actions={[
-            <Button key="d" size="small" icon={<DownloadOutlined />} onClick={() => download(`/attachments/${f.id}/download`, {}, f.file_name)}>Tải về</Button>,
-            ...(canWrite ? [<Popconfirm key="x" title={`Xóa tệp ${f.file_name}?`} okText="Xóa" cancelText="Hủy"
+      <Spin spinning={loading}>
+        {!data?.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có tệp" /> : data.map((f: any) => (
+          <div key={f.id} className="attachment-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--ant-color-border-secondary)' }}>
+            <PaperClipOutlined />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.file_name}</div>
+              <small style={{ color: 'var(--muted)' }}>{size(f.size_bytes)} · {f.uploaded_by_name ?? 'Hệ thống'} · {dt(f.created_at)}</small>
+            </div>
+            <Button size="small" icon={<DownloadOutlined />} onClick={() => download(`/attachments/${f.id}/download`, {}, f.file_name)}>Tải về</Button>
+            {canWrite && <Popconfirm title={`Xóa tệp ${f.file_name}?`} okText="Xóa" cancelText="Hủy"
               onConfirm={() => api.delete(`/attachments/${f.id}`).then(() => { message.success('Đã xóa tệp'); void reload() }).catch((e) => message.error(errorText(e)))}>
-              <Button size="small" danger icon={<DeleteOutlined />} />
-            </Popconfirm>] : []),
-          ]}>
-            <List.Item.Meta avatar={<PaperClipOutlined />} title={f.file_name} description={`${size(f.size_bytes)} · ${f.uploaded_by_name ?? 'Hệ thống'} · ${dt(f.created_at)}`} />
-          </List.Item>
-        )} />
+              <Button size="small" danger icon={<DeleteOutlined />} aria-label="Xóa tệp" />
+            </Popconfirm>}
+          </div>
+        ))}
+      </Spin>
     </>
   )
 }

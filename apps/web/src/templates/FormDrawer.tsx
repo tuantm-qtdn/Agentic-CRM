@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, Drawer, Form, Space, message, type FormInstance } from 'antd'
+import { message } from '../feedback'
+import { Button, Drawer, Form, Space, type FormInstance } from 'antd'
 import { errorText } from '../api'
 
 /**

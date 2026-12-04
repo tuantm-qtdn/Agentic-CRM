@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { message } from 'antd'
+import { message } from './feedback'
 
 const raw = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 /** Địa chỉ server CRM (Render chỉ truyền host thì tự thêm https://). */

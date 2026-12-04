@@ -6,3 +6,4 @@ export * from './errors.js';
 export * from './health.js';
 export * from './bootstrap.js';
 export * from './openapi.js';
+export * from './observability.js';

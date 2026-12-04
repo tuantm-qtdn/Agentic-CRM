@@ -8,7 +8,7 @@ import { ZodError } from 'zod';
  * Web chỉ cần đọc `error` để báo, `code` để rẽ nhánh, `issues` để gắn lỗi vào ô nhập.
  */
 export type ErrorCode = 'invalid' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'rate_limited' | 'internal';
-export interface ApiError { error: string; code: ErrorCode; issues?: { path: string; message: string }[] }
+export interface ApiError { error: string; code: ErrorCode; issues?: { path: string; message: string }[]; requestId?: string }
 
 const DOMAIN_STATUS: Record<string, number> = { not_found: 404, invalid: 400, conflict: 409, forbidden: 403 };
 const HTTP_CODE: Record<number, ErrorCode> = { 400: 'invalid', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 422: 'invalid', 429: 'rate_limited' };
@@ -29,7 +29,10 @@ export function toApiError(err: unknown): { status: number; body: ApiError } | n
     return { status: 400, body: { error: first ? `Dữ liệu không hợp lệ${first.path ? ` (${first.path})` : ''}: ${first.message}` : 'Dữ liệu không hợp lệ', code: 'invalid', issues } };
   }
   // Trùng khoá duy nhất trong Postgres.
-  if ((err as { code?: string } | null)?.code === '23505') return { status: 409, body: { error: 'Dữ liệu đã tồn tại', code: 'conflict' } };
+  const pg = (err as { code?: string } | null)?.code;
+  if (pg === '23505') return { status: 409, body: { error: 'Dữ liệu đã tồn tại', code: 'conflict' } };
+  if (pg === '22P02') return { status: 400, body: { error: 'Mã hoặc giá trị không đúng định dạng', code: 'invalid' } };
+  if (pg === '23503') return { status: 400, body: { error: 'Dữ liệu tham chiếu không tồn tại', code: 'invalid' } };
   return null;
 }
 
@@ -39,10 +42,13 @@ export class AllErrorsFilter implements ExceptionFilter {
   constructor(private readonly log?: { error: (o: unknown, m?: string) => void }) {}
 
   catch(err: unknown, host: ArgumentsHost): void {
-    const res = host.switchToHttp().getResponse();
+    const http = host.switchToHttp();
+    const res = http.getResponse();
+    const reqId = (http.getRequest() as { id?: string })?.id;
     const mapped = toApiError(err);
     if (mapped) { res.status(mapped.status).json(mapped.body); return; }
-    this.log?.error({ err }, 'lỗi không xử lý');
-    res.status(500).json({ error: 'Lỗi hệ thống', code: 'internal' } satisfies ApiError);
+    this.log?.error({ err, reqId }, 'lỗi không xử lý');
+    // Trả mã request để người dùng báo lại, đội vận hành tra log theo mã này.
+    res.status(500).json({ error: reqId ? `Lỗi hệ thống (mã ${reqId.slice(0, 8)})` : 'Lỗi hệ thống', code: 'internal', requestId: reqId } satisfies ApiError);
   }
 }

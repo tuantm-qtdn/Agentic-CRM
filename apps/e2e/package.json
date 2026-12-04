@@ -1,0 +1,17 @@
+{
+  "name": "@crm/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Test giao diện đầu-cuối (Playwright): chạy server + web thật trên DB test.",
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:report": "playwright show-report",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.10.0",
+    "exceljs": "^4.4.0",
+    "typescript": "5.9.3"
+  }
+}

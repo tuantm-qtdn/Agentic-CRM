@@ -35,13 +35,14 @@ describe.skipIf(!url)('luồng đầu-cuối: tin Zalo → agent → gửi trả
     const extId = `zl-${Date.now()}`;
     const { conversationId } = await withTenant(db, DEMO_TENANT_ID, (tx) => recordInbound(tx, DEMO_TENANT_ID, { channel: 'zalo', externalUserId: extId, externalMessageId: `m-${extId}`, text: 'Kem chống nắng giá bao nhiêu shop?' }));
     let out: { text: string; status: string } | undefined;
-    for (let i = 0; i < 50 && out?.status !== 'sent'; i++) {
+    // Chờ tối đa 20 s: khi chạy song song với test khác, relay còn phải phát các sự kiện tồn trong outbox.
+    for (let i = 0; i < 200 && out?.status !== 'sent'; i++) {
       await new Promise((r) => setTimeout(r, 100));
       out = await withTenant(db, DEMO_TENANT_ID, (tx) => tx.selectFrom('messages').select(['text', 'status']).where('conversation_id', '=', conversationId).where('direction', '=', 'out').executeTakeFirst());
     }
     expect(out?.status).toBe('sent');
     expect(out?.text).toContain('265.000đ');
-    const run = await withTenant(db, DEMO_TENANT_ID, (tx) => tx.selectFrom('agent_runs').selectAll().orderBy('started_at', 'desc').executeTakeFirstOrThrow());
+    const run = await withTenant(db, DEMO_TENANT_ID, (tx) => tx.selectFrom('agent_runs').selectAll().where('agent_key', '=', 'sales_chat').orderBy('started_at', 'desc').executeTakeFirstOrThrow());
     expect(run.status).toBe('completed');
-  });
+  }, 30_000);
 });

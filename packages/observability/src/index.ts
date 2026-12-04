@@ -17,3 +17,4 @@ export function createLogger(service: string, level = process.env.LOG_LEVEL ?? '
 }
 
 export type { Logger };
+export * from './metrics';

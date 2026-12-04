@@ -19,6 +19,7 @@ describe('định dạng lỗi thống nhất', () => {
     expect(toApiError(new NotFoundException())?.body).toEqual({ error: 'Không tìm thấy', code: 'not_found' });
     expect(toApiError(new UnauthorizedException('Tài khoản đã bị khóa'))?.body).toEqual({ error: 'Tài khoản đã bị khóa', code: 'unauthorized' });
     expect(toApiError(Object.assign(new Error('dup'), { code: '23505' }))?.status).toBe(409);
+    expect(toApiError(Object.assign(new Error('uuid'), { code: '22P02' }))?.status).toBe(400);
     expect(toApiError(new Error('lạ'))).toBeNull();
   });
 });
