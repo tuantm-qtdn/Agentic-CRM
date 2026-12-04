@@ -3,9 +3,9 @@ import type { Principal } from '@crm/auth';
 import { newId } from '@crm/db';
 import {
   createContact, CreateContactInput, createDeal, CreateDealInput, createLead, CreateLeadInput, getContact,
-  moveDealStage, pipelineBoard, recordConsent, searchContacts,
+  contactInScope, contactScope, moveDealStage, notFound, pipelineBoard, recordConsent, searchContacts, taskScope,
 } from '@crm/domain';
-import { actorOf, Auth, RequirePermission } from '@crm/nest-common';
+import { accessOf, actorOf, Auth, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
 import { TenantController } from './base.js';
 
@@ -33,29 +33,32 @@ export class CrmController extends TenantController {
   // ---- Khách hàng ----
   @Get('contacts') @RequirePermission('contact:read')
   listContacts(@Auth() p: Principal, @Query('q') q?: string, @Query('cursor') cursor?: string) {
-    return this.tx(p, (tx) => searchContacts(tx, { query: q, cursor }));
+    return this.tx(p, (tx) => searchContacts(tx, { query: q, cursor }, accessOf(p)));
   }
 
   @Post('contacts') @RequirePermission('contact:write')
   createContact(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => createContact(tx, p.tenantId, CreateContactInput.parse(body), actorOf(p)));
+    return this.tx(p, (tx) => createContact(tx, p.tenantId, CreateContactInput.parse(body), actorOf(p), { branchId: p.branchId }));
   }
 
   @Get('contacts/:id') @RequirePermission('contact:read')
   getContact(@Auth() p: Principal, @Param('id') id: string) {
-    return this.tx(p, (tx) => getContact(tx, id));
+    return this.tx(p, (tx) => getContact(tx, id, accessOf(p)));
   }
 
   @Post('contacts/:id/consents') @RequirePermission('contact:write')
   consent(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
     const b = z.object({ channel: z.string(), purpose: z.enum(['transactional', 'care', 'marketing']), granted: z.boolean(), source: z.string().default('staff') }).parse(body);
-    return this.tx(p, (tx) => recordConsent(tx, p.tenantId, { contactId: id, ...b, evidence: { by: p.userId } })).then(() => ({ ok: true }));
+    return this.tx(p, async (tx) => {
+      if (!(await contactInScope(tx, id, accessOf(p)))) throw notFound('khách hàng');
+      await recordConsent(tx, p.tenantId, { contactId: id, ...b, evidence: { by: p.userId } });
+    }).then(() => ({ ok: true }));
   }
 
   // ---- Lead, cơ hội, pipeline ----
   @Get('leads') @RequirePermission('lead:read')
   leads(@Auth() p: Principal) {
-    return this.tx(p, (tx) => tx.selectFrom('leads').innerJoin('contacts', 'contacts.id', 'leads.contact_id')
+    return this.tx(p, (tx) => tx.selectFrom('leads').innerJoin('contacts', 'contacts.id', 'leads.contact_id').where(contactScope(accessOf(p)))
       .select(['leads.id', 'leads.source', 'leads.status', 'leads.score', 'leads.score_reason', 'leads.created_at', 'contacts.full_name', 'contacts.id as contact_id'])
       .orderBy('leads.created_at', 'desc').limit(100).execute());
   }
@@ -72,7 +75,7 @@ export class CrmController extends TenantController {
 
   @Get('pipelines/:id/board') @RequirePermission('deal:read')
   board(@Auth() p: Principal, @Param('id') id: string) {
-    return this.tx(p, (tx) => pipelineBoard(tx, id));
+    return this.tx(p, (tx) => pipelineBoard(tx, id, accessOf(p)));
   }
 
   @Post('deals') @RequirePermission('deal:write')
@@ -89,7 +92,7 @@ export class CrmController extends TenantController {
   // ---- Công việc ----
   @Get('tasks') @RequirePermission('task:read')
   tasks(@Auth() p: Principal, @Query('status') status = 'open') {
-    return this.tx(p, (tx) => tx.selectFrom('tasks').selectAll().where('status', '=', status).orderBy('due_at', 'asc').limit(200).execute());
+    return this.tx(p, (tx) => tx.selectFrom('tasks').selectAll().where('status', '=', status).where(taskScope(accessOf(p))).orderBy('due_at', 'asc').limit(200).execute());
   }
 
   @Post('tasks') @RequirePermission('task:write')

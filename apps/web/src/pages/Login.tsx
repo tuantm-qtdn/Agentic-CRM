@@ -1,9 +1,12 @@
-import { Button, Form, Input, Typography } from 'antd'
-import { MailOutlined, MessageOutlined, RobotOutlined, ShopOutlined, ThunderboltOutlined } from '@ant-design/icons'
+import { Alert, Button, Divider, Form, Input, Typography } from 'antd'
+import { LoginOutlined, MailOutlined, MessageOutlined, RobotOutlined, ShopOutlined, ThunderboltOutlined } from '@ant-design/icons'
+import { devLoginEnabled, oidcEnabled, oidcLogin } from '../oidc'
 import { api, call } from '../api'
 
 /** Đăng nhập dev/demo (không mật khẩu). Production chuyển sang Keycloak OIDC. */
 export default function Login() {
+  const lastError = sessionStorage.getItem('crm_login_error')
+  if (lastError) sessionStorage.removeItem('crm_login_error')
   const onFinish = async (v: any) => {
     const r = await call(api.post('/auth/dev-login', v))
     if (r) { localStorage.setItem('crm_token', r.token); location.href = '/' }
@@ -22,7 +25,11 @@ export default function Login() {
       <div className="login-form">
         <div className="login-card">
           <h2>Đăng nhập</h2>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 24 }}>Môi trường demo: đăng nhập bằng mã cửa hàng và email, không cần mật khẩu.</Typography.Paragraph>
+          {lastError && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={lastError} />}
+          {oidcEnabled && <Button type="primary" size="large" block icon={<LoginOutlined />} onClick={() => oidcLogin()}>Đăng nhập bằng tài khoản doanh nghiệp</Button>}
+          {oidcEnabled && devLoginEnabled && <Divider plain>hoặc đăng nhập demo</Divider>}
+          {devLoginEnabled && <>
+          {!oidcEnabled && <Typography.Paragraph type="secondary" style={{ marginBottom: 24 }}>Môi trường demo: đăng nhập bằng mã cửa hàng và email, không cần mật khẩu.</Typography.Paragraph>}
           <Form layout="vertical" onFinish={onFinish} requiredMark={false} initialValues={{ tenantSlug: 'shop-demo', email: 'chu@shop-demo.vn' }}>
             <Form.Item name="tenantSlug" label="Mã cửa hàng" rules={[{ required: true, message: 'Nhập mã cửa hàng' }]}>
               <Input prefix={<ShopOutlined style={{ color: 'var(--muted)' }} />} placeholder="vd shop-demo" />
@@ -30,8 +37,9 @@ export default function Login() {
             <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: 'Nhập email hợp lệ' }]}>
               <Input autoFocus prefix={<MailOutlined style={{ color: 'var(--muted)' }} />} placeholder="ban@cuahang.vn" />
             </Form.Item>
-            <Button type="primary" htmlType="submit" block style={{ marginTop: 8 }}>Đăng nhập</Button>
+            <Button type={oidcEnabled ? 'default' : 'primary'} htmlType="submit" block style={{ marginTop: 8 }}>Đăng nhập demo</Button>
           </Form>
+          </>}
         </div>
       </div>
     </div>

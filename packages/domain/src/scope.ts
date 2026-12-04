@@ -1,0 +1,43 @@
+import type { Expression, ExpressionBuilder, SqlBool, Tx } from '@crm/db';
+
+type Where = (eb: ExpressionBuilder<any, any>) => Expression<SqlBool>;
+
+/**
+ * Phạm vi dữ liệu của người đang thao tác (từ vai trò): all = toàn tenant, branch = chi nhánh mình, own = khách mình phụ trách.
+ * `undefined` = không giới hạn (agent, dịch vụ nội bộ). RLS vẫn luôn chặn theo tenant.
+ */
+export interface DataAccess { scope: 'all' | 'branch' | 'own'; userId: string; branchId?: string | null }
+
+const limited = (a?: DataAccess): a is DataAccess => !!a && a.scope !== 'all';
+
+/** Điều kiện trên bảng contacts (hoặc bảng có owner_id/branch_id theo khách). */
+export function contactScope(a: DataAccess | undefined, table = 'contacts'): Where {
+  return (eb: ExpressionBuilder<any, any>) => {
+    if (!limited(a)) return eb.lit(true);
+    if (a.scope === 'branch' && a.branchId) return eb(`${table}.branch_id`, '=', a.branchId);
+    return eb(`${table}.owner_id`, '=', a.userId);
+  };
+}
+
+/** Điều kiện "contact_id thuộc phạm vi" cho bảng con của khách (deals, orders, conversations, leads). */
+export function inScopedContacts(a: DataAccess | undefined, column: string): Where {
+  return (eb: ExpressionBuilder<any, any>) => {
+    if (!limited(a)) return eb.lit(true);
+    return eb(column, 'in', (eb.selectFrom('contacts') as any).select('contacts.id').where(contactScope(a)));
+  };
+}
+
+/** Công việc: own = việc giao cho mình, branch = việc giao cho người cùng chi nhánh. */
+export function taskScope(a: DataAccess | undefined): Where {
+  return (eb: ExpressionBuilder<any, any>) => {
+    if (!limited(a)) return eb.lit(true);
+    if (a.scope === 'branch' && a.branchId) return eb('tasks.assignee_id', 'in', (eb.selectFrom('users') as any).select('users.id').where('users.branch_id', '=', a.branchId));
+    return eb('tasks.assignee_id', '=', a.userId);
+  };
+}
+
+/** Khách có nằm trong phạm vi không (dùng trước khi mở/sửa một hồ sơ). */
+export async function contactInScope(tx: Tx, contactId: string, a: DataAccess | undefined): Promise<boolean> {
+  if (!limited(a)) return true;
+  return !!(await tx.selectFrom('contacts').select('id').where('id', '=', contactId).where(contactScope(a)).executeTakeFirst());
+}

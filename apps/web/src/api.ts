@@ -25,6 +25,8 @@ api.interceptors.response.use(
   (r) => r,
   (e) => {
     if (e?.response?.status === 401 && !location.pathname.startsWith('/login')) {
+      // Lý do (tài khoản bị khóa, chưa được mời...) hiện ở trang đăng nhập.
+      sessionStorage.setItem('crm_login_error', errorText(e))
       localStorage.removeItem('crm_token')
       location.href = '/login'
     }

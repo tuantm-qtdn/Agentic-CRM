@@ -1,8 +1,8 @@
 import { Body, Controller, ForbiddenException, Get, Inject, Param, Post, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
 import { ChannelKind } from '@crm/contracts';
-import { conversationMessages, listConversations, recordInbound, requestReply, sendDraft } from '@crm/domain';
-import { actorOf, Auth, CONFIG, RequirePermission, type AppConfig } from '@crm/nest-common';
+import { contactInScope, conversationMessages, listConversations, notFound, recordInbound, requestReply, sendDraft } from '@crm/domain';
+import { accessOf, actorOf, Auth, CONFIG, RequirePermission, type AppConfig } from '@crm/nest-common';
 import { DB } from '@crm/nest-common';
 import type { Db } from '@crm/db';
 import { z } from 'zod';
@@ -14,12 +14,16 @@ export class ConversationsController extends TenantController {
 
   @Get('conversations') @RequirePermission('conversation:read')
   list(@Auth() p: Principal, @Query('status') status?: string) {
-    return this.tx(p, (tx) => listConversations(tx, { status }));
+    return this.tx(p, (tx) => listConversations(tx, { status }, accessOf(p)));
   }
 
   @Get('conversations/:id/messages') @RequirePermission('conversation:read')
   messages(@Auth() p: Principal, @Param('id') id: string) {
-    return this.tx(p, (tx) => conversationMessages(tx, id));
+    return this.tx(p, async (tx) => {
+      const c = await tx.selectFrom('conversations').select('contact_id').where('id', '=', id).executeTakeFirst();
+      if (!c || !(await contactInScope(tx, c.contact_id, accessOf(p)))) throw notFound('hội thoại');
+      return conversationMessages(tx, id);
+    });
   }
 
   /** Nhân viên trả lời: agent sẽ nhường hội thoại này trong 30 phút. */

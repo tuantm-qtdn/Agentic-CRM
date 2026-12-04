@@ -24,6 +24,7 @@ export const Topics = {
   AgentApprovalRequested: 'agent.approval.requested.v1',
   SchedulerTick: 'scheduler.tick.v1',
   AuditEvent: 'audit.event.v1',
+  UserInvited: 'iam.user.invited.v1',
   ComplianceErasureRequested: 'compliance.erasure.requested.v1',
 } as const;
 

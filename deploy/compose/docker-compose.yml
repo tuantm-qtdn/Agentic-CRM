@@ -58,8 +58,10 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.3
-    command: start-dev
+    # Nạp sẵn realm "crm" (client crm-web, mapper tenant_id + audience crm-api, 1 tài khoản demo). Xem docs/adr/0005.
+    command: start-dev --import-realm
     environment: { KC_BOOTSTRAP_ADMIN_USERNAME: admin, KC_BOOTSTRAP_ADMIN_PASSWORD: admin }
+    volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
     ports: ["8080:8080"]
 
   minio:

@@ -1,3 +1,4 @@
+import { inScopedContacts, type DataAccess } from './scope';
 import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
@@ -45,8 +46,8 @@ export async function moveDealStage(tx: Tx, tenantId: string, dealId: string, st
   await enqueue(tx, Topics.DealStageChanged, createEvent({ type: Topics.DealStageChanged, tenantId, actor, data: { dealId, from: deal.stage_id, to: stageId } }));
 }
 
-export async function pipelineBoard(tx: Tx, pipelineId: string) {
+export async function pipelineBoard(tx: Tx, pipelineId: string, access?: DataAccess) {
   const stages = await tx.selectFrom('pipeline_stages').selectAll().where('pipeline_id', '=', pipelineId).orderBy('position').execute();
-  const deals = await tx.selectFrom('deals').selectAll().where('pipeline_id', '=', pipelineId).orderBy('updated_at', 'desc').execute();
+  const deals = await tx.selectFrom('deals').selectAll().where('pipeline_id', '=', pipelineId).where(inScopedContacts(access, 'deals.contact_id')).orderBy('updated_at', 'desc').execute();
   return stages.map((s) => ({ ...s, deals: deals.filter((d) => d.stage_id === s.id) }));
 }

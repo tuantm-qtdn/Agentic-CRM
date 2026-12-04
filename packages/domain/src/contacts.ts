@@ -1,4 +1,5 @@
 import { json } from './json';
+import { contactScope, type DataAccess } from './scope';
 import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
@@ -15,12 +16,12 @@ export const CreateContactInput = z.object({
 });
 export type CreateContactInput = z.infer<typeof CreateContactInput>;
 
-export async function createContact(tx: Tx, tenantId: string, input: CreateContactInput, actor: Actor) {
+export async function createContact(tx: Tx, tenantId: string, input: CreateContactInput, actor: Actor, opts: { branchId?: string | null } = {}) {
   const id = newId();
   const phone = normalizeVnPhone(input.phone);
   const row = await tx.insertInto('contacts').values({
     tenant_id: tenantId, id, full_name: input.fullName, phone, email: input.email ?? null,
-    company_id: null, owner_id: actor.type === 'user' ? actor.id : null, branch_id: null, summary: null,
+    company_id: null, owner_id: actor.type === 'user' ? actor.id : null, branch_id: opts.branchId ?? null, summary: null,
     tags: input.tags ?? [], custom: json(input.custom ?? {}),
   }).returningAll().executeTakeFirstOrThrow();
   if (phone) await addIdentity(tx, tenantId, id, 'phone', phone);
@@ -45,16 +46,16 @@ export async function findOrCreateByIdentity(tx: Tx, tenantId: string, kind: str
   return { contactId: c.id, created: true };
 }
 
-export async function getContact(tx: Tx, id: string) {
-  const c = await tx.selectFrom('contacts').selectAll().where('id', '=', id).where('deleted_at', 'is', null).executeTakeFirst();
+export async function getContact(tx: Tx, id: string, access?: DataAccess) {
+  const c = await tx.selectFrom('contacts').selectAll().where('id', '=', id).where('deleted_at', 'is', null).where(contactScope(access)).executeTakeFirst();
   if (!c) throw notFound('khách hàng');
   const timeline = await tx.selectFrom('timeline_events').selectAll().where('contact_id', '=', id).orderBy('occurred_at', 'desc').limit(50).execute();
   const identities = await tx.selectFrom('contact_identities').select(['kind', 'value']).where('contact_id', '=', id).execute();
   return { ...c, identities, timeline };
 }
 
-export async function searchContacts(tx: Tx, q: { query?: string; limit?: number; cursor?: string }) {
-  let qb = tx.selectFrom('contacts').selectAll().where('deleted_at', 'is', null);
+export async function searchContacts(tx: Tx, q: { query?: string; limit?: number; cursor?: string }, access?: DataAccess) {
+  let qb = tx.selectFrom('contacts').selectAll().where('deleted_at', 'is', null).where(contactScope(access));
   if (q.query) {
     const phone = normalizeVnPhone(q.query);
     const plain = `%${removeVietnameseTones(q.query).toLowerCase()}%`;

@@ -3,7 +3,7 @@ import { Badge, Dropdown, Input, Layout, List, Menu, Modal, Popover, Spin } from
 import {
   ApiOutlined, BellOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
-  SearchOutlined, ShoppingCartOutlined, TeamOutlined,
+  SearchOutlined, SettingOutlined, ShoppingCartOutlined, TeamOutlined,
 } from '@ant-design/icons'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
@@ -30,6 +30,10 @@ const Agents = lazy(() => import('./pages/ai/Agents'))
 const Approvals = lazy(() => import('./pages/ai/Approvals'))
 const Runs = lazy(() => import('./pages/ai/Runs'))
 const Integrations = lazy(() => import('./pages/Integrations'))
+const AdminUsers = lazy(() => import('./pages/admin/Users'))
+const AdminRoles = lazy(() => import('./pages/admin/Roles'))
+const AdminBranches = lazy(() => import('./pages/admin/Branches'))
+const OidcCallback = lazy(() => import('./pages/OidcCallback'))
 
 const { Sider } = Layout
 
@@ -119,7 +123,10 @@ function buildMenu(me: any): MenuNode[] {
       ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
       ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký lượt chạy' }] : []),
     ] }] : []),
-    ...(has('integration:configure') ? [{ key: '/integrations', icon: <ApiOutlined />, label: 'Tích hợp' }] : []),
+    ...(has('user:manage') || has('integration:configure') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
+      ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh' }] : []),
+      ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
+    ] }] : []),
   ]
 }
 
@@ -144,7 +151,7 @@ export default function App() {
     document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h)
   }, [panel])
   useEffect(() => { setPanel(null) }, [loc.pathname])
-  if (!me) return <Routes><Route path="*" element={<Login />} /></Routes>
+  if (!me) return <Routes><Route path="/auth/callback" element={<Suspense fallback={null}><OidcCallback /></Suspense>} /><Route path="*" element={<Login />} /></Routes>
   const items = buildMenu(me)
   const flat: any[] = flatten(items)
   // Mục menu khớp dài nhất với đường dẫn hiện tại: /contacts/abc → "Khách hàng"
@@ -189,7 +196,7 @@ export default function App() {
         ] }}>
           <div className="profile">
             <span className="av">{initials || 'U'}</span>
-            <span className="pname"><b>{me.full_name}</b><small>{ROLE_LABEL[me.role] ?? me.role}</small></span>
+            <span className="pname"><b>{me.full_name}</b><small>{me.role_name ?? ROLE_LABEL[me.role] ?? me.role}{me.branch ? ` · ${me.branch.name}` : ''}</small></span>
             <DownOutlined style={{ fontSize: 11, color: 'var(--subtle)' }} />
           </div>
         </Dropdown>
@@ -243,6 +250,10 @@ export default function App() {
               <Route path="/ai/approvals" element={<Approvals />} />
               <Route path="/ai/runs" element={<Runs />} />
               <Route path="/integrations" element={<Integrations />} />
+              <Route path="/admin" element={<Navigate replace to="/admin/users" />} />
+              <Route path="/admin/users" element={<AdminUsers />} />
+              <Route path="/admin/roles" element={<AdminRoles />} />
+              <Route path="/admin/branches" element={<AdminBranches />} />
               <Route path="/login" element={<Navigate to={home} />} />
               <Route path="*" element={<Navigate to={home} />} />
             </Routes>
