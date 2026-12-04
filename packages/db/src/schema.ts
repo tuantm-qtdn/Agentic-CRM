@@ -12,6 +12,7 @@ export interface TenantsTable {
   id: Id; slug: string; name: string; plan: Generated<string>; cell: Generated<string>; status: Generated<string>; created_at: Generated<Date>;
   external_ref: Generated<string | null>; industry: Generated<string | null>; phone: Generated<string | null>; address: Generated<string | null>;
   timezone: Generated<string>; business_hours: Generated<Json>; trial_ends_at: TsOpt; updated_at: Generated<Date>;
+  auto_merge_duplicates: Generated<boolean>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
 export interface AccountsTable { id: Id; email: string; full_name: string; oidc_subject: Generated<string | null>; created_at: Generated<Date>; last_login_at: TsOpt }
@@ -25,13 +26,20 @@ export interface UsersTable extends TenantScoped {
   left_at: TsOpt; handover_to: Generated<string | null>;
 }
 export interface RolesTable { tenant_id: string; key: string; name: string; description: string | null; permissions: string[]; data_scope: Generated<string>; is_system: Generated<boolean>; updated_at: Generated<Date> }
-export interface CompaniesTable extends TenantScoped { name: string; tax_code: string | null; custom: Generated<Json>; created_at: Generated<Date> }
+export interface CompaniesTable extends TenantScoped {
+  name: string; tax_code: string | null; custom: Generated<Json>; created_at: Generated<Date>;
+  phone: Generated<string | null>; email: Generated<string | null>; address: Generated<string | null>; industry: Generated<string | null>;
+  owner_id: Generated<string | null>; branch_id: Generated<string | null>; updated_at: Generated<Date>; deleted_at: TsOpt;
+}
 export interface ContactsTable extends TenantScoped {
   full_name: string; phone: string | null; email: string | null; company_id: string | null; owner_id: string | null;
   branch_id: string | null; tags: Generated<string[]>; custom: Generated<Json>; summary: string | null;
   created_at: Generated<Date>; updated_at: Generated<Date>; deleted_at: Ts | null;
   /** Tên không dấu, chữ thường (cột sinh tự động, migration 005) để tìm kiếm. */
   name_plain: Generated<string>;
+  /** M2 (migration 008) */
+  source: Generated<string | null>; address: Generated<string | null>; birthday: ColumnType<string | null, string | null | undefined, string | null>;
+  gender: Generated<string | null>; merged_into: Generated<string | null>; anonymized_at: TsOpt; last_interaction_at: TsOpt;
 }
 export interface ContactIdentitiesTable extends TenantScoped { contact_id: string; kind: string; value: string; created_at: Generated<Date> }
 export interface TimelineEventsTable extends TenantScoped { contact_id: string; kind: string; ref_id: string | null; summary: string; actor_type: Generated<string>; actor_id: string | null; occurred_at: Generated<Date> }
@@ -40,7 +48,7 @@ export interface PipelinesTable extends TenantScoped { name: string }
 export interface PipelineStagesTable extends TenantScoped { pipeline_id: string; name: string; position: number; is_won: Generated<boolean>; is_lost: Generated<boolean> }
 export interface DealsTable extends TenantScoped { title: string; contact_id: string; pipeline_id: string; stage_id: string; amount_vnd: Generated<string>; owner_id: string | null; lost_reason: string | null; created_at: Generated<Date>; updated_at: Generated<Date> }
 export interface ProductsTable extends TenantScoped { sku: string; name: string; price_vnd: string | number; stock: Generated<number>; active: Generated<boolean> }
-export interface OrdersTable extends TenantScoped { code: string; contact_id: string; status: Generated<string>; total_vnd: Generated<string | number>; created_by_type: Generated<string>; created_at: Generated<Date> }
+export interface OrdersTable extends TenantScoped { code: string; contact_id: string; branch_id?: string | null; status: Generated<string>; total_vnd: Generated<string | number>; created_by_type: Generated<string>; created_at: Generated<Date> }
 export interface OrderItemsTable extends TenantScoped { order_id: string; product_id: string; quantity: number; unit_price_vnd: string | number }
 export interface PaymentsTable extends TenantScoped { order_id: string; provider: string; provider_txn_id: string | null; amount_vnd: string | number; status: Generated<string>; pay_url: string | null; created_at: Generated<Date> }
 export interface TasksTable extends TenantScoped { title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date> }
@@ -56,6 +64,12 @@ export interface AttachmentsTable extends TenantScoped {
   entity: string; entity_id: string; file_name: string; content_type: string; size_bytes: number | string; sha256: string;
   storage: string; storage_key: string; uploaded_by: string; created_at: Generated<Date>; deleted_at: Ts | null;
 }
+export interface SegmentsTable extends TenantScoped { name: string; filter: Generated<Json>; shared: Generated<boolean>; created_by: string; created_at: Generated<Date>; updated_at: Generated<Date> }
+export interface DuplicateCandidatesTable extends TenantScoped {
+  contact_a: string; contact_b: string; reason: string; score: Generated<string | number>; status: Generated<string>;
+  resolved_by: Generated<string | null>; resolved_at: TsOpt; created_at: Generated<Date>;
+}
+export interface ContactMergesTable extends TenantScoped { kept_id: string; merged_id: string; snapshot: Json; merged_by: string | null; merged_at: Generated<Date>; undo_until: Ts; undone_at: TsOpt }
 export interface AttachmentBlobsTable { tenant_id: string; key: string; data: Buffer }
 export interface AuditLogsTable extends TenantScoped { actor_type: string; actor_id: string; action: string; entity: string; entity_id: string | null; before: Json | null; after: Json | null; at: Generated<Date> }
 export interface AgentConfigsTable extends TenantScoped { agent_key: string; autonomy: Generated<string>; persona: Generated<string>; settings: Generated<Json> }
@@ -79,6 +93,9 @@ export interface Database {
   companies: CompaniesTable;
   contacts: ContactsTable;
   contact_identities: ContactIdentitiesTable;
+  segments: SegmentsTable;
+  duplicate_candidates: DuplicateCandidatesTable;
+  contact_merges: ContactMergesTable;
   timeline_events: TimelineEventsTable;
   leads: LeadsTable;
   pipelines: PipelinesTable;

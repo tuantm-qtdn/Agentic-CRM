@@ -10,7 +10,7 @@ export const TenantSettingsRow = z.object({
   id: z.string().uuid(), slug: z.string(), name: z.string(), plan: z.string(), status: z.string(),
   industry: z.string().nullable(), phone: z.string().nullable(), address: z.string().nullable(), timezone: z.string(),
   business_hours: z.object({ mon: Day, tue: Day, wed: Day, thu: Day, fri: Day, sat: Day, sun: Day }),
-  trial_ends_at: z.string().nullable(), created_at: z.string(), updated_at: z.string(),
+  trial_ends_at: z.string().nullable(), created_at: z.string(), updated_at: z.string(), auto_merge_duplicates: z.boolean(),
 });
 
 /** Cài đặt cửa hàng (M1-09): ai cũng xem được tên, giờ làm việc; chỉ người có settings:manage được sửa. */

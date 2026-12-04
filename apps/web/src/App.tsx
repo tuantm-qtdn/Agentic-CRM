@@ -22,6 +22,9 @@ const Overview = lazy(() => import('./pages/Overview'))
 const Inbox = lazy(() => import('./pages/Inbox'))
 const Contacts = lazy(() => import('./pages/Contacts'))
 const ContactDetail = lazy(() => import('./pages/ContactDetail'))
+const Companies = lazy(() => import('./pages/Companies'))
+const CompanyDetail = lazy(() => import('./pages/Companies').then((m) => ({ default: m.CompanyDetail })))
+const Duplicates = lazy(() => import('./pages/Duplicates'))
 const Leads = lazy(() => import('./pages/Leads'))
 const Pipeline = lazy(() => import('./pages/Pipeline'))
 const Orders = lazy(() => import('./pages/Orders'))
@@ -116,7 +119,11 @@ function buildMenu(me: any): MenuNode[] {
   return [
     ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }] : []),
     ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }] : []),
-    ...(has('contact:read') ? [{ key: '/contacts', icon: <TeamOutlined />, label: 'Khách hàng' }] : []),
+    ...(has('contact:read') ? [{ key: 'grp-customers', icon: <TeamOutlined />, label: 'Khách hàng', children: [
+      { key: '/contacts', label: 'Danh sách khách' },
+      { key: '/companies', label: 'Công ty' },
+      ...(has('contact:merge') ? [{ key: '/duplicates', label: 'Gộp hồ sơ trùng' }] : []),
+    ] }] : []),
     ...(has('lead:read') || has('deal:read') ? [{ key: 'grp-sales', icon: <FundOutlined />, label: 'Bán hàng', children: [
       ...(has('lead:read') ? [{ key: '/sales/leads', label: 'Lead' }] : []),
       ...(has('deal:read') ? [{ key: '/sales/pipeline', label: 'Cơ hội (pipeline)' }] : []),
@@ -262,6 +269,9 @@ export default function App() {
               <Route path="/inbox" element={<Inbox />} />
               <Route path="/contacts" element={<Contacts />} />
               <Route path="/contacts/:id" element={<ContactDetail />} />
+              <Route path="/companies" element={<Companies />} />
+              <Route path="/companies/:id" element={<CompanyDetail />} />
+              <Route path="/duplicates" element={<Duplicates />} />
               <Route path="/sales/leads" element={<Leads />} />
               <Route path="/sales/pipeline" element={<Pipeline />} />
               <Route path="/orders" element={<Orders />} />

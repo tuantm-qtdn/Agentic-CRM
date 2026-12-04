@@ -45,7 +45,7 @@ export class DataController extends TenantController {
   async exportContacts(@Auth() p: Principal, @Query() query: Record<string, string>) {
     const q = ListQuery.parse({ ...query, page: 1 });
     const f = ContactFilter.parse(query);
-    const r = await this.tx(p, (tx) => exportContacts(tx, q, f, accessOf(p)));
+    const r = await this.tx(p, (tx) => exportContacts(tx, q, f, accessOf(p), p.userId));
     return new StreamableFile(r.buffer, { type: XLSX, disposition: disposition('attachment', `khach-hang-${stamp()}.xlsx`) });
   }
 

@@ -16,7 +16,14 @@ const limited = (a?: DataAccess): a is DataAccess => !!a && a.scope !== 'all';
 export function contactScope(a: DataAccess | undefined, table = 'contacts'): Where {
   return (eb: ExpressionBuilder<any, any>) => {
     if (!limited(a)) return eb.lit(true);
-    if (a.scope === 'branch' && a.branchId) return eb(`${table}.branch_id`, '=', a.branchId);
+    if (a.scope === 'branch' && a.branchId) {
+      // Một hồ sơ chung cho cả cửa hàng (Q5 của M2): chi nhánh khác thấy khách nếu khách có đơn ở chi nhánh mình
+      if (table !== 'contacts') return eb(`${table}.branch_id`, '=', a.branchId);
+      return eb.or([
+        eb('contacts.branch_id', '=', a.branchId),
+        eb.exists((eb.selectFrom('orders') as any).select(eb.lit(1).as('x')).whereRef('orders.contact_id', '=', 'contacts.id').where('orders.branch_id', '=', a.branchId)),
+      ]);
+    }
     if (a.scope === 'team' && a.teamId) return eb(`${table}.owner_id`, 'in', teamMembers(eb, a.teamId));
     return eb(`${table}.owner_id`, '=', a.userId);
   };

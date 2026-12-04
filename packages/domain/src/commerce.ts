@@ -23,7 +23,8 @@ export const CreateOrderInput = z.object({
 });
 
 /** Tạo đơn: GIÁ LUÔN LẤY TỪ DANH MỤC, không nhận giá từ client hay LLM. */
-export async function createOrder(tx: Tx, tenantId: string, input: z.infer<typeof CreateOrderInput>, actor: Actor) {
+/** Đơn ghi chi nhánh bán: chi nhánh của nhân viên tạo đơn, không có thì chi nhánh của khách. */
+export async function createOrder(tx: Tx, tenantId: string, input: z.infer<typeof CreateOrderInput>, actor: Actor, opts: { branchId?: string | null } = {}) {
   const ids = input.items.map((i) => i.productId);
   const products = await tx.selectFrom('products').selectAll().where('id', 'in', ids).execute();
   let total = 0;
@@ -36,8 +37,9 @@ export async function createOrder(tx: Tx, tenantId: string, input: z.infer<typeo
   });
   const code = orderCode();
   const orderId = newId();
+  const branchId = opts.branchId ?? (await tx.selectFrom('contacts').select('branch_id').where('id', '=', input.contactId).executeTakeFirst())?.branch_id ?? null;
   const order = await tx.insertInto('orders').values({
-    tenant_id: tenantId, id: orderId, code, contact_id: input.contactId, total_vnd: total, status: 'draft', created_by_type: actor.type,
+    tenant_id: tenantId, id: orderId, code, contact_id: input.contactId, branch_id: branchId, total_vnd: total, status: 'draft', created_by_type: actor.type,
   }).returningAll().executeTakeFirstOrThrow();
   await tx.insertInto('order_items').values(lines.map((l) => ({
     tenant_id: tenantId, id: newId(), order_id: orderId, product_id: l.productId, quantity: l.quantity, unit_price_vnd: l.unitPrice,

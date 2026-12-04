@@ -9,6 +9,7 @@ export const Topics = {
   MessageSent: 'conversation.message.sent.v1',
   MessageFailed: 'conversation.message.failed.v1',
   ContactChanged: 'crm.contact.changed.v1',
+  ContactMerged: 'crm.contact.merged.v1',
   LeadCreated: 'sales.lead.created.v1',
   DealStageChanged: 'sales.deal.stage_changed.v1',
   OrderCreated: 'commerce.order.created.v1',

@@ -41,7 +41,7 @@ export class CrmController extends TenantController {
   listContacts(@Auth() p: Principal, @Query() query: Record<string, string>) {
     const q = ListQuery.parse(query);
     const f = ContactFilter.parse(query);
-    return this.tx(p, (tx) => listContacts(tx, q, f, accessOf(p)));
+    return this.tx(p, (tx) => listContacts(tx, q, f, accessOf(p), p.userId));
   }
 
   /** Tìm nhanh cho ô chọn khách hàng (tối đa 20 kết quả). */

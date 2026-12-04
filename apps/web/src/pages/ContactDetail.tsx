@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { Button, Card, Col, Descriptions, Empty, Row, Space, Table, Tag, Timeline } from 'antd'
+import { useEffect, useState } from 'react'
+import { Button, Card, Col, Descriptions, Empty, Popconfirm, Row, Space, Statistic, Table, Tag, Timeline, Tooltip } from 'antd'
 import { EditOutlined } from '@ant-design/icons'
-import { useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { CONSENT_CHANNEL, ContactExtraFields, extraToApi, extraToForm, GENDER_LABEL, PURPOSE_LABEL, SOURCE_LABEL } from '../data/contacts'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
 import { DetailPage, FormDrawer } from '../templates'
@@ -10,7 +11,7 @@ import { Attachments } from '../data/Attachments'
 import { ACTION_LABEL, actorLabel, AuditDrawer, changeSummary } from '../data/audit'
 import { customFromForm, customToForm, customValue, useCustomFields } from '../data/customFields'
 import { useCrumbTail } from '../crumb'
-import { CHANNEL_LABEL, dt, ORDER_STATUS, StatusTag, vnd } from '../format'
+import { CHANNEL_LABEL, d, dt, ORDER_STATUS, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
 
 const ACTOR: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống' }
@@ -22,16 +23,26 @@ export default function ContactDetail() {
   const { data, error, loading, reload } = useLoad<any>(`/contacts/${id}`)
   const [edit, setEdit] = useState(false)
   const defs = useCustomFields('contact')
+  const nav = useNavigate()
+  // Hồ sơ đã gộp: chuyển sang hồ sơ giữ lại (link cũ vẫn dùng được)
+  useEffect(() => { if (data?.mergedInto) nav(`/contacts/${data.mergedInto}`, { replace: true }) }, [data?.mergedInto]) // eslint-disable-line react-hooks/exhaustive-deps
   useCrumbTail(data?.full_name)
   const consent = (granted: boolean) => call(api.post(`/contacts/${id}/consents`, { channel: 'sms', purpose: 'marketing', granted }), granted ? 'Đã ghi nhận đồng ý' : 'Đã ghi nhận rút đồng ý').then(reload)
-  const overview = data && (
+  const overview = data && !data.mergedInto && (
       <Row gutter={[16, 16]}>
+        <Col span={24}><ContactHeader data={data} /></Col>
         <Col xs={24} lg={9}>
           <Card size="small" title="Thông tin">
             <Descriptions column={1} size="small" items={[
               { label: 'Số điện thoại', children: data.phone ?? '—' },
               { label: 'Email', children: data.email ?? '—' },
               { label: 'Nhãn', children: data.tags?.length ? data.tags.map((t: string) => <Tag key={t}>{t}</Tag>) : '—' },
+              { label: 'Công ty', children: data.company ? <Link to={`/companies/${data.company.id}`}>{data.company.name}</Link> : '—' },
+              { label: 'Ngày sinh', children: data.birthday ? d(data.birthday) : '—' },
+              { label: 'Giới tính', children: GENDER_LABEL[data.gender] ?? '—' },
+              { label: 'Địa chỉ', children: data.address ?? '—' },
+              { label: 'Nguồn', children: SOURCE_LABEL[data.source] ?? data.source ?? '—' },
+              { label: 'Phụ trách', children: data.owner?.full_name ?? '—' },
               { label: 'Ngày tạo', children: dt(data.created_at) },
               ...defs.map((d) => ({ label: d.label, children: customValue(d, data.custom?.[d.key]) })),
             ]} />
@@ -66,15 +77,61 @@ export default function ContactDetail() {
           { key: 'orders', label: 'Đơn hàng', children: <ContactOrders contactId={id!} /> },
           { key: 'files', label: 'Tệp đính kèm', children: <Attachments entity="contact" entityId={id!} canWrite={can(me, 'contact:write')} /> },
           { key: 'history', label: 'Lịch sử thay đổi', children: <ContactHistory contactId={id!} /> },
+          { key: 'merges', label: 'Gộp hồ sơ', children: <ContactMerges contactId={id!} onUndone={reload} /> },
         ]} />
       {data && (
         <FormDrawer title="Sửa khách hàng" open={edit} onClose={() => setEdit(false)}
-          initialValues={{ fullName: data.full_name, phone: data.phone, email: data.email, tags: data.tags, custom: customToForm(defs, data.custom) }}
-          onSubmit={async (v: any) => { await api.patch(`/contacts/${id}`, { fullName: v.fullName, phone: v.phone || null, email: v.email || null, tags: v.tags ?? [], custom: customFromForm(defs, v.custom) }); void reload() }}>
+          initialValues={{ fullName: data.full_name, phone: data.phone, email: data.email, tags: data.tags, ...extraToForm(data), custom: customToForm(defs, data.custom) }}
+          onSubmit={async (v: any) => { await api.patch(`/contacts/${id}`, { fullName: v.fullName, phone: v.phone || null, email: v.email || null, tags: v.tags ?? [], ...extraToApi(v, true), custom: customFromForm(defs, v.custom) }); void reload() }}>
           <ContactFields defs={defs} />
         </FormDrawer>
       )}
     </>
+  )
+}
+
+/** Đầu trang hồ sơ (M2-01): số đơn, tổng chi tiêu, đơn gần nhất (tính từ bảng đơn) và trạng thái đồng ý từng kênh. */
+function ContactHeader({ data }: { data: any }) {
+  const marketing = (data.consents ?? []).filter((c: any) => c.purpose !== 'transactional')
+  return (
+    <Card size="small">
+      <Row gutter={[24, 12]} align="middle">
+        <Col><Statistic title="Số đơn" value={data.stats?.orderCount ?? 0} /></Col>
+        <Col><Statistic title="Tổng chi tiêu" value={vnd(data.stats?.totalSpentVnd ?? 0)} /></Col>
+        <Col><Statistic title="Đơn gần nhất" value={data.stats?.lastOrderAt ? d(data.stats.lastOrderAt) : '—'} /></Col>
+        <Col flex="auto">
+          <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 6 }}>Đồng ý nhận tin</div>
+          {marketing.length ? <Space wrap size={4}>{marketing.map((c: any) => (
+            <Tooltip key={c.channel + c.purpose} title={`${c.granted ? 'Đồng ý' : 'Từ chối'} · ${dt(c.recorded_at)} · nguồn ${c.source}`}>
+              <Tag color={c.granted ? 'success' : 'error'}>{CONSENT_CHANNEL[c.channel] ?? c.channel} · {PURPOSE_LABEL[c.purpose] ?? c.purpose}</Tag>
+            </Tooltip>))}</Space>
+            : <span style={{ color: 'var(--subtle)' }}>Chưa có. Chỉ gửi được tin giao dịch (xác nhận đơn, OTP).</span>}
+        </Col>
+      </Row>
+    </Card>
+  )
+}
+
+/** Các lần gộp hồ sơ khác vào hồ sơ này; hoàn tác được trong 7 ngày. */
+function ContactMerges({ contactId, onUndone }: { contactId: string; onUndone: () => void }) {
+  const { me } = useAuth()
+  const { data, loading, reload } = useLoad<any[]>(`/contacts/${contactId}/merges`)
+  const undo = async (m: any) => {
+    const r = await call(api.post(`/merges/${m.id}/undo`), `Đã tách lại hồ sơ ${m.merged_name}`)
+    if (r) { void reload(); onUndone() }
+  }
+  return (
+    <Table size="small" rowKey="id" loading={loading} dataSource={data} pagination={false}
+      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa gộp hồ sơ nào vào đây" /> }}
+      columns={[
+        { title: 'Hồ sơ đã gộp', dataIndex: 'merged_name', render: (v, m: any) => <Link to={`/contacts/${m.merged_id}`}>{v}</Link> },
+        { title: 'Người gộp', dataIndex: 'merged_by_name', width: 180, render: (v) => v ?? 'Hệ thống tự gộp' },
+        { title: 'Thời điểm', dataIndex: 'merged_at', width: 160, render: dt },
+        { title: '', width: 200, render: (_: unknown, m: any) => m.undone_at ? <Tag>Đã hoàn tác {dt(m.undone_at)}</Tag>
+          : new Date(m.undo_until) < new Date() ? <span style={{ color: 'var(--subtle)' }}>Hết hạn hoàn tác</span>
+          : can(me, 'contact:merge') && <Popconfirm title={`Tách lại hồ sơ ${m.merged_name}?`} description="Hai hồ sơ trở về như trước khi gộp. Sửa đổi trên hồ sơ này sau khi gộp sẽ mất."
+              okText="Hoàn tác" cancelText="Hủy" onConfirm={() => undo(m)}><Button size="small">Hoàn tác (đến {d(m.undo_until)})</Button></Popconfirm> },
+      ]} />
   )
 }
 

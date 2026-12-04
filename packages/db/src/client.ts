@@ -1,10 +1,16 @@
 import { Kysely, PostgresDialect, sql, Transaction } from 'kysely';
-import { Pool, PoolConfig } from 'pg';
+import { Pool, PoolConfig, types } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import type { Database } from './schema';
 
 export type Db = Kysely<Database>;
 export type Tx = Transaction<Database>;
+
+/** Cột date (OID 1082) giữ nguyên chuỗi YYYY-MM-DD: đổi sang Date sẽ lệch ngày theo múi giờ máy chủ. */
+const DATE_OID = 1082;
+const pgTypes = {
+  getTypeParser: ((oid: number, format?: 'text' | 'binary') => (oid === DATE_OID ? (v: string) => v : types.getTypeParser(oid, format as 'text'))) as typeof types.getTypeParser,
+};
 
 export interface DbOptions {
   connectionString?: string;
@@ -24,6 +30,7 @@ export function createDb(opts: DbOptions = {}): Db {
     connectionString,
     max: opts.max ?? Number(process.env.DATABASE_POOL_MAX ?? 10),
     ssl: ssl ? { rejectUnauthorized: false } : undefined,
+    types: pgTypes,
   };
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool: new Pool(config) }) });
 }
