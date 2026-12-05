@@ -28,6 +28,10 @@ export const Topics = {
   PaymentFailed: 'payment.txn.failed.v1',
   PaymentRefunded: 'payment.txn.refunded.v1',
   /** Tiền về tài khoản nhưng chưa khớp được đơn (cần nhân viên xử lý) */
+  /** M12b: sàn báo đơn mới/đổi trạng thái (chỉ có mã đơn) để worker lấy chi tiết từ sàn */
+  MarketplaceOrderChanged: 'commerce.marketplace.order_changed.v1',
+  /** Mất kết nối sàn hoặc token hết hạn: báo chủ */
+  MarketplaceSyncFailed: 'commerce.marketplace.sync_failed.v1',
   /** M12a: hoá đơn điện tử đã phát hành, lỗi, cần điều chỉnh (hoàn tiền, huỷ đơn sau khi đã có hoá đơn) */
   InvoiceIssued: 'invoice.document.issued.v1',
   InvoiceFailed: 'invoice.document.failed.v1',

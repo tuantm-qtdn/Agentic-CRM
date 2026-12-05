@@ -1,15 +1,15 @@
 import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withTenant, type Db, type Tx } from '@crm/db';
-import { applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, recordCallEvent, recordInbound, type MessageAttachment } from '@crm/domain';
-import type { AdapterContext, AnyProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
+import { applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, receiveMarketplaceOrder, recordCallEvent, recordInbound, shopByExternal, type MessageAttachment } from '@crm/domain';
+import type { AdapterContext, AnyProvider, CommerceProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { DB, Public } from '@crm/nest-common';
 import { integrationContext } from '@crm/workers';
 import type { Request } from 'express';
 import { INTEGRATIONS } from '../tokens.js';
 
-const KINDS: IntegrationKind[] = ['messaging', 'voice', 'sms', 'email', 'payment'];
+const KINDS: IntegrationKind[] = ['messaging', 'voice', 'sms', 'email', 'payment', 'commerce'];
 const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
@@ -44,6 +44,7 @@ export class IngestController {
         case 'voice': return this.voice(tx, tenantId, adapter, c, raw);
         case 'sms': return this.sms(tx, tenantId, adapter, c, raw);
         case 'email': return this.email(tx, tenantId, adapter, c, raw);
+        case 'commerce': return this.commerce(tx, tenantId, adapter, c, raw);
       }
     });
   }
@@ -116,6 +117,30 @@ export class IngestController {
     for (const e of events) if (await applyEmailEvent(tx, tenantId, a.id, e)) updated++;
     if (events.length) await this.statusEvents(tx, tenantId, Topics.EmailEvent, events);
     return { received: events.length, updated };
+  }
+
+  /**
+   * Sàn TMĐT (M12b): webhook đơn mới/đổi trạng thái. Sàn thật chỉ gửi mã đơn: xếp việc cho worker lấy chi tiết.
+   * Bản giả lập gửi kèm cả đơn: nhận luôn. Gửi lại cùng webhook không tạo đơn trùng (khoá shop + mã đơn sàn).
+   */
+  private async commerce(tx: Tx, tenantId: string, a: CommerceProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+    if (!a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook sàn');
+    let received = 0, created = 0, duplicates = 0, queued = 0;
+    for (const w of a.parseWebhook(raw)) {
+      const shop = await shopByExternal(tx, a.platform, w.shopExternalId);
+      if (!shop) continue;
+      if (w.orders?.length) {
+        for (const o of w.orders) {
+          const r = await receiveMarketplaceOrder(tx, tenantId, shop.id, o, { type: 'integration', id: a.id });
+          received++;
+          if (r.duplicate) duplicates++; else if (r.orderId) created++;
+        }
+      } else if (w.orderIds.length) {
+        await enqueue(tx, Topics.MarketplaceOrderChanged, createEvent({ type: Topics.MarketplaceOrderChanged, tenantId, data: { shopId: shop.id, orderIds: w.orderIds.slice(0, 100) } }));
+        queued += w.orderIds.length;
+      }
+    }
+    return { received, created, duplicates, queued };
   }
 
   private async statusEvents(tx: Tx, tenantId: string, topic: string, events: object[]) {

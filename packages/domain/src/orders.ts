@@ -92,7 +92,9 @@ export async function previewPrice(tx: Tx, raw: unknown, opts: { unlimitedDiscou
 
 // ===================== Đơn hàng =====================
 
-export const ORDER_SOURCES = ['manual', 'chat', 'lead', 'deal', 'quote', 'api'] as const;
+export const ORDER_SOURCES = ['manual', 'chat', 'lead', 'deal', 'quote', 'api', 'shopee', 'tiktok_shop'] as const;
+/** Đơn từ sàn TMĐT (M12b): sàn thu hộ, không nhắc nợ khách, sàn xuất hoá đơn */
+export const MARKETPLACE_SOURCES = ['shopee', 'tiktok_shop'] as const;
 const phone = z.string().trim().max(20).optional().nullable().transform((v, ctx) => {
   if (!v) return null;
   const n = normalizeVnPhone(v);

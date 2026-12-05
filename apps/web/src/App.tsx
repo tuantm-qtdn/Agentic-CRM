@@ -37,6 +37,7 @@ const Pipeline = lazy(() => import('./pages/Pipeline'))
 const SalesReports = lazy(() => import('./pages/sales/Reports'))
 const Orders = lazy(() => import('./pages/Orders'))
 const Quotes = lazy(() => import('./pages/orders/Quotes'))
+const Marketplaces = lazy(() => import('./pages/Marketplaces'))
 const Payments = lazy(() => import('./pages/payments/Payments'))
 const Invoices = lazy(() => import('./pages/invoices/Invoices'))
 const OrderPrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ default: m.OrderPrint })))
@@ -195,6 +196,7 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
     ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
       { key: '/orders', label: labels.orders ?? 'Đơn hàng' },
       { key: '/sales/quotes', label: 'Báo giá' },
+      { key: '/marketplaces', label: 'Sàn TMĐT' },
       { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
       ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
       ...(has('invoice:view') ? [{ key: '/invoices', label: 'Hoá đơn điện tử' }] : []),
@@ -372,6 +374,7 @@ export default function App() {
               <Route path="/sales/reports" element={<RequirePerm any={['report:read']}><SalesReports /></RequirePerm>} />
               <Route path="/orders" element={<RequirePerm any={['order:read']}><Orders /></RequirePerm>} />
               <Route path="/sales/quotes" element={<RequirePerm any={['order:read']}><Quotes /></RequirePerm>} />
+              <Route path="/marketplaces" element={<RequirePerm any={['order:read']}><Marketplaces /></RequirePerm>} />
               <Route path="/payments" element={<RequirePerm any={['payment:read']}><Payments /></RequirePerm>} />
               <Route path="/invoices" element={<RequirePerm any={['invoice:view']}><Invoices /></RequirePerm>} />
               <Route path="/products" element={<RequirePerm any={['order:read']}><Products /></RequirePerm>} />

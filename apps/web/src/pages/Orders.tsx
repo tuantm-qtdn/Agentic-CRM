@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Button, DatePicker, Drawer, Form, Input, Select, Space, Switch, Tag } from 'antd'
+import { Alert, Button, DatePicker, Drawer, Form, Input, Select, Space, Switch, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { api, errorText } from '../api'
 import { can, useAuth } from '../auth'
 import { message } from '../feedback'
-import { dt, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, StatusTag, vnd } from '../format'
+import { dt, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, PLATFORM, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
 import { ContactSelect, ListPage, useServerList, type ListColumn } from '../templates'
@@ -67,10 +67,11 @@ export default function Orders() {
   const list = useServerList<any>('/orders', { filters: ['status', 'paymentStatus', 'source', 'owner', 'from', 'to'] })
   const p = list.params
   const counts = useLoad<Counts>('/orders/counts')
+  const mp = useLoad<{ counts: { needsMatching: number } }>('/marketplaces')
   const [creating, setCreating] = useState(false)
   const openId = sp.get('open')
   const setOpen = (id: string | null) => setSp((prev) => { const n = new URLSearchParams(prev); if (id) n.set('open', id); else n.delete('open'); return n }, { replace: true })
-  const refresh = () => { void list.reload(); void counts.reload() }
+  const refresh = () => { void list.reload(); void counts.reload(); void mp.reload() }
   useRealtime((e) => { if (e.type.startsWith('order.') || e.type.startsWith('payment.')) refresh() })
 
   const columns: ListColumn<any>[] = [
@@ -81,7 +82,7 @@ export default function Orders() {
     { key: 'payment_status', title: 'Thanh toán', dataIndex: 'payment_status', width: 170, render: (v, r: any) => r.status === 'draft' || r.status === 'cancelled' ? '—' : <>
       <StatusTag map={PAYMENT_STATUS} value={v} />{v === 'partial' && <div style={{ fontSize: 12, color: 'var(--muted)' }}>còn {vnd(Number(r.total_vnd) - Number(r.paid_vnd))}</div>}{r.cod && <Tag>COD</Tag>}
     </> },
-    { key: 'source', title: 'Nguồn', dataIndex: 'source', width: 110, render: (v) => v === 'chat' ? <Tag color="purple">AI chat</Tag> : ORDER_SOURCE[v] ?? v },
+    { key: 'source', title: 'Nguồn', dataIndex: 'source', width: 110, render: (v) => v === 'chat' ? <Tag color="purple">AI chat</Tag> : PLATFORM[v] ? <Tag color={PLATFORM[v][1]}>{PLATFORM[v][0]}</Tag> : ORDER_SOURCE[v] ?? v },
     { key: 'owner_name', title: 'Phụ trách', dataIndex: 'owner_name', width: 140 },
     { key: 'branch_name', title: 'Kho bán', dataIndex: 'branch_name', width: 130 },
     { key: 'created_at', title: 'Ngày tạo', dataIndex: 'created_at', width: 150, sortable: true, render: (v) => dt(v) },
@@ -95,12 +96,14 @@ export default function Orders() {
     <>
       <ListPage title="Đơn hàng" sub="Giá, VAT và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo" gridKey="orders" list={list} columns={columns}
         searchPlaceholder="Mã đơn, tên hoặc SĐT khách" onRowClick={(r) => setOpen(r.id)}
-        above={<Space wrap style={{ marginBottom: 12 }} className="order-counts">
+        above={<>{!!mp.data?.counts.needsMatching && <Alert type="warning" showIcon style={{ marginBottom: 12 }} className="mp-needs-matching"
+          title={<>{mp.data.counts.needsMatching} đơn sàn TMĐT có sản phẩm chưa khớp nên chưa vào danh sách và chưa trừ kho. <Link to="/marketplaces">Khớp sản phẩm</Link></>} />}
+        <Space wrap style={{ marginBottom: 12 }} className="order-counts">
           {chip('Nháp', counts.data?.draft, { status: 'draft', paymentStatus: undefined }, p.status === 'draft')}
           {chip('Chờ giao', counts.data?.confirmed, { status: 'confirmed', paymentStatus: undefined }, p.status === 'confirmed')}
           {chip('Đang giao', counts.data?.shipping, { status: 'shipping', paymentStatus: undefined }, p.status === 'shipping')}
           {chip('Còn nợ', counts.data?.due, { paymentStatus: 'due', status: undefined }, p.paymentStatus === 'due', counts.data ? vnd(counts.data.dueVnd) : undefined)}
-        </Space>}
+        </Space></>}
         filters={<>
           <Select allowClear placeholder="Trạng thái" style={{ width: 150 }} value={p.status} className="order-status-filter"
             options={[{ value: 'open', label: 'Đang xử lý' }, ...Object.entries(ORDER_STATUS).map(([value, [label]]) => ({ value, label }))]} onChange={(status) => list.set({ status })} />

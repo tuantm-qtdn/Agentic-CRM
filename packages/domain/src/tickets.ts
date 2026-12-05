@@ -21,7 +21,7 @@ export const TICKET_STATUSES = ['new', 'open', 'pending', 'resolved', 'closed'] 
 export const OPEN_TICKET = ['new', 'open', 'pending'] as const;
 export const TICKET_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export const RESOLUTION_KINDS = ['refund', 'exchange', 'return', 'repair', 'explain', 'compensate', 'other'] as const;
-export const TICKET_CHANNELS = ['manual', 'chat', 'phone', 'email', 'sms', 'web'] as const;
+export const TICKET_CHANNELS = ['manual', 'chat', 'phone', 'email', 'sms', 'web', 'marketplace'] as const;
 export type TicketKind = (typeof TICKET_KINDS)[number];
 export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
 

@@ -3269,6 +3269,207 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/marketplaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shop sàn đã kết nối (kho sàn, người phụ trách, số đơn cần khớp sản phẩm)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["marketplaces_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Ngắt kết nối shop (giữ đơn đã về)
+         * @description Quyền cần có: `integration:configure`
+         */
+        delete: operations["marketplaces_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Chọn kho sàn (chi nhánh), người phụ trách đơn sàn, bật đẩy tồn kho
+         * @description Quyền cần có: `integration:configure`
+         */
+        patch: operations["marketplaces_update"];
+        trace?: never;
+    };
+    "/api/v1/marketplaces/{id}/mock-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shop giả lập: tạo một đơn sàn giả và nhận như webhook
+         * @description Quyền cần có: `order:write`
+         */
+        post: operations["marketplaces_mockOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kéo bù đơn đổi trong 1 giờ qua và lấy lại danh sách sản phẩm sàn
+         * @description Quyền cần có: `order:write`
+         */
+        post: operations["marketplaces_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/connect/{adapter}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * URL uỷ quyền shop Shopee/TikTok Shop (cần nhập app đối tác ở trang Tích hợp trước)
+         * @description Quyền cần có: `integration:configure`
+         */
+        get: operations["marketplaces_connect"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sản phẩm sàn và sản phẩm CRM đã khớp
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["marketplaces_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Chọn tay sản phẩm CRM cho sản phẩm sàn; đơn đang chờ khớp được xử lý lại
+         * @description Quyền cần có: `product:manage`
+         */
+        patch: operations["marketplaces_match"];
+        trace?: never;
+    };
+    "/api/v1/marketplaces/mock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bật shop sàn giả lập (để thử luồng đơn sàn khi chưa có app đối tác)
+         * @description Quyền cần có: `integration:configure`
+         */
+        post: operations["marketplaces_connectMock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/oauth/{adapter}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** callback */
+        get: operations["marketplaceOAuth_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Đơn sàn đã nhận (lọc shop, cần khớp sản phẩm, trạng thái sàn)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["marketplaces_orders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/extension": {
         parameters: {
             query?: never;
@@ -9268,7 +9469,7 @@ export interface operations {
                     /** @enum {string} */
                     gender?: "male" | "female" | "other";
                     /** @enum {string} */
-                    source?: "manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store";
+                    source?: "manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store" | "shopee" | "tiktok_shop";
                     /** Format: uuid */
                     companyId?: string;
                 };
@@ -9345,7 +9546,7 @@ export interface operations {
                     address?: string | null;
                     birthday?: string | null;
                     gender?: ("male" | "female" | "other") | null;
-                    source?: ("manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store") | null;
+                    source?: ("manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store" | "shopee" | "tiktok_shop") | null;
                     companyId?: string | null;
                 };
             };
@@ -12915,6 +13116,367 @@ export interface operations {
             };
         };
     };
+    marketplaces_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    branchId?: string | null;
+                    ownerId?: string | null;
+                    pushStock?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_mockOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    unmatched?: boolean;
+                    /** @enum {string} */
+                    status?: "pending" | "confirmed" | "shipping" | "completed" | "cancelled" | "returned";
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_items: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                shopId?: string;
+                unmatched?: "1" | "true";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    productId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_connectMock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    platform: "shopee" | "tiktok_shop";
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaceOAuth_callback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_orders: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                shopId?: string;
+                needsMatching?: "1" | "true";
+                status?: "pending" | "confirmed" | "shipping" | "completed" | "cancelled" | "returned";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     calls_myExtension: {
         parameters: {
             query?: never;
@@ -13279,7 +13841,7 @@ export interface operations {
                 status?: string;
                 paymentStatus?: "unpaid" | "partial" | "paid" | "overpaid" | "due";
                 contactId?: string;
-                source?: "manual" | "chat" | "lead" | "deal" | "quote" | "api";
+                source?: "manual" | "chat" | "lead" | "deal" | "quote" | "api" | "shopee" | "tiktok_shop";
                 owner?: string;
                 branchId?: string;
                 from?: string;
@@ -18072,7 +18634,7 @@ export interface operations {
                      * @default manual
                      * @enum {string}
                      */
-                    channel?: "manual" | "chat" | "phone" | "email" | "sms" | "web";
+                    channel?: "manual" | "chat" | "phone" | "email" | "sms" | "web" | "marketplace";
                     /** @default [] */
                     tags?: string[];
                 };
