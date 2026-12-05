@@ -38,6 +38,7 @@ const SalesReports = lazy(() => import('./pages/sales/Reports'))
 const Orders = lazy(() => import('./pages/Orders'))
 const Quotes = lazy(() => import('./pages/orders/Quotes'))
 const Payments = lazy(() => import('./pages/payments/Payments'))
+const Invoices = lazy(() => import('./pages/invoices/Invoices'))
 const OrderPrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ default: m.OrderPrint })))
 const QuotePrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ default: m.QuotePrint })))
 const Products = lazy(() => import('./pages/Products'))
@@ -196,6 +197,7 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
       { key: '/sales/quotes', label: 'Báo giá' },
       { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
       ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
+      ...(has('invoice:view') ? [{ key: '/invoices', label: 'Hoá đơn điện tử' }] : []),
     ] }] : []),
     ...(has('ticket:read') ? [{ key: '/tickets', icon: <CustomerServiceOutlined />, label: 'Ticket CSKH' }] : []),
     ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }, { key: '/calendar', icon: <CalendarOutlined />, label: 'Lịch hẹn' }] : []),
@@ -371,6 +373,7 @@ export default function App() {
               <Route path="/orders" element={<RequirePerm any={['order:read']}><Orders /></RequirePerm>} />
               <Route path="/sales/quotes" element={<RequirePerm any={['order:read']}><Quotes /></RequirePerm>} />
               <Route path="/payments" element={<RequirePerm any={['payment:read']}><Payments /></RequirePerm>} />
+              <Route path="/invoices" element={<RequirePerm any={['invoice:view']}><Invoices /></RequirePerm>} />
               <Route path="/products" element={<RequirePerm any={['order:read']}><Products /></RequirePerm>} />
               <Route path="/tickets" element={<RequirePerm any={['ticket:read']}><Tickets /></RequirePerm>} />
               <Route path="/ask" element={<RequirePerm any={['report:read']}><Ask /></RequirePerm>} />

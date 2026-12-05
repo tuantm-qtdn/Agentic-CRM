@@ -15,3 +15,4 @@ export * from './inbox-assist';
 export * from './customer-notify';
 export * from './sms-sender';
 export * from './email-sender';
+export * from './invoice-issuer';

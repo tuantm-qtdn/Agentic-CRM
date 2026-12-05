@@ -6,6 +6,7 @@ import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
 import { dt, num, numInputProps, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, StatusTag, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
+import { OrderInvoiceBlock } from '../invoices/InvoiceDrawer'
 import { LinesEditor, linesFrom, TotalsBlock, totalsOf, type LinesValue } from './LinesEditor'
 import { METHOD_LABEL, PaymentQrModal, RecordPaymentModal, RefundModal } from '../payments/PaymentModals'
 
@@ -116,6 +117,7 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
         {o.status !== 'draft' && <Descriptions size="small" column={2} style={{ marginTop: 8 }} items={[
           { key: 'p', label: 'Đã thu', children: vnd(o.paid_vnd) }, { key: 'd', label: 'Còn phải thu', children: <b className="order-due">{vnd(o.due_vnd)}</b> },
         ]} />}
+        <OrderInvoiceBlock order={o} onChanged={onChanged} />
         {o.payments?.length > 0 && <>
           <Typography.Title level={5} style={{ marginTop: 16 }}>Thanh toán</Typography.Title>
           <Table size="small" rowKey="id" pagination={false} dataSource={o.payments} className="order-payments" columns={[

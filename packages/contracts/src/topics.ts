@@ -28,6 +28,12 @@ export const Topics = {
   PaymentFailed: 'payment.txn.failed.v1',
   PaymentRefunded: 'payment.txn.refunded.v1',
   /** Tiền về tài khoản nhưng chưa khớp được đơn (cần nhân viên xử lý) */
+  /** M12a: hoá đơn điện tử đã phát hành, lỗi, cần điều chỉnh (hoàn tiền, huỷ đơn sau khi đã có hoá đơn) */
+  InvoiceIssued: 'invoice.document.issued.v1',
+  InvoiceFailed: 'invoice.document.failed.v1',
+  InvoiceAdjustmentRequested: 'invoice.document.adjustment_requested.v1',
+  /** Cửa hàng chọn tự phát hành khi thu đủ: worker gọi nhà cung cấp hoá đơn */
+  InvoiceIssueRequested: 'invoice.document.issue_requested.v1',
   BankTransactionUnmatched: 'payment.bank_txn.unmatched.v1',
   VoiceCallStarted: 'voice.call.started.v1',
   VoiceCallEnded: 'voice.call.ended.v1',

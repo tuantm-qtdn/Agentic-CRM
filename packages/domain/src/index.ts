@@ -54,3 +54,4 @@ export * from './campaigns';
 export * from './surveys';
 export * from './tickets';
 export * from './analytics';
+export * from './invoices';
