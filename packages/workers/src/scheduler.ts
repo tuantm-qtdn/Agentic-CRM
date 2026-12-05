@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { inCampaignWindow, runCampaigns, autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepTicketSla, sweepWorkReminders, weeklyInsightDigest, tenantsNeedingWorkSweep } from '@crm/domain';
+import { inCampaignWindow, runCampaigns, autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepStaleRingingCalls, sweepTicketSla, sweepWorkReminders, weeklyInsightDigest, tenantsNeedingWorkSweep } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -77,6 +77,11 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424251) as ok`.execute(tx);
       if (lock.rows[0]?.ok) await sweepAllTicketSla(db, log);
     });
+    // Cuộc gọi đổ chuông quá 2 phút không có sự kiện mới: tính là nhỡ, tạo việc gọi lại
+    await db.transaction().execute(async (tx) => {
+      const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424253) as ok`.execute(tx);
+      if (lock.rows[0]?.ok) await sweepAllStaleCalls(db, log);
+    });
     const now = vnNow();
     // A3 nhắc việc: một lần mỗi ngày từ 8 giờ (quét lại cũng không tạo trùng việc)
     if (now.hour >= REMINDER_HOUR && remindedDay !== now.day) {
@@ -134,6 +139,20 @@ export async function sendWeeklyDigests(db: Db, log: Logger, now = new Date()) {
   }
   if (sent) log.info({ sent }, 'A7 đã gửi báo cáo tuần');
   return { sent };
+}
+
+/** Cửa hàng có cuộc gọi đổ chuông quá 2 phút không có sự kiện mới, rồi đánh dấu nhỡ trong transaction có RLS. */
+export async function sweepAllStaleCalls(db: Db, log: Logger, now = new Date()) {
+  const cutoff = new Date(now.getTime() - 2 * 60_000);
+  const tenants = await withSystem(db, (tx) => tx.selectFrom('calls').select('tenant_id').distinct()
+    .where('status', '=', 'ringing').where('external_id', 'is not', null).where('updated_at', '<', cutoff).execute());
+  let missed = 0;
+  for (const t of tenants) {
+    try { missed += (await withTenant(db, t.tenant_id, (tx) => sweepStaleRingingCalls(tx, t.tenant_id, now))).missed; }
+    catch (err) { log.error({ err, tenantId: t.tenant_id }, 'quét cuộc gọi treo lỗi'); }
+  }
+  if (missed) log.info({ missed }, 'cuộc gọi đổ chuông không có sự kiện, tính là nhỡ');
+  return { missed };
 }
 
 /** Cửa hàng có ticket đang mở đã quá một mốc SLA, rồi quét từng cửa hàng trong transaction có RLS. */

@@ -12,7 +12,7 @@ type Preview = { batchId: string; total: number; items: { table: string; label: 
 
 const COUNT_LABEL: Record<string, string> = {
   contacts: 'Khách hàng', leads: 'Lead', deals: 'Cơ hội', orders: 'Đơn hàng', quotes: 'Báo giá', conversations: 'Hội thoại', products: 'Sản phẩm',
-  tasks: 'Việc, lịch hẹn', users: 'Nhân viên mẫu', branches: 'Chi nhánh mẫu',
+  tasks: 'Công việc', appointments: 'Lịch hẹn', users: 'Nhân viên mẫu', branches: 'Chi nhánh mẫu',
 }
 
 /** Trạng thái dữ liệu mẫu, tải lại khi có sự kiện "sample-changed" (nạp hoặc xóa ở trang khác). */

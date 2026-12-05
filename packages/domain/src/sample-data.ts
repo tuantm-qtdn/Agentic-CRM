@@ -337,23 +337,45 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
       ref: tk.deal && deal[tk.deal] ? { type: 'deal', id: deal[tk.deal]! } : tk.lead && lead[tk.lead] ? { type: 'lead', id: lead[tk.lead]! } : undefined });
   }
   const contactName = async (id: string) => (await tx.selectFrom('contacts').select('full_name').where('id', '=', id).executeTakeFirstOrThrow()).full_name;
+  // Lịch hẹn mẫu (M7): ghi vào bảng appointments để hiện ở trang Lịch hẹn theo từng nhân viên.
+  // Lịch đã qua: Xong hoặc Không đến; lịch tới: Đã đặt. Xóa mẫu thì xóa theo khách (contact_id), gồm cả tin nhắc khách.
+  const typeMinutes = new Map((await tx.selectFrom('task_types').select(['code', 'default_minutes']).where('tenant_id', '=', tenantId).execute()).map((t) => [t.code, t.default_minutes]));
+  const addAppointment = async (p: { type?: string; contact: string; staff: string | null; starts: Date; note?: string; noShow?: boolean }) => {
+    const id = rec('appointments', newId());
+    const typeName = (p.type && taskTypes.get(p.type)) ?? 'Lịch hẹn';
+    const minutes = (p.type && typeMinutes.get(p.type)) || 60;
+    const past = p.starts.getTime() + minutes * 60_000 < Date.now();
+    const status = !past ? 'booked' : p.noShow ? 'no_show' : 'done';
+    await tx.insertInto('appointments').values({
+      tenant_id: tenantId, id, type_id: (p.type && typeIds.get(p.type)) ?? null, contact_id: p.contact, staff_id: p.staff, branch_id: firstBranch,
+      title: `${typeName}: ${await contactName(p.contact)}`.slice(0, 200), starts_at: p.starts, ends_at: new Date(p.starts.getTime() + minutes * 60_000),
+      status, note: p.note ?? null, source: 'system', ref_type: null, ref_id: null, outcome: null, cancel_reason: null, created_by: null,
+      ...(status === 'done' && { checked_in_at: p.starts, completed_at: new Date(p.starts.getTime() + minutes * 60_000) }),
+    }).execute();
+  };
+  const apptType = pack.taskTypes.find((tt) => tt.appointment)?.key;
   for (const a of s.appointments ?? []) {
     const cid = a.contact ? contact[a.contact] : a.fromLead ? leadContact[a.fromLead] : undefined;
-    const name = cid ? await contactName(cid) : 'khách';
-    await addTask({ title: `${taskTypes.get(a.type) ?? 'Lịch hẹn'}: ${name}${a.note ? ` (${a.note})` : ''}`, kind: 'appointment', type: a.type, contact: cid ?? null, assignee: uid(a.staff) ?? null,
-      due: at(a.day, a.time), done: a.status === 'done' || a.status === 'completed' });
+    if (!cid) continue;
+    await addAppointment({ type: a.type ?? apptType, contact: cid, staff: uid(a.staff) ?? null, starts: at(a.day, a.time), note: a.note, noShow: a.status === 'no_show' });
   }
   if (s.generatedAppointments && generated.length) {
     const g = s.generatedAppointments;
     const staff = s.users.filter((u) => u.role === 'sales' || u.role === 'support').map((u) => user[u.ref]!);
-    const appointmentType = pack.taskTypes.find((tt) => tt.appointment);
     const [h0] = g.workHours[0].split(':').map(Number);
     const [h1] = g.workHours[1].split(':').map(Number);
+    // Mỗi nhân viên một giờ trống riêng để không chồng lịch; vài lịch hôm nay để trang Lịch có việc ngay
+    const busy = new Set<string>();
     for (let i = 0; i < g.count && staff.length; i++) {
-      const day = r.int(g.daysRange[0], g.daysRange[1]);
-      const cid = r.pick(generated);
-      await addTask({ title: `${appointmentType?.name ?? 'Lịch hẹn'}: ${await contactName(cid)}`, kind: 'appointment', type: appointmentType?.key, contact: cid, assignee: r.pick(staff),
-        due: at(day, `${String(r.int(h0!, h1! - 1)).padStart(2, '0')}:${r.next() < 0.5 ? '00' : '30'}`), done: day < 0 && r.next() > g.noShowShare });
+      const day = i < Math.min(4, g.count) ? 0 : r.int(g.daysRange[0], g.daysRange[1]);
+      const who = r.pick(staff);
+      let time = '';
+      for (let k = 0; k < 8; k++) {
+        time = `${String(r.int(h0!, h1! - 1)).padStart(2, '0')}:${r.next() < 0.5 ? '00' : '30'}`;
+        if (!busy.has(`${who}|${day}|${time}`)) break;
+      }
+      busy.add(`${who}|${day}|${time}`);
+      await addAppointment({ type: apptType, contact: r.pick(generated), staff: who, starts: at(day, time), noShow: r.next() < g.noShowShare });
     }
   }
 

@@ -121,6 +121,25 @@ export async function recordCallEvent(tx: Tx, tenantId: string, adapter: string,
   return getCallRow(tx, callId);
 }
 
+/** Đổ chuông quá số phút này mà tổng đài không gửi thêm sự kiện thì coi là nhỡ */
+export const STALE_RINGING_MINUTES = 2;
+
+/**
+ * Cuộc gọi đang đổ chuông mà tổng đài không gửi tiếp sự kiện (mất kết nối, webhook lỗi) quá 2 phút: đánh dấu nhỡ
+ * như một cuộc nhỡ bình thường (ghi dòng thời gian, tạo việc gọi lại) để popup không treo mãi và khách không bị bỏ sót.
+ */
+export async function sweepStaleRingingCalls(tx: Tx, tenantId: string, now = new Date()) {
+  const stale = await tx.selectFrom('calls').select(['adapter', 'external_id', 'customer_phone', 'direction', 'extension'])
+    .where('status', '=', 'ringing').where('external_id', 'is not', null)
+    .where('updated_at', '<', new Date(now.getTime() - STALE_RINGING_MINUTES * 60_000)).limit(200).execute();
+  for (const c of stale) {
+    await recordCallEvent(tx, tenantId, c.adapter, {
+      type: 'missed', callId: c.external_id!, from: c.customer_phone, to: c.extension ?? '', direction: c.direction as 'inbound' | 'outbound', at: now.toISOString(),
+    }, { type: 'system', id: 'call-sweeper' });
+  }
+  return { missed: stale.length };
+}
+
 const statusOf = (t: CallEvent['type']) => (t === 'started' ? 'ringing' : t);
 
 export function fmtDuration(sec: number) {
@@ -288,7 +307,11 @@ export async function liveCalls(tx: Tx, userId: string, now = new Date()) {
       eb.and([eb('calls.status', '=', 'answered'), eb('calls.answered_at', '>', new Date(now.getTime() - 2 * 3_600_000))]),
       eb.and([eb('calls.status', '!=', 'answered'), eb('calls.started_at', '>', new Date(now.getTime() - 10 * 60_000))]),
     ]))
-    .where((eb) => eb.or([eb('calls.user_id', '=', userId), eb.and([eb('calls.user_id', 'is', null), eb('calls.direction', '=', 'inbound')])]))
+    // Cuộc gọi đến chưa gán máy nhánh chỉ hiện cho người có máy nhánh (kế toán, quản trị không nghe máy thì không bị làm phiền)
+    .where((eb) => eb.or([eb('calls.user_id', '=', userId), eb.and([
+      eb('calls.user_id', 'is', null), eb('calls.direction', '=', 'inbound'),
+      eb.exists(eb.selectFrom('users').select('users.id').where('users.id', '=', userId).where('users.extension', 'is not', null)),
+    ])]))
     .orderBy('calls.started_at', 'desc').limit(5).execute();
 }
 

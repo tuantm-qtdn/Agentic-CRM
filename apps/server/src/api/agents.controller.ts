@@ -40,6 +40,16 @@ const SearchBody = z.object({ q: z.string().trim().min(1).max(500) });
 export class AgentsController extends TenantController {
   constructor(@Inject(DB) db: Db, @Inject(INTEGRATIONS) private readonly integrations: IntegrationRegistry, @Inject(LLM) private readonly llm: ChatGateway) { super(db); }
 
+  /** Agent nào đang bật (mọi nhân viên đọc được) để giao diện khóa nút AI khi agent tắt thay vì báo lỗi */
+  @Get('agents/enabled')
+  @ApiDoc({ summary: 'Trạng thái bật/tắt của các agent (dùng để hiện hoặc khóa nút AI)' })
+  enabled(@Auth() p: Principal) {
+    return this.tx(p, async (tx) => {
+      const rows = await tx.selectFrom('agent_configs').select(['agent_key', 'autonomy']).execute();
+      return Object.fromEntries(rows.map((r) => [r.agent_key, r.autonomy !== 'off'])) as Record<string, boolean>;
+    });
+  }
+
   @Get('agents') @RequirePermission('agent:read_logs')
   @ApiDoc({ summary: 'Cấu hình các agent, kèm danh sách công cụ và mức dùng token tháng này' })
   configs(@Auth() p: Principal) {

@@ -72,6 +72,18 @@ async function seedTenantDefaults(tx: Tx, tenantId: string) {
   ).execute();
 }
 
+/** Agent bật sẵn ở mức nháp (người duyệt) cho cửa hàng tạo kèm dữ liệu mẫu, để thử ngay Trợ lý nhân viên và Hỏi đáp số liệu */
+export const TRIAL_AGENTS = ['copilot', 'analytics'] as const;
+
+/** Bật các agent dùng thử ở mức nháp; agent chủ đã cấu hình (khác "tắt") thì giữ nguyên. */
+export async function enableTrialAgents(tx: Tx, tenantId: string, actor: Actor) {
+  const rows = await tx.updateTable('agent_configs').set({ autonomy: 'draft', updated_at: new Date() })
+    .where('tenant_id', '=', tenantId).where('agent_key', 'in', [...TRIAL_AGENTS]).where('autonomy', '=', 'off')
+    .returning(['agent_key']).execute();
+  if (rows.length) await audit(tx, tenantId, actor, 'agent.trial_enable', 'agent_configs', tenantId, null, { agents: rows.map((r) => r.agent_key), autonomy: 'draft' });
+  return { enabled: rows.map((r) => r.agent_key) };
+}
+
 // ---------- Cài đặt cửa hàng ----------
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
