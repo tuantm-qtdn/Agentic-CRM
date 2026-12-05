@@ -5,7 +5,7 @@ export const Permissions = [
   'contact:read', 'contact:write', 'contact:delete', 'contact:export', 'contact:import', 'contact:merge', 'segment:manage',
   'lead:read', 'lead:write', 'deal:read', 'deal:write',
   'order:read', 'order:write', 'product:manage', 'payment:read', 'payment:record', 'payment:refund',
-  'conversation:read', 'conversation:reply',
+  'conversation:read', 'conversation:reply', 'conversation:manage',
   'task:read', 'task:write',
   'agent:configure', 'agent:approve', 'agent:read_logs',
   'workflow:read', 'workflow:manage', 'workflow:publish', 'workflow:run',

@@ -8,6 +8,8 @@ export const Topics = {
   MessageSendRequested: 'conversation.message.send.requested.v1',
   MessageSent: 'conversation.message.sent.v1',
   MessageFailed: 'conversation.message.failed.v1',
+  /** Hội thoại được giao, chuyển, tiếp quản, trả lại AI, đóng, mở lại, gắn nhãn, ghi chú, quá hạn (data.change) */
+  ConversationUpdated: 'conversation.thread.updated.v1',
   ContactChanged: 'crm.contact.changed.v1',
   ContactMerged: 'crm.contact.merged.v1',
   LeadCreated: 'sales.lead.created.v1',

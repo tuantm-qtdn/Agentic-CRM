@@ -1,18 +1,21 @@
-import { useState } from 'react'
-import { Alert, Badge, Button, Card, Empty, Image, Input, Space, Spin, Tag, Tooltip, Typography, Upload } from 'antd'
-import { SendOutlined, ExperimentOutlined, PaperClipOutlined, ClockCircleOutlined, CheckOutlined, EyeOutlined, ExclamationCircleOutlined, CloseOutlined } from '@ant-design/icons'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Alert, Badge, Button, Card, Drawer, Empty, Grid, Image, Input, Popconfirm, Select, Space, Spin, Switch, Tabs, Tag, Tooltip, Typography } from 'antd'
+import {
+  ArrowLeftOutlined, CheckOutlined, ClockCircleOutlined, ExclamationCircleOutlined, ExperimentOutlined, EyeOutlined, IdcardOutlined, PaperClipOutlined,
+  RobotOutlined, SettingOutlined, UserOutlined,
+} from '@ant-design/icons'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
 import { PageTitle } from '../components/common'
 import { CHANNEL_LABEL, CONV_STATUS, dt, StatusTag } from '../format'
 import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
+import { Composer } from './inbox/Composer'
+import { CustomerPanel } from './inbox/CustomerPanel'
+import type { Att, Canned, Conv, Detail, Label, Msg, People } from './inbox/types'
 
-type Conv = { id: string; channel: string; status: string; last_message_at: string; full_name: string; contact_id: string; account_name: string | null }
-type Att = { type: string; url?: string; name?: string; size?: number; lat?: number; lng?: number }
-type Msg = { id: string; direction: 'in' | 'out'; sender_type: string; text: string; status: string; created_at: string; kind?: string; attachments?: Att[]; error?: string | null }
-type Detail = { id: string; window: { open: boolean; until: string | null; humanAgent: boolean }; account: { name: string; status: string; last_error: string | null } | null }
+const SENDER: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống' }
 const LABEL: Record<string, string> = { ...CHANNEL_LABEL, webchat: 'Webchat' }
 
 /** Ảnh, tệp, vị trí, sticker trong tin nhắn (link từ kênh hoặc link tệp đã ký của CRM). */
@@ -29,106 +32,193 @@ function Attachments({ items }: { items?: Att[] }) {
 
 /** Trạng thái tin gửi đi: chờ gửi, đã gửi, đã xem, lỗi (kèm lý do). */
 function StatusIcon({ m }: { m: Msg }) {
-  if (m.direction !== 'out' || m.status === 'draft') return null
+  if (m.direction !== 'out' || m.status === 'draft' || m.status === 'internal') return null
   if (m.status === 'queued') return <Tooltip title="Đang gửi"><ClockCircleOutlined /></Tooltip>
   if (m.status === 'seen') return <Tooltip title="Khách đã xem"><EyeOutlined /></Tooltip>
   if (m.status === 'failed') return <Tooltip title={m.error ?? 'Gửi lỗi'}><ExclamationCircleOutlined style={{ color: '#ff7875' }} /></Tooltip>
   return <Tooltip title="Đã gửi"><CheckOutlined /></Tooltip>
 }
-const SENDER: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống' }
 
-/** Hộp thư hợp nhất: AI agent trả lời hoặc soạn nháp, nhân viên duyệt nháp hoặc tiếp quản. */
+const overdue = (c: { response_due_at: string | null }) => !!c.response_due_at && new Date(c.response_due_at).getTime() <= Date.now()
+
+/**
+ * Hộp thư hợp nhất (M4): danh sách có tab Của tôi / Chưa giao / Tất cả và bộ lọc; luồng chat với ghi chú nội bộ, trả lời mẫu, tệp;
+ * cột khách bên phải. Trên điện thoại: danh sách và chat là hai màn, cột khách mở thành ngăn kéo.
+ */
 export default function Inbox() {
   const { me } = useAuth()
   const reply = can(me, 'conversation:reply')
-  const convs = useLoad<Conv[]>('/conversations')
-  const [sel, setSel] = useState<string>()
-  const msgs = useLoad<Msg[]>(sel ? `/conversations/${sel}/messages` : null)
+  const manage = can(me, 'conversation:manage')
+  const screens = Grid.useBreakpoint()
+  const wide = !!screens.xl
+  const narrow = !screens.lg
+  const [sp, setSp] = useSearchParams()
+  const sel = sp.get('c') ?? undefined
+  const setSel = (id?: string) => setSp((p) => { const n = new URLSearchParams(p); if (id) n.set('c', id); else n.delete('c'); return n }, { replace: true })
+
+  const [tab, setTab] = useState<'mine' | 'unassigned' | 'all'>('all')
+  const [filters, setFilters] = useState<{ status: string; channel?: string; labelId?: string; unread?: boolean; overdue?: boolean; q?: string }>({ status: 'active' })
+  const [q, setQ] = useState('')
+  const params = useMemo(() => ({ tab, ...filters, unread: filters.unread ? 'true' : undefined, overdue: filters.overdue ? 'true' : undefined }), [tab, filters])
+  const convs = useLoad<{ items: Conv[]; nextBefore: string | null }>('/conversations', params)
+  const [more, setMore] = useState<Conv[]>([])
+  const [moreCursor, setMoreCursor] = useState<string | null>(null)
+  useEffect(() => { setMore([]); setMoreCursor(convs.data?.nextBefore ?? null) }, [convs.data])
+  const counts = useLoad<{ mineUnread: number; unassigned: number; overdue: number }>('/inbox/counts')
+  const labels = useLoad<Label[]>('/inbox/labels')
+  const people = useLoad<People>('/inbox/people')
+  const canned = useLoad<Canned[]>('/inbox/canned')
   const detail = useLoad<Detail>(sel ? `/conversations/${sel}` : null)
-  const [text, setText] = useState('')
-  const [files, setFiles] = useState<{ id: string; name: string }[]>([])
-  const [sending, setSending] = useState(false)
+  const msgs = useLoad<Msg[]>(sel ? `/conversations/${sel}/messages` : null)
+  const [draft, setDraft] = useState('')
+  const [panel, setPanel] = useState(false)
   const [sim, setSim] = useState('Shop ơi kem chống nắng giá bao nhiêu?')
-  const refresh = () => { void convs.reload(); void msgs.reload(); void detail.reload() }
+
+  const refresh = () => { void convs.reload(); void counts.reload(); void msgs.reload(); void detail.reload() }
   useRealtime((e) => { if (e.type.startsWith('conversation.') || e.type.startsWith('message.')) refresh() })
-  const act = (p: Promise<any>, ok?: string) => call(p, ok).then((r) => { setTimeout(refresh, 400); return r })
-  const cur = convs.data?.find((c) => c.id === sel)
-  const win = detail.data?.id === sel ? detail.data?.window : undefined
-  const locked = win ? !win.open : false
-  const send = async () => {
-    if (!cur || (!text.trim() && !files.length)) return
-    setSending(true)
-    const r = await act(api.post(`/conversations/${cur.id}/reply`, { text: text.trim(), attachmentIds: files.map((f) => f.id) }))
-    setSending(false)
-    if (r) { setText(''); setFiles([]) }
+  const act = (p: Promise<any>, ok?: string) => call(p, ok).then((r) => { setTimeout(refresh, 300); return r })
+
+  // Mở hội thoại thì đánh dấu đã đọc (cả khi có tin mới trong lúc đang xem)
+  const lastId = msgs.data?.[msgs.data.length - 1]?.id
+  useEffect(() => { if (sel && lastId) void api.post(`/conversations/${sel}/read`).then(() => { void counts.reload(); void convs.reload() }).catch(() => undefined) }, [sel, lastId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDraft('') }, [sel])
+
+  const list = [...(convs.data?.items ?? []), ...more]
+  const cur = detail.data?.id === sel ? detail.data : undefined
+  const locked = cur ? !cur.window.open : false
+  const loadMore = async () => {
+    if (!moreCursor) return
+    const r = await call(api.get('/conversations', { params: { ...params, before: moreCursor } }))
+    if (r) { setMore((m) => [...m, ...r.items]); setMoreCursor(r.nextBefore) }
   }
+
+  const listCol = (
+    <Card size="small" styles={{ body: { padding: 0 } }} className="inbox-list">
+      <Tabs size="small" activeKey={tab} onChange={(k) => setTab(k as typeof tab)} style={{ padding: '0 12px' }} items={[
+        { key: 'mine', label: <span>Của tôi {counts.data?.mineUnread ? <Badge count={counts.data.mineUnread} size="small" /> : null}</span> },
+        { key: 'unassigned', label: <span>Chưa giao {counts.data?.unassigned ? <Badge count={counts.data.unassigned} size="small" color="orange" /> : null}</span> },
+        { key: 'all', label: 'Tất cả' },
+      ]} />
+      <div style={{ padding: '0 12px 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <Input.Search allowClear placeholder="Tên, SĐT, nội dung tin" value={q} onChange={(e) => setQ(e.target.value)} onSearch={(v) => setFilters((f) => ({ ...f, q: v || undefined }))} aria-label="Tìm hội thoại" />
+        <Space wrap size={6}>
+          <Select size="small" style={{ width: 120 }} value={filters.status} onChange={(status) => setFilters((f) => ({ ...f, status }))} aria-label="Trạng thái"
+            options={[{ value: 'active', label: 'Đang xử lý' }, { value: 'open', label: 'Đang mở' }, { value: 'pending', label: 'Chờ nhân viên' }, { value: 'closed', label: 'Đã đóng' }]} />
+          <Select size="small" style={{ width: 110 }} allowClear placeholder="Kênh" value={filters.channel} onChange={(channel) => setFilters((f) => ({ ...f, channel }))}
+            options={['zalo', 'messenger', 'webchat'].map((v) => ({ value: v, label: LABEL[v] ?? v }))} />
+          {(labels.data?.length ?? 0) > 0 && <Select size="small" style={{ width: 120 }} allowClear placeholder="Nhãn" value={filters.labelId} onChange={(labelId) => setFilters((f) => ({ ...f, labelId }))}
+            options={labels.data!.map((l) => ({ value: l.id, label: l.name }))} />}
+          <span style={{ fontSize: 12 }}><Switch size="small" checked={!!filters.unread} onChange={(unread) => setFilters((f) => ({ ...f, unread }))} aria-label="Chỉ chưa đọc" /> Chưa đọc</span>
+          <span style={{ fontSize: 12 }}><Switch size="small" checked={!!filters.overdue} onChange={(o) => setFilters((f) => ({ ...f, overdue: o }))} aria-label="Chỉ quá hạn" /> Quá hạn{counts.data?.overdue ? ` (${counts.data.overdue})` : ''}</span>
+        </Space>
+      </div>
+      <div style={{ maxHeight: narrow ? undefined : 'calc(100vh - 330px)', overflow: 'auto', borderTop: '1px solid var(--line2)' }}>
+        {convs.loading && !convs.data ? <Spin style={{ display: 'block', margin: 24 }} />
+          : !list.length ? <Empty style={{ margin: 24 }} description={tab === 'mine' ? 'Chưa có hội thoại nào giao cho bạn' : 'Không có hội thoại'} />
+          : <div role="list">{list.map((c) => (
+            <div key={c.id} role="listitem" className="conv-item" onClick={() => setSel(c.id)}
+              style={{ cursor: 'pointer', padding: '10px 14px', borderBottom: '1px solid var(--line2)', background: c.id === sel ? 'var(--p50)' : undefined }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                <Space size={6} style={{ minWidth: 0 }}>
+                  {c.unread > 0 ? <Badge count={c.unread} size="small" className="conv-unread" /> : null}
+                  <b style={{ fontWeight: c.unread ? 700 : 500 }}>{c.full_name}</b>
+                  <Tag style={{ marginInlineEnd: 0 }}>{c.account_name ?? LABEL[c.channel] ?? c.channel}</Tag>
+                </Space>
+                <small style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{dt(c.last_message_at).slice(0, 16)}</small>
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.preview ?? ''}</div>
+              <Space size={4} wrap style={{ marginTop: 2 }}>
+                {c.mode === 'human' ? <Tag icon={<UserOutlined />} color="blue">Nhân viên</Tag> : <Tag icon={<RobotOutlined />}>AI</Tag>}
+                {c.status === 'pending' && <Tag color="warning">Chờ nhân viên</Tag>}
+                {overdue(c) && <Tag color="error" className="conv-overdue">Quá hạn</Tag>}
+                {c.assignee_name ? <small style={{ color: 'var(--muted)' }}>{c.assignee_name}</small> : <small style={{ color: '#d46b08' }}>Chưa giao</small>}
+                {c.labels.map((l) => <Tag key={l.id} color={l.color}>{l.name}</Tag>)}
+              </Space>
+            </div>
+          ))}
+          {moreCursor && <Button type="link" block onClick={loadMore}>Tải thêm</Button>}
+          </div>}
+      </div>
+    </Card>
+  )
+
+  const chatCol = !sel ? <Card size="small"><Empty style={{ margin: 48 }} description="Chọn một hội thoại" /></Card> : (
+    <Card size="small" className="inbox-chat" styles={{ body: { display: 'flex', flexDirection: 'column', height: narrow ? 'calc(100vh - 200px)' : 'calc(100vh - 250px)' } }}
+      title={cur && <Space wrap size={6}>
+        {narrow && <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => setSel()} aria-label="Về danh sách" />}
+        <Link to={`/contacts/${cur.contact_id}`}>{list.find((c) => c.id === sel)?.full_name ?? 'Khách'}</Link>
+        <StatusTag map={CONV_STATUS} value={cur.status} />
+        {cur.mode === 'human' ? <Tag icon={<UserOutlined />} color="blue" className="conv-mode">Nhân viên xử lý</Tag> : <Tag icon={<RobotOutlined />} className="conv-mode">AI xử lý</Tag>}
+      </Space>}
+      extra={cur && <Space wrap size={6}>
+        {!wide && <Button size="small" icon={<IdcardOutlined />} onClick={() => setPanel(true)}>Khách</Button>}
+        {reply && <Select size="small" style={{ width: 170 }} className="assignee-select" placeholder="Chưa giao" allowClear value={cur.assignee_id ?? undefined}
+          disabled={!manage && !!cur.assignee_id && cur.assignee_id !== me?.userId} aria-label="Người phụ trách"
+          options={(people.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name }))} showSearch optionFilterProp="label"
+          onChange={(userId) => act(api.post(`/conversations/${cur.id}/assign`, { userId: userId ?? null }), userId ? 'Đã giao' : 'Đã bỏ giao')} />}
+        {reply && !cur.assignee_id && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/claim`), 'Đã nhận hội thoại')}>Nhận</Button>}
+        {reply && cur.mode === 'ai' && cur.status !== 'closed' && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/take-over`), 'Đã tiếp quản, AI tạm dừng')}>Tiếp quản</Button>}
+        {reply && cur.mode === 'human' && <Button size="small" icon={<RobotOutlined />} onClick={() => act(api.post(`/conversations/${cur.id}/return-to-ai`), 'Đã trả lại cho AI')}>Trả lại AI</Button>}
+        {reply && cur.status !== 'closed' && <Popconfirm title="Đóng hội thoại?" okText="Đóng" cancelText="Hủy" onConfirm={() => act(api.post(`/conversations/${cur.id}/close`), 'Đã đóng hội thoại')}>
+          <Button size="small">Đóng</Button>
+        </Popconfirm>}
+        {reply && cur.status === 'closed' && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/reopen`), 'Đã mở lại')}>Mở lại</Button>}
+      </Space>}>
+      {cur && reply && <Select mode="multiple" size="small" placeholder="Gắn nhãn" className="label-select" optionFilterProp="label" style={{ marginBottom: 8 }} value={cur.labels.map((l) => l.id)} aria-label="Nhãn hội thoại"
+        options={(labels.data ?? []).map((l) => ({ value: l.id, label: l.name }))} maxTagCount="responsive"
+        onChange={(labelIds) => act(api.put(`/conversations/${cur.id}/labels`, { labelIds }))} />}
+      {cur?.handoff_reason && cur.mode === 'human' && <Alert type="info" showIcon style={{ marginBottom: 8 }} title={`AI chuyển nhân viên: ${cur.handoff_reason}`} />}
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 2px 12px' }}>
+        {msgs.data?.map((m) => {
+          if (m.kind === 'system') return <div key={m.id} className="msg-system" style={{ alignSelf: 'center', fontSize: 12, color: 'var(--muted)' }}>{m.text} · {dt(m.created_at)}</div>
+          const note = m.kind === 'note'
+          const draftMsg = m.status === 'draft'
+          const out = m.direction === 'out'
+          return (
+            <div key={m.id} className={note ? 'msg-note' : undefined} style={{ alignSelf: out ? 'flex-end' : 'flex-start', maxWidth: '72%', padding: '8px 12px', borderRadius: 12,
+              background: note || draftMsg ? 'var(--warn-bg)' : out ? 'var(--p)' : 'var(--bg)', color: out && !draftMsg && !note ? '#fff' : 'var(--text)',
+              border: draftMsg ? '1px dashed #FAAD14' : note ? '1px solid #FAAD14' : '1px solid var(--line2)' }}>
+              {draftMsg && <Typography.Text strong style={{ display: 'block', fontSize: 12 }}>Nháp của AI (chưa gửi)</Typography.Text>}
+              {note && <Typography.Text strong style={{ display: 'block', fontSize: 12 }}>Ghi chú nội bộ (khách không thấy)</Typography.Text>}
+              <Attachments items={m.attachments} />
+              {m.text && <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>}
+              <div style={{ fontSize: 11, opacity: 0.75, marginTop: 2 }}><Space size={4}>{m.sender_name ?? SENDER[m.sender_type] ?? m.sender_type} · {dt(m.created_at)} <StatusIcon m={m} /></Space></div>
+              {m.status === 'failed' && <div className="msg-failed" style={{ fontSize: 12, marginTop: 4 }}>Không gửi được: {m.error ?? 'lỗi kênh'} {reply && <Button size="small" onClick={() => act(api.post(`/messages/${m.id}/resend`), 'Đã gửi lại')}>Gửi lại</Button>}</div>}
+              {draftMsg && reply && <Button size="small" type="primary" style={{ marginTop: 6 }} onClick={() => act(api.post(`/messages/${m.id}/send-draft`, {}), 'Đã gửi')}>Duyệt & gửi</Button>}
+            </div>
+          )
+        })}
+      </div>
+      {cur?.account && cur.account.status !== 'connected' && <Alert type="error" showIcon style={{ marginBottom: 8 }}
+        title={`Kênh ${cur.account.name} ${cur.account.status === 'error' ? 'đang lỗi' : 'đã ngắt'}: ${cur.account.last_error ?? 'kết nối lại ở trang Tích hợp'}`} />}
+      {locked && <Alert type="warning" showIcon style={{ marginBottom: 8 }} className="window-closed"
+        title="Đã quá thời hạn được nhắn cho khách trên kênh này. Chờ khách nhắn lại, hoặc liên hệ qua SMS, ZNS. Vẫn ghi chú nội bộ được." />}
+      {cur?.window.humanAgent && <Typography.Text type="secondary" style={{ fontSize: 12, marginBottom: 4 }}>Ngoài 24 giờ: tin của nhân viên gửi bằng thẻ HUMAN_AGENT (đến {dt(cur.window.until!)})</Typography.Text>}
+      {reply && cur && <Composer convId={cur.id} locked={locked} canned={canned.data ?? []} people={(people.data?.users ?? []).filter((u) => u.id !== me?.userId)}
+        value={draft} onChange={setDraft} onSent={() => setTimeout(refresh, 300)} />}
+    </Card>
+  )
+
+  const panelBody = cur && <CustomerPanel key={cur.contact_id} contactId={cur.contact_id} channel={cur.channel} onComposer={(t) => { setDraft(t); setPanel(false) }} />
 
   return (
     <>
-      <PageTitle title="Hộp thư hợp nhất" sub="Zalo OA, Facebook, web chat, tổng đài trong một màn hình"
-        extra={reply && <Space.Compact style={{ width: 460 }}>
-          <Input value={sim} onChange={(e) => setSim(e.target.value)} prefix={<ExperimentOutlined style={{ color: 'var(--muted)' }} />} />
-          <Button onClick={async () => { const r = await act(api.post('/dev/simulate-inbound', { text: sim, displayName: 'Khách demo' })); if (r?.conversationId) setSel(r.conversationId) }}>Giả lập khách nhắn</Button>
-        </Space.Compact>} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 340px) 1fr', gap: 16, minHeight: 'calc(100vh - 220px)' }}>
-        <Card size="small" styles={{ body: { padding: 0, maxHeight: 'calc(100vh - 230px)', overflow: 'auto' } }}>
-          {convs.loading && !convs.data ? <Spin style={{ display: 'block', margin: 24 }} />
-            : !convs.data?.length ? <Empty style={{ margin: 24 }} description='Chưa có hội thoại. Bấm "Giả lập khách nhắn" để thử.' />
-            : <div role="list">{convs.data.map((c) => (
-              <div key={c.id} role="listitem" className="conv-item" onClick={() => setSel(c.id)}
-                style={{ cursor: 'pointer', padding: '10px 14px', borderBottom: '1px solid var(--line2)', background: c.id === sel ? 'var(--p50)' : undefined }}>
-                <Space size={6}>{c.status === 'pending' && <Badge status="warning" />}<b>{c.full_name}</b><Tag style={{ marginInlineEnd: 0 }}>{c.account_name ?? LABEL[c.channel] ?? c.channel}</Tag></Space>
-                <div><small style={{ color: 'var(--muted)' }}>{CONV_STATUS[c.status]?.[0] ?? c.status} · {dt(c.last_message_at)}</small></div>
-              </div>
-            ))}</div>}
-        </Card>
-        <Card size="small" styles={{ body: { display: 'flex', flexDirection: 'column', height: '100%' } }}
-          title={cur && <Space><Link to={`/contacts/${cur.contact_id}`}>{cur.full_name}</Link><StatusTag map={CONV_STATUS} value={cur.status} /></Space>}
-          extra={cur && reply && <Space>
-            {cur.status !== 'closed' && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/status`, { status: 'closed' }), 'Đã đóng hội thoại')}>Đóng</Button>}
-            {cur.status !== 'open' && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/status`, { status: 'open' }), 'Đã mở lại cho AI')}>Mở lại cho AI</Button>}
-          </Space>}>
-          {!cur ? <Empty style={{ margin: 'auto' }} description="Chọn một hội thoại" /> : <>
-            <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 2px 12px', maxHeight: 'calc(100vh - 340px)' }}>
-              {msgs.data?.map((m) => {
-                const draft = m.status === 'draft'
-                const out = m.direction === 'out'
-                return (
-                  <div key={m.id} style={{ alignSelf: out ? 'flex-end' : 'flex-start', maxWidth: '72%', padding: '8px 12px', borderRadius: 12,
-                    background: draft ? 'var(--warn-bg)' : out ? 'var(--p)' : 'var(--bg)', color: out && !draft ? '#fff' : 'var(--text)',
-                    border: draft ? '1px dashed #FAAD14' : '1px solid var(--line2)' }}>
-                    {draft && <Typography.Text strong style={{ display: 'block', fontSize: 12 }}>Nháp của AI (chưa gửi)</Typography.Text>}
-                    <Attachments items={m.attachments} />
-                    {m.text && <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>}
-                    <div style={{ fontSize: 11, opacity: 0.75, marginTop: 2 }}><Space size={4}>{SENDER[m.sender_type] ?? m.sender_type} · {dt(m.created_at)} <StatusIcon m={m} /></Space></div>
-                    {m.status === 'failed' && <div className="msg-failed" style={{ fontSize: 12, marginTop: 4 }}>Không gửi được: {m.error ?? 'lỗi kênh'} {reply && <Button size="small" onClick={() => act(api.post(`/messages/${m.id}/resend`), 'Đã gửi lại')}>Gửi lại</Button>}</div>}
-                    {draft && reply && <Button size="small" type="primary" style={{ marginTop: 6 }} onClick={() => act(api.post(`/messages/${m.id}/send-draft`, {}), 'Đã gửi')}>Duyệt & gửi</Button>}
-                  </div>
-                )
-              })}
-            </div>
-            {detail.data?.account && detail.data.account.status !== 'connected' && <Alert type="error" showIcon style={{ marginBottom: 8 }}
-              title={`Kênh ${detail.data.account.name} ${detail.data.account.status === 'error' ? 'đang lỗi' : 'đã ngắt'}: ${detail.data.account.last_error ?? 'kết nối lại ở trang Tích hợp'}`} />}
-            {locked && <Alert type="warning" showIcon style={{ marginBottom: 8 }} className="window-closed"
-              title="Đã quá thời hạn được nhắn cho khách trên kênh này. Chờ khách nhắn lại, hoặc liên hệ qua SMS, ZNS." />}
-            {win?.humanAgent && <Typography.Text type="secondary" style={{ fontSize: 12, marginBottom: 4 }}>Ngoài 24 giờ: tin của nhân viên gửi bằng thẻ HUMAN_AGENT (đến {dt(win.until!)})</Typography.Text>}
-            {reply && !locked && <>
-              {files.length > 0 && <Space wrap style={{ marginBottom: 6 }}>{files.map((f) => <Tag key={f.id} closeIcon={<CloseOutlined />} onClose={() => setFiles((x) => x.filter((y) => y.id !== f.id))}><PaperClipOutlined /> {f.name}</Tag>)}</Space>}
-              <Space.Compact style={{ width: '100%' }}>
-                <Upload showUploadList={false} multiple customRequest={async ({ file, onSuccess, onError }) => {
-                  const fd = new FormData(); fd.append('file', file as File); fd.append('entity', 'conversation'); fd.append('entityId', cur.id)
-                  const r = await call(api.post('/attachments', fd))
-                  if (r) { setFiles((x) => [...x, { id: r.id, name: r.file_name }]); onSuccess?.({}) } else onError?.(new Error('upload'))
-                }}>
-                  <Button icon={<PaperClipOutlined />} aria-label="Đính kèm tệp" />
-                </Upload>
-                <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Nhập trả lời (AI sẽ nhường 30 phút sau khi nhân viên trả lời)" onPressEnter={send} />
-                <Button type="primary" className="reply-send" icon={<SendOutlined />} loading={sending} disabled={!text.trim() && !files.length} onClick={send}>Gửi</Button>
-              </Space.Compact>
-            </>}
-          </>}
-        </Card>
-      </div>
+      <PageTitle title="Hộp thư hợp nhất" sub="Zalo OA, Facebook, web chat trong một màn hình"
+        extra={<Space wrap>
+          {reply && !narrow && <Space.Compact style={{ width: 420 }}>
+            <Input value={sim} onChange={(e) => setSim(e.target.value)} prefix={<ExperimentOutlined style={{ color: 'var(--muted)' }} />} aria-label="Tin giả lập" />
+            <Button onClick={async () => { const r = await act(api.post('/dev/simulate-inbound', { text: sim, displayName: 'Khách demo' })); if (r?.conversationId) setSel(r.conversationId) }}>Giả lập khách nhắn</Button>
+          </Space.Compact>}
+          <Link to="/inbox/settings"><Button icon={<SettingOutlined />}>Cài đặt</Button></Link>
+        </Space>} />
+      {narrow ? (sel ? chatCol : listCol) : (
+        <div style={{ display: 'grid', gridTemplateColumns: wide ? 'minmax(280px, 360px) 1fr 300px' : 'minmax(280px, 340px) 1fr', gap: 16 }}>
+          {listCol}
+          {chatCol}
+          {wide && <Card size="small" title="Khách hàng" styles={{ body: { maxHeight: 'calc(100vh - 290px)', overflow: 'auto' } }}>{panelBody ?? <Empty description="Chọn một hội thoại" />}</Card>}
+        </div>
+      )}
+      <Drawer open={panel && !wide} onClose={() => setPanel(false)} title="Khách hàng" size={narrow ? 340 : 380}>{panelBody}</Drawer>
     </>
   )
 }

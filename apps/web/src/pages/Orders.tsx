@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, DatePicker, Drawer, Form, Input, Select, Space, Switch, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -16,12 +16,14 @@ import { OrderDrawer } from './orders/OrderDrawer'
 type Counts = { draft: number; confirmed: number; shipping: number; due: number; dueVnd: number }
 
 /** Tạo đơn: chọn khách, thêm hàng (giá do server tính), thông tin giao hàng. Lưu nháp hoặc tạo và xác nhận luôn. */
-function CreateOrderDrawer({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
+export function CreateOrderDrawer({ open, onClose, onCreated, contactId }: { open: boolean; onClose: () => void; onCreated: (id: string) => void; contactId?: string }) {
   const [form] = Form.useForm()
   const [lines, setLines] = useState<LinesValue>({ items: [] })
   const [ok, setOk] = useState(false)
   const [busy, setBusy] = useState<null | 'draft' | 'confirm'>(null)
   const reset = () => { form.resetFields(); setLines({ items: [] }) }
+  // Mở từ hộp thư: chọn sẵn khách của hội thoại
+  useEffect(() => { if (open && contactId) form.setFieldsValue({ contactId }) }, [open, contactId]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = async (confirm: boolean) => {
     let v: any
     try { v = await form.validateFields() } catch { return }

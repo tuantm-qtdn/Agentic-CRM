@@ -58,7 +58,7 @@ test('webchat: tạo kênh, khách nhắn từ widget trên web cửa hàng, nh�
   expect((await request.get(src!.replace(/\/files\/([^.]+)\.([^/]+)\//, '/files/$1.AAAA$2/'))).status()).toBe(404);
 
   // Widget đã tải tin thì tin chuyển "đã xem"
-  const conv = (await api.get('/conversations')).find((c: { account_name: string }) => c.account_name === name);
+  const conv = (await api.get('/conversations')).items.find((c: { account_name: string }) => c.account_name === name);
   await expect.poll(async () => (await api.get(`/conversations/${conv.id}/messages`)).find((m: { text: string }) => m.text === `Dạ còn ạ ${tag}`)?.status, { timeout: 15_000 }).toBe('seen');
 
   // Mã nhúng sai thì từ chối
