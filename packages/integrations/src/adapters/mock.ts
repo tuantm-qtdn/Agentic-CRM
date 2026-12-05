@@ -40,8 +40,19 @@ export class MockVoice implements VoiceProvider {
   readonly kind = 'voice' as const;
   readonly id = 'mock';
   readonly displayName = 'Tổng đài giả lập';
-  async clickToCall() { return { callId: randomUUID() }; }
-  parseWebhook(req: RawWebhookInput): VoiceEvent[] { return [req.body as VoiceEvent]; }
+  readonly calls: { extension: string; to: string; callId: string }[] = [];
+  /** Đặt chuỗi lỗi để giả lập tổng đài từ chối gọi */
+  failWith: string | null = null;
+  async clickToCall(_ctx: AdapterContext, p: { extension: string; to: string }) {
+    if (this.failWith) throw new Error(this.failWith);
+    const callId = `mock-${randomUUID()}`;
+    this.calls.push({ ...p, callId });
+    return { callId };
+  }
+  parseWebhook(req: RawWebhookInput): VoiceEvent[] {
+    const list = (Array.isArray(req.body) ? req.body : [req.body]) as VoiceEvent[];
+    return list.filter((e) => e?.callId && e.type).map((e) => ({ ...e, at: e.at ?? new Date().toISOString() }));
+  }
 }
 
 export class MockSms implements SmsProvider {

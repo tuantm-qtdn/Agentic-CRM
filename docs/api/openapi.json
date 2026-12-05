@@ -2442,6 +2442,505 @@
         }
       }
     },
+    "/api/v1/calls": {
+      "get": {
+        "operationId": "calls_list",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Lịch sử cuộc gọi (lọc chiều gọi, trạng thái, nhân viên, khách, thời gian; tìm theo SĐT hoặc tên)",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z_]+:(asc|desc)$"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inbound",
+                "outbound"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dialing",
+                "ringing",
+                "answered",
+                "ended",
+                "missed",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "contactId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {}
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calls/{id}": {
+      "get": {
+        "operationId": "calls_get",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Chi tiết cuộc gọi",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calls/{id}/note": {
+      "patch": {
+        "operationId": "calls_note",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Ghi kết quả và ghi chú cuộc gọi",
+        "description": "Quyền cần có: `conversation:reply`",
+        "x-permission": "conversation:reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calls/caller": {
+      "get": {
+        "operationId": "calls_caller",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Thông tin khách theo SĐT cho popup cuộc gọi",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "parameters": [
+          {
+            "name": "phone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calls/dial": {
+      "post": {
+        "operationId": "calls_dial",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Gọi ra (click-to-call): tổng đài đổ chuông máy nhánh của tôi rồi nối sang khách",
+        "description": "Quyền cần có: `conversation:reply`",
+        "x-permission": "conversation:reply",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contactId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 20
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calls/live": {
+      "get": {
+        "operationId": "calls_live",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Cuộc gọi đang diễn ra của tôi (mở lại popup sau khi tải lại trang)",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calls/setup": {
+      "get": {
+        "operationId": "calls_setup",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Tổng đài đang dùng (giả lập hay thật) và máy nhánh của tôi",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calls/simulate": {
+      "post": {
+        "operationId": "calls_simulate",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Giả lập sự kiện tổng đài (chỉ khi cửa hàng đang dùng tổng đài giả lập): cuộc gọi đến, nghe máy, kết thúc, nhỡ",
+        "description": "Quyền cần có: `conversation:reply`",
+        "x-permission": "conversation:reply",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 20
+                  },
+                  "type": {
+                    "default": "started",
+                    "type": "string",
+                    "enum": [
+                      "started",
+                      "answered",
+                      "ended",
+                      "missed"
+                    ]
+                  },
+                  "direction": {
+                    "default": "inbound",
+                    "type": "string",
+                    "enum": [
+                      "inbound",
+                      "outbound"
+                    ]
+                  },
+                  "callId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "durationSec": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400
+                  },
+                  "extension": {
+                    "type": "string",
+                    "maxLength": 20
+                  }
+                },
+                "required": [
+                  "phone"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calls/stats": {
+      "get": {
+        "operationId": "calls_stats",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Thống kê cuộc gọi theo nhân viên",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {}
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/channels": {
       "get": {
         "operationId": "channels_list",
@@ -4178,6 +4677,42 @@
         "summary": "Lịch hẹn của một khách",
         "description": "Quyền cần có: `task:read`",
         "x-permission": "task:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contacts/{id}/calls": {
+      "get": {
+        "operationId": "calls_byContact",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Lịch sử cuộc gọi của một khách",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
         "parameters": [
           {
             "name": "id",
@@ -8486,6 +9021,58 @@
         "summary": "Số lead đang mở, chưa giao, quá hạn liên hệ đầu, đã chuyển 30 ngày",
         "description": "Quyền cần có: `lead:read`",
         "x-permission": "lead:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/extension": {
+      "put": {
+        "operationId": "calls_myExtension",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Đặt máy nhánh tổng đài của tôi",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "extension": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "extension"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Thành công"
@@ -17806,6 +18393,68 @@
         "summary": "Trạng thái căn: Còn, Đang giữ chỗ, Đã cọc, Đã bán (productIds cách nhau dấu phẩy)",
         "description": "Quyền cần có: `order:read`",
         "x-permission": "order:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/extension": {
+      "put": {
+        "operationId": "calls_userExtension",
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Quản trị gán máy nhánh cho nhân viên",
+        "description": "Quyền cần có: `user:manage`",
+        "x-permission": "user:manage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "extension": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "extension"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Thành công"

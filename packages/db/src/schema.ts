@@ -28,6 +28,8 @@ export interface UsersTable extends TenantScoped {
   account_id: Generated<string | null>; team_id: Generated<string | null>; invited_by: Generated<string | null>; invite_expires_at: TsOpt;
   left_at: TsOpt; handover_to: Generated<string | null>;
   notification_prefs?: Generated<Json>; ical_token?: string | null; morning_digest_on?: ColumnType<string | null, string | null | undefined, string | null>;
+  /** M15: máy nhánh tổng đài */
+  extension?: string | null;
 }
 export interface RolesTable { tenant_id: string; key: string; name: string; description: string | null; permissions: string[]; data_scope: Generated<string>; is_system: Generated<boolean>; updated_at: Generated<Date> }
 export interface CompaniesTable extends TenantScoped {
@@ -134,6 +136,12 @@ export interface AppointmentsTable extends TenantScoped {
   type_id: string | null; contact_id: string; staff_id: string | null; branch_id: string | null; title: string; starts_at: Ts; ends_at: Ts; status: Generated<string>;
   note: string | null; source: Generated<string>; ref_type: string | null; ref_id: string | null; outcome: string | null; cancel_reason: string | null;
   checked_in_at: TsOpt; completed_at: TsOpt; staff_reminded_at: TsOpt; customer_reminders: Generated<Json>; created_by: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface CallsTable extends TenantScoped {
+  direction: string; status: Generated<string>; adapter: string; customer_phone: string;
+  external_id?: string | null; extension?: string | null; user_id?: string | null; contact_id?: string | null;
+  started_at: Generated<Date>; answered_at?: TsOpt; ended_at?: TsOpt; duration_sec?: number | null; recording_url?: string | null; outcome?: string | null; note?: string | null; error?: string | null;
+  callback_task_id?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
 }
 export interface CustomerNotificationsTable extends TenantScoped {
   contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
@@ -273,6 +281,7 @@ export interface Database {
   task_recurrences: TaskRecurrencesTable;
   appointments: AppointmentsTable;
   customer_notifications: CustomerNotificationsTable;
+  calls: CallsTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;

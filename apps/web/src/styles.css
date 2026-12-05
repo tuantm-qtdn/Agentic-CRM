@@ -386,3 +386,22 @@ h3.page-title.ant-typography { font-size: 22px; font-weight: 700; letter-spacing
 .rpt-muted { color: var(--muted); font-size: 12px; }
 .rpt-bar-track { height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 3px 0; }
 .rpt-bar { height: 100%; min-height: 8px; border-radius: 0 4px 4px 0; background: var(--ant-color-primary, #1677ff); }
+
+/* M15: popup cuộc gọi (góc dưới phải, mọi trang) */
+.call-popup { position: fixed; right: 20px; bottom: 20px; width: 340px; max-height: calc(100vh - 100px); display: flex; flex-direction: column; z-index: 1050;
+  background: var(--card, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); }
+.call-popup-head { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-bottom: 1px solid var(--border, #e5e7eb); }
+.call-popup-head > .anticon { font-size: 20px; color: var(--p); margin-top: 3px; }
+.call-popup-head small { color: var(--muted); margin-left: 4px; }
+.call-popup-body { padding: 10px 14px 14px; overflow: auto; font-size: 13px; }
+.call-who { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+.call-who small { font-weight: 400; color: var(--muted); }
+.call-sum { color: var(--muted); margin: 4px 0; }
+.call-debt { color: var(--err); font-weight: 600; margin: 4px 0; }
+.call-sec { margin-top: 8px; }
+.call-sec > b { display: block; color: var(--muted); font-weight: 600; font-size: 12px; }
+.call-sim { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border, #e5e7eb); display: flex; gap: 8px; align-items: center; }
+.call-ring { animation: call-ring 1s ease-in-out infinite; }
+@keyframes call-ring { 0%, 100% { transform: rotate(0) } 25% { transform: rotate(-15deg) } 75% { transform: rotate(15deg) } }
+@media (prefers-reduced-motion: reduce) { .call-ring { animation: none; } }
+@media (max-width: 600px) { .call-popup { left: 10px; right: 10px; width: auto; bottom: 10px; } }

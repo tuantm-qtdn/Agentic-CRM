@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withTenant, type Db, type Tx } from '@crm/db';
-import { addTimeline, findOrCreateByIdentity, markOrderPaid, markSeen, normalizeVnPhone, receiveBankTransaction, recordInbound, type MessageAttachment } from '@crm/domain';
+import { markOrderPaid, markSeen, receiveBankTransaction, recordCallEvent, recordInbound, type MessageAttachment } from '@crm/domain';
 import type { AdapterContext, AnyProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { DB, Public } from '@crm/nest-common';
@@ -41,7 +41,7 @@ export class IngestController {
       switch (adapter.kind) {
         case 'messaging': return this.messaging(tx, tenantId, adapter, c, raw);
         case 'payment': return this.payment(tx, tenantId, adapter, c, raw);
-        case 'voice': return this.voice(tx, tenantId, adapter, raw);
+        case 'voice': return this.voice(tx, tenantId, adapter, c, raw);
         case 'sms': return this.statusEvents(tx, tenantId, Topics.SmsStatus, (adapter as SmsProvider).parseWebhook(raw));
         case 'email': return this.statusEvents(tx, tenantId, Topics.EmailEvent, (adapter as EmailProvider).parseWebhook(raw));
       }
@@ -82,17 +82,14 @@ export class IngestController {
     return ack;
   }
 
-  /** Tổng đài: cuộc gọi đến/nhỡ tự ghép khách theo SĐT và ghi lên timeline; gọi nhỡ phát sự kiện để agent gọi lại/nhắn tin. */
-  private async voice(tx: Tx, tenantId: string, a: VoiceProvider, raw: RawWebhookInput) {
+  /**
+   * Tổng đài (M15): ghi lịch sử cuộc gọi, ghép khách theo SĐT và nhân viên theo máy nhánh; phát sự kiện để hiện popup;
+   * gọi nhỡ tạo việc gọi lại. Adapter có mã xác thực webhook thì kiểm tra trước.
+   */
+  private async voice(tx: Tx, tenantId: string, a: VoiceProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+    if (a.verifyWebhook && !a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai mã xác thực webhook tổng đài');
     const events = a.parseWebhook(raw);
-    const actor = { type: 'integration' as const, id: a.id };
-    for (const e of events) {
-      const phone = normalizeVnPhone(e.from) ?? e.from;
-      const { contactId } = await findOrCreateByIdentity(tx, tenantId, 'phone', phone, undefined, actor);
-      const topic = e.type === 'missed' ? Topics.VoiceCallMissed : e.type === 'ended' ? Topics.VoiceCallEnded : Topics.VoiceCallStarted;
-      await addTimeline(tx, tenantId, contactId, `call.${e.type}`, e.type === 'missed' ? `Cuộc gọi nhỡ từ ${phone}` : `Cuộc gọi ${e.type} (${e.durationSec ?? 0}s)`, actor, e.callId);
-      await enqueue(tx, topic, createEvent({ type: topic, tenantId, actor, data: { ...e, contactId } }));
-    }
+    for (const e of events) await recordCallEvent(tx, tenantId, a.id, e);
     return { received: events.length };
   }
 
