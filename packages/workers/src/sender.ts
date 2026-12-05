@@ -1,6 +1,6 @@
 import { createEvent, conversationKey, MessageSendRequestedSchema, Topics, type EventEnvelope } from '@crm/contracts';
 import { withTenant } from '@crm/db';
-import { canContact, conversationWindow, markChannelError, type MessageAttachment } from "@crm/domain";
+import { canContact, conversationWindow, isSampleContact, markChannelError, type MessageAttachment } from "@crm/domain";
 import type { MessagingProvider } from '@crm/integrations';
 import { enqueue, processOnce } from '@crm/kafka';
 import { channelAdapter, messagingFor, resolveAdapter } from './adapters';
@@ -27,6 +27,8 @@ export async function handleSendRequested(d: Pick<WorkerDeps, 'db' | 'integratio
       await enqueue(tx, Topics.MessageFailed, createEvent({ type: Topics.MessageFailed, tenantId: ev.tenantId, key: conversationKey(ev.tenantId, conv.id), data: { ...data, reason } }));
       d.log.warn({ conversationId: conv.id, reason }, 'không gửi tin');
     };
+    // S02: dữ liệu mẫu không bao giờ ra ngoài (người, workflow hay agent gửi đều chặn ở đây)
+    if (await isSampleContact(tx, ev.tenantId, conv.contact_id)) return fail('Khách mẫu: tin không gửi ra ngoài (dữ liệu mẫu)');
     // Trả lời trong hội thoại do khách chủ động nhắn là tin chăm sóc (I04); khách đã từ chối thì không gửi.
     if (!(await canContact(tx, conv.contact_id, data.channel, 'transactional'))) return fail('Khách đã từ chối nhận tin qua kênh này');
     const w = await conversationWindow(tx, conv, data.requestedBy === 'user');

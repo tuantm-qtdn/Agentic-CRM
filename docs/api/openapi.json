@@ -1991,6 +1991,10 @@
                       "furniture",
                       "clinic"
                     ]
+                  },
+                  "withSample": {
+                    "default": false,
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -3261,6 +3265,9 @@
                               "type": "string"
                             },
                             "additionalProperties": {}
+                          },
+                          "is_sample": {
+                            "type": "boolean"
                           },
                           "source": {
                             "type": [
@@ -14378,6 +14385,128 @@
           "Settings"
         ],
         "summary": "Áp bổ sung phiên bản mới của gói ngành",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sample": {
+      "get": {
+        "operationId": "settings_sample",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Cửa hàng có đang có dữ liệu mẫu không, số bản ghi theo loại, có nạp được không",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sample/clear": {
+      "post": {
+        "operationId": "settings_clearSample",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Xóa sạch dữ liệu mẫu (chỉ chủ cửa hàng)",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "total"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sample/clear-preview": {
+      "get": {
+        "operationId": "settings_previewClear",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Đếm số bản ghi sẽ xóa khi xóa dữ liệu mẫu",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sample/load": {
+      "post": {
+        "operationId": "settings_loadSample",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Nạp dữ liệu mẫu theo ngành (chỉ chủ cửa hàng)",
         "description": "Quyền cần có: `settings:manage`",
         "x-permission": "settings:manage",
         "responses": {

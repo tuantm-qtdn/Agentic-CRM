@@ -1,12 +1,14 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { permissionsOf, signDevToken, type Principal } from '@crm/auth';
 import { withSystem, withTenant, type Db } from '@crm/db';
-import { getRole, getUserProfile, industryCatalog, IndustryKey, listMemberships, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
+import { getRole, getUserProfile, industryCatalog, IndustryKey, listMemberships, loadSampleData, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
 import { ApiDoc, Auth, CONFIG, DB, NoTenant, Public, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
 
 const Membership = z.object({ tenantId: z.string().uuid(), tenantName: z.string(), tenantSlug: z.string(), userId: z.string().uuid(), role: z.string(), status: z.string() });
-const SelfSignup = SignupTenantInput.pick({ name: true, phone: true }).extend({ ownerName: z.string().trim().min(1).max(120).optional(), industry: IndustryKey.default('retail') });
+const SelfSignup = SignupTenantInput.pick({ name: true, phone: true }).extend({ ownerName: z.string().trim().min(1).max(120).optional(), industry: IndustryKey.default('retail'),
+  /** Dùng thử với dữ liệu mẫu của ngành (bật sẵn ở màn đăng ký) */
+  withSample: z.boolean().default(false) });
 
 const DevLogin = z.object({ tenantSlug: z.string().default('shop-demo'), email: z.string().email().default('chu@shop-demo.vn') });
 
@@ -59,7 +61,10 @@ export class AuthController {
     if (this.cfg.SELF_SIGNUP !== 'true') throw new ForbiddenException('Chưa mở tự đăng ký cửa hàng');
     if (!p.email || (this.cfg.OIDC_JWKS_URL && !p.emailVerified)) throw new ForbiddenException('Cần đăng nhập bằng email đã xác minh');
     const input = SelfSignup.parse(body ?? {});
-    const r = await withSystem(this.db, (tx) => signupTenant(tx, { ...input, ownerEmail: p.email!, ownerName: input.ownerName ?? p.email! }, { type: 'user', id: p.accountId ?? p.userId }));
+    const { withSample, ...rest } = input;
+    const r = await withSystem(this.db, (tx) => signupTenant(tx, { ...rest, ownerEmail: p.email!, ownerName: input.ownerName ?? p.email! }, { type: 'user', id: p.accountId ?? p.userId }));
+    // Nạp mẫu trong transaction riêng của cửa hàng mới (RLS), sau khi cửa hàng đã tạo xong
+    if (withSample && r.created && r.owner) await withTenant(this.db, r.tenant.id, (tx) => loadSampleData(tx, r.tenant.id, { type: 'user', id: r.owner!.id }));
     return { tenant: r.tenant, owner: r.owner };
   }
 

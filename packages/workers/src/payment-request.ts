@@ -1,6 +1,6 @@
 import type { Actor } from '@crm/contracts';
 import type { Tx } from '@crm/db';
-import { invalid, orderForPaymentRequest, savePaymentRequest, type DataAccess } from '@crm/domain';
+import { invalid, isSampleContact, orderForPaymentRequest, savePaymentRequest, type DataAccess } from '@crm/domain';
 import type { IntegrationRegistry, PaymentProvider } from '@crm/integrations';
 import { resolveAdapter } from './adapters';
 
@@ -18,6 +18,9 @@ export async function paymentAdapter(tx: Tx, integrations: IntegrationRegistry, 
  */
 export async function requestPayment(tx: Tx, integrations: IntegrationRegistry, tenantId: string, orderId: string, actor: Actor, opts: { access?: DataAccess; expireMinutes?: number } = {}) {
   const o = await orderForPaymentRequest(tx, orderId, opts.access);
+  // S02: đơn của khách mẫu không tạo QR thật
+  const contactId = (await tx.selectFrom('orders').select('contact_id').where('id', '=', o.id).executeTakeFirst())?.contact_id;
+  if (await isSampleContact(tx, tenantId, contactId)) throw invalid('Đơn của khách mẫu: không tạo QR thanh toán thật');
   const { adapter, ctx } = await paymentAdapter(tx, integrations, tenantId);
   let out;
   try {

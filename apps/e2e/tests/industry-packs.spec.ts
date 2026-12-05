@@ -29,3 +29,34 @@ test('tạo cửa hàng mới chọn ngành Spa: có sẵn pipeline, tên gọi,
   const api = apiAs(request, token);
   expect((await api.get('/settings/industry')).industry).toBe('retail');
 });
+
+test('dữ liệu mẫu: tạo cửa hàng nội thất kèm mẫu, thấy nhãn Mẫu và dải báo, xóa sạch thì cấu hình còn nguyên', async ({ page, request, consoleErrors: _ }) => {
+  const token = await tokenFor(request);
+  const tag = uniq();
+  await loginPage(page, token);
+  await page.goto('/new-store');
+  await page.locator('.industry-card-furniture').click();
+  await page.getByLabel('Tên cửa hàng').fill(`Nội thất ${tag}`);
+  await expect(page.getByLabel('Dùng thử với dữ liệu mẫu')).toBeChecked();
+  await page.getByRole('button', { name: 'Tạo cửa hàng' }).click();
+  await expect(page.locator('.brand-text')).toContainText(`Nội thất ${tag}`);
+  await expect(page.locator('.sample-banner')).toBeVisible();
+
+  await page.goto('/contacts');
+  await expect(page.locator('.sample-tag').first()).toBeVisible();
+
+  // Xóa và bắt đầu dùng thật: hộp xác nhận đếm rõ từng loại
+  await page.locator('.sample-banner').getByRole('button', { name: 'Xóa và bắt đầu dùng thật' }).click();
+  await expect(page.locator('.clear-preview')).toContainText('Khách hàng');
+  await page.locator('.ant-modal').getByRole('button', { name: /^Xóa \d+ bản ghi$/ }).click();
+  await expect(page.locator('.sample-banner')).toHaveCount(0);
+  await page.goto('/contacts');
+  await expect(page.locator('.sample-tag')).toHaveCount(0);
+  await expect(page.locator('.ant-table-row')).toHaveCount(0);
+  // Pipeline của ngành vẫn còn (S05)
+  await page.goto('/sales/pipeline');
+  await expect(page.getByText('Thiết kế, báo giá').first()).toBeVisible();
+  // Nạp lại được từ Cài đặt khi không còn bộ mẫu
+  await page.goto('/admin/store');
+  await expect(page.locator('.sample-card .load-sample')).toBeVisible();
+});

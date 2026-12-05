@@ -14,6 +14,7 @@ import Login from './pages/Login'
 import { ThemeToggle } from './appearance'
 import { CrumbCtx } from './crumb'
 import { useRealtime } from './realtime'
+import { SampleBanner } from './sample'
 
 const AppearanceModal = lazy(() => import('./appearanceModal'))
 
@@ -323,6 +324,7 @@ export default function App() {
       </>}
       <CrumbCtx.Provider value={setCrumbTail}>
         <main className="main">
+          <SampleBanner />
           {cur && cur.key !== '/' && (
             <div className="crumb"><a onClick={() => nav(home)}><HomeOutlined /> Trang chủ</a><RightOutlined style={{ fontSize: 9 }} />
               {cur.path.map((g: any) => <span key={g.key} style={{ display: 'contents' }}><span>{g.label}</span><RightOutlined style={{ fontSize: 9 }} /></span>)}
