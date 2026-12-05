@@ -123,7 +123,7 @@ export default function Inbox() {
                   <Button icon={<PaperClipOutlined />} aria-label="Đính kèm tệp" />
                 </Upload>
                 <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Nhập trả lời (AI sẽ nhường 30 phút sau khi nhân viên trả lời)" onPressEnter={send} />
-                <Button type="primary" icon={<SendOutlined />} loading={sending} disabled={!text.trim() && !files.length} onClick={send}>Gửi</Button>
+                <Button type="primary" className="reply-send" icon={<SendOutlined />} loading={sending} disabled={!text.trim() && !files.length} onClick={send}>Gửi</Button>
               </Space.Compact>
             </>}
           </>}

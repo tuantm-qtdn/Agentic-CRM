@@ -42,7 +42,7 @@ test('webchat: tạo kênh, khách nhắn từ widget trên web cửa hàng, nh�
   await page.locator('input[type=file]').setInputFiles({ name: 'mau.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.locator('.ant-tag', { hasText: 'mau.png' })).toBeVisible();
   await page.getByPlaceholder(/Nhập trả lời/).fill(`Dạ còn ạ ${tag}`);
-  await page.getByRole('button', { name: 'Gửi' }).click();
+  await page.locator('.reply-send').click();
   await expect(page.getByText(`Dạ còn ạ ${tag}`)).toBeVisible();
   await expect(page.locator('.ant-tag', { hasText: 'mau.png' })).toHaveCount(0);
 
