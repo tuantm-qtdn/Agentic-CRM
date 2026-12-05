@@ -112,6 +112,13 @@ export async function applyIndustryPack(tx: Tx, tenantId: string, actor: Actor):
   // Loại việc của ngành và loại mặc định (M7)
   added.taskTypes = await ensureTaskTypes(tx, tenantId);
 
+  // Giờ mở cửa theo ngành: chỉ điền khi cửa hàng chưa tự cài (chủ sửa lại ở Thông tin cửa hàng)
+  if (pack.businessHours && Object.keys(pack.businessHours).length) {
+    const cur = await tx.selectFrom('tenants').select('business_hours').where('id', '=', tenantId).executeTakeFirstOrThrow();
+    if (!Object.keys((cur.business_hours ?? {}) as object).length) {
+      await tx.updateTable('tenants').set({ business_hours: json(pack.businessHours) }).where('id', '=', tenantId).execute();
+    }
+  }
   // Số lượng lẻ theo đơn vị tính (nội thất: md, m²): chỉ thêm đơn vị cửa hàng chưa cấu hình
   if (pack.quantityDecimals && Object.keys(pack.quantityDecimals.byUnit).length) {
     const cur = await tx.selectFrom('tenants').select('commerce_settings').where('id', '=', tenantId).executeTakeFirstOrThrow();

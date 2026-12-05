@@ -106,19 +106,26 @@ export function parseQuoteDraft(text: string): QuoteDraft | null {
 
 const words = (s: string) => removeVietnameseTones(s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Tìm sản phẩm theo tên LLM trích ra: thử cả cụm, không có thì thử dần ít từ hơn; chọn tên trùng nhiều từ nhất. */
+/**
+ * Tìm sản phẩm theo tên LLM trích ra: thử cả cụm, không có thì thử dần ít từ hơn; chọn tên trùng nhiều từ nhất.
+ * Phải trùng quá nửa số từ khách hỏi (bỏ đơn vị tính), không thì coi là chưa tìm thấy để nhân viên tự thêm, tránh khớp nhầm.
+ */
 async function matchProduct(tx: Tx, name: string) {
-  const w = words(name);
+  const w = words(removeVietnameseTones(name).toLowerCase().replace(UNIT_WORDS, ' '));
+  if (!w.length) return null;
+  const want = new Set(w);
+  const score = (p: { name: string; sku: string }) => new Set(words(`${p.name} ${p.sku}`).filter((x) => want.has(x))).size;
   for (let n = w.length; n >= 1; n--) {
     const cands = await pickProducts(tx, { query: w.slice(0, n).join(' '), limit: 20 });
     if (cands.length === 0) continue;
-    const want = new Set(w);
-    const score = (p: { name: string; sku: string }) => words(`${p.name} ${p.sku}`).filter((x) => want.has(x)).length;
     const best = [...cands].sort((a, b) => score(b) - score(a) || a.name.length - b.name.length)[0]!;
+    if (score(best) * 2 <= w.length) return null;
     return { product: best, alternatives: cands.length - 1 };
   }
   return null;
 }
+/** Đơn vị đo (không dấu) bỏ khi so tên: "md", "mét dài", "m2", "m²", "mét vuông" */
+const UNIT_WORDS = /(?:^|\s)(?:met dai|met vuong|md|m2|m²)(?=\s|$)/g;
 
 /** Khách: ưu tiên khách đã chọn, rồi SĐT, rồi tên (chỉ nhận khi đúng một người khớp). */
 async function resolveContact(tx: Tx, d: QuoteDraft, contactId: string | undefined, access?: DataAccess) {

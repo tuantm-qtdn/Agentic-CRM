@@ -3,6 +3,7 @@ import { Alert, Button, Card, Empty, Input, Select, Space, Switch, Table, Tag, T
 import { BulbOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, call } from '../api'
+import { AiOffHint, useAgentOn } from '../components/AiOff'
 import { PageTitle } from '../components/common'
 import { num, vnd } from '../format'
 import { useLoad } from '../useLoad'
@@ -30,6 +31,7 @@ export default function Ask() {
   const [q, setQ] = useState(sp.get('q') ?? '')
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<Result>()
+  const aiOn = useAgentOn('analytics')
 
   const ask = async (question: string) => {
     if (question.trim().length < 3) return
@@ -51,6 +53,7 @@ export default function Ask() {
   return (
     <>
       <PageTitle title="Hỏi đáp số liệu" sub="Hỏi bằng tiếng Việt về doanh thu, đơn hàng, khách mới, lead, cơ hội, công nợ, ticket. Số liệu lấy trực tiếp từ dữ liệu cửa hàng trong phạm vi anh/chị được xem." />
+      {!aiOn && <AiOffHint agent="analytics" extra="Trong lúc tắt, câu hỏi được đọc theo từ khóa" />}
       {(insights.data?.length ?? 0) > 0 && <Card size="small" className="insights" title={<><BulbOutlined /> Cần chú ý</>} style={{ marginBottom: 12 }}>
         <Space direction="vertical" style={{ width: '100%' }}>
           {insights.data!.map((i) => <Alert key={i.key} type={SEVERITY[i.severity]} showIcon title={<Link to={i.link}>{i.title}</Link>} description={i.detail} />)}

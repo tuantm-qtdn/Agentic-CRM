@@ -4,6 +4,7 @@ import { BarChartOutlined, PlusOutlined, RobotOutlined, SettingOutlined, UserAdd
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
+import { AiOffHint, useAgentOn } from '../components/AiOff'
 import { PageTitle } from '../components/common'
 import { ListPage, useServerList, type ListColumn } from '../templates'
 import { dt, StatusTag, TASK_PRIORITY, TASK_STATUS } from '../format'
@@ -80,8 +81,9 @@ function MyTasks({ header, onOpen, edit }: { header: ReactNode; onOpen: (id: str
 function AiTaskInput({ onDone }: { onDone: () => void }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const on = useAgentOn('copilot')
   const run = async () => {
-    if (text.trim().length < 3) return
+    if (!on || text.trim().length < 3) return
     setBusy(true)
     const r = await call(api.post('/tasks/ai-draft', { text }))
     setBusy(false)
@@ -90,8 +92,11 @@ function AiTaskInput({ onDone }: { onDone: () => void }) {
     message.success(`Đã tạo việc "${r.task.title}" (${notes.join(', ')})`)
     setText(''); onDone()
   }
-  return <Input.Search className="task-ai-input" value={text} onChange={(e) => setText(e.target.value)} onSearch={run} loading={busy} maxLength={1000}
-    enterButton={<><RobotOutlined /> Nhờ AI tạo</>} placeholder="Ví dụ: gọi lại chị Lan 3h chiều mai về báo giá sofa" style={{ marginBottom: 12 }} />
+  return <>
+    {!on && <AiOffHint agent="copilot" extra="Tạm thời tạo việc bằng nút Thêm việc" />}
+    <Input.Search className="task-ai-input" value={text} onChange={(e) => setText(e.target.value)} onSearch={run} loading={busy} maxLength={1000} disabled={!on}
+      enterButton={<><RobotOutlined /> Nhờ AI tạo</>} placeholder="Ví dụ: gọi lại chị Lan 3h chiều mai về báo giá sofa" style={{ marginBottom: 12 }} />
+  </>
 }
 
 function TaskLine({ t, onOpen, onDone, edit, queue }: { t: Task; onOpen: (id: string) => void; onDone: () => void; edit: boolean; queue?: boolean }) {

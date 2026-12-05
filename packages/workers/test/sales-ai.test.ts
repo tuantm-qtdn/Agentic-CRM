@@ -23,6 +23,17 @@ describe('A4: trích báo giá từ câu lệnh (không cần DB)', () => {
     expect(parseQuoteDraft('{"items":[]}')).toBeNull();
   });
 
+  it('L5: số thập phân dấu phẩy, đơn vị md, số lượng đứng sau tên; câu lệnh nội thất 3 dòng và giảm 5%', () => {
+    expect(demo('báo giá cho anh Hùng 0912345678: tủ bếp dưới 3,25 md, mặt đá 3,25 md, 1 máy hút mùi, giảm 5%')).toMatchObject({
+      customer: 'anh Hùng', phone: '0912345678',
+      items: [{ name: 'tủ bếp dưới', quantity: 3.25, discountPct: 5 }, { name: 'mặt đá', quantity: 3.25, discountPct: 5 }, { name: 'máy hút mùi', quantity: 1, discountPct: 5 }],
+    });
+    expect(demo('báo giá cho chị Hoa: 2,5 mét dài tủ áo, sàn gỗ 12 m2, 1 bộ bàn ăn 6 ghế')!.items).toMatchObject([
+      { name: 'tủ áo', quantity: 2.5 }, { name: 'sàn gỗ', quantity: 12 }, { name: 'bàn ăn 6 ghế', quantity: 1 },
+    ]);
+    expect(quoteDraftPrompt()).toContain('dấu phẩy là dấu thập phân');
+  });
+
   it('kịch bản giả lập giữ token SĐT đã che (gateway khôi phục sau)', () => {
     expect(demo('báo giá cho chị Mai <PHONE_1>: 1 máy lọc nước')).toMatchObject({ customer: 'chị Mai', phone: '<PHONE_1>', items: [{ name: 'máy lọc nước', quantity: 1 }] });
   });
@@ -118,6 +129,21 @@ describe.skipIf(!url)('A1, A3, A4 trên dữ liệu thật (cần TEST_DATABASE_
     await expect(run((tx) => quoteFromDraft(tx, tenantId, { items: [{ name: 'tủ lạnh', quantity: 1 }] } as any, owner, { contactId }))).rejects.toThrow(/Không tìm thấy sản phẩm/);
     // Chiết khấu vượt hạn mức vẫn bị chặn như tạo tay
     await expect(run((tx) => quoteFromDraft(tx, tenantId, { items: [{ name: 'kem', quantity: 1, discountPct: 90 }] } as any, owner, { contactId }))).rejects.toThrow(/chiết khấu|Chiết khấu/);
+  });
+
+  it('L5: câu lệnh nội thất: số lẻ theo md, chọn đúng sản phẩm trùng nhiều từ nhất, dòng không khớp được liệt kê', async () => {
+    await run((tx) => updateCommerceSettings(tx, tenantId, { quantityDecimals: { md: 2 } }, owner));
+    const mk = (sku: string, name: string, unit: string, priceVnd: number) =>
+      run((tx) => createProduct(tx, tenantId, { sku: `${sku}-${suffix}`, name, unit, priceVnd, vatRate: 10, trackStock: false }, owner, { branchId: branch }));
+    const duoi = (await mk('TBD', 'Tủ bếp dưới MDF chống ẩm', 'md', 4_000_000)).id;
+    await mk('TBT', 'Tủ bếp trên Acrylic bóng gương', 'md', 3_500_000);
+    const da = (await mk('MDB', 'Mặt đá bếp granite', 'md', 2_000_000)).id;
+    const hut = (await mk('MHM', 'Máy hút mùi âm tủ 70cm', 'cái', 6_000_000)).id;
+    const d = demo('báo giá cho chị Lan 0912345678: tủ bếp dưới 3,25 md, mặt đá 3,25 md, 1 máy hút mùi, 2 ghế massage, giảm 5%');
+    const r = await run((tx) => quoteFromDraft(tx, tenantId, d!, owner, { branchId: branch }));
+    expect(r.quote.items.map((i: any) => [i.product_id, Number(i.quantity), Number(i.discount_pct)])).toEqual([[duoi, 3.25, 5], [da, 3.25, 5], [hut, 1, 5]]);
+    // "ghế massage" không khớp quá nửa từ với sản phẩm nào: báo chưa tìm thấy thay vì khớp nhầm
+    expect(r.unmatched).toEqual(['ghế massage']);
   });
 
   it('A1: tool xem đơn của khách, tạo đơn kèm giao hàng và bỏ chiết khấu LLM chèn vào, tạo link thanh toán đúng số còn nợ', async () => {

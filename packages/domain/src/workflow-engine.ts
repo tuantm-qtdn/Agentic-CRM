@@ -7,6 +7,7 @@ import { canContact } from './consent';
 import { addTimeline, contactStats, updateContact, UpdateContactInput } from './contacts';
 import { requestReply } from './conversations';
 import { DomainError, invalid } from './errors';
+import { industryPack } from './industry-packs';
 import { json } from './json';
 import { normalizeVnPhone } from './phone';
 import { moveDealStage } from './deals';
@@ -448,10 +449,13 @@ const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 /** Giờ Việt Nam cố định UTC+7 (không đổi giờ mùa hè). */
 const VN = 7 * 3_600_000;
 export async function businessHours(tx: Tx): Promise<Hours> {
-  const t = await tx.selectFrom('tenants').select('business_hours').executeTakeFirst();
+  const t = await tx.selectFrom('tenants').select(['business_hours', 'industry']).executeTakeFirst();
   const h = (t?.business_hours ?? {}) as Hours;
-  // Chưa cài giờ: coi như 8:00-17:30 thứ 2 đến thứ 7
-  return Object.keys(h).length ? h : { mon: ['08:00', '17:30'], tue: ['08:00', '17:30'], wed: ['08:00', '17:30'], thu: ['08:00', '17:30'], fri: ['08:00', '17:30'], sat: ['08:00', '17:30'] };
+  if (Object.keys(h).length) return h;
+  // Chưa cài giờ: lấy giờ mặc định của gói ngành (spa 9-21, phòng khám 8-20...), gói không khai báo thì 8:00-17:30 thứ 2 đến thứ 7
+  const pack = industryPack(t?.industry).businessHours;
+  if (pack && Object.keys(pack).length) return pack as Hours;
+  return { mon: ['08:00', '17:30'], tue: ['08:00', '17:30'], wed: ['08:00', '17:30'], thu: ['08:00', '17:30'], fri: ['08:00', '17:30'], sat: ['08:00', '17:30'] };
 }
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h! * 60 + m!; };
 export function isOpen(at: Date, hours: Hours) {
