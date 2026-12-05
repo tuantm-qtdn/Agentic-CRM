@@ -20,6 +20,7 @@ const AppearanceModal = lazy(() => import('./appearanceModal'))
 // Mỗi trang một chunk riêng để lần mở đầu nhẹ hơn
 const Overview = lazy(() => import('./pages/Overview'))
 const Inbox = lazy(() => import('./pages/Inbox'))
+const InboxSettings = lazy(() => import('./pages/inbox/InboxSettings'))
 const Contacts = lazy(() => import('./pages/Contacts'))
 const ContactDetail = lazy(() => import('./pages/ContactDetail'))
 const Companies = lazy(() => import('./pages/Companies'))
@@ -64,6 +65,15 @@ type MenuNode = { key: string; label: string; icon?: any; children?: MenuNode[] 
 /** Trải phẳng menu nhiều cấp, mỗi lá mang theo đường dẫn nhóm cha (dùng cho breadcrumb và ô tìm chức năng). */
 function flatten(items: MenuNode[], path: { key: string; label: string }[] = []): any[] {
   return items.flatMap((i) => i.children ? flatten(i.children, [...path, { key: i.key, label: i.label }]) : [{ ...i, path, group: path.map((x) => x.label).join(' › ') || 'Chức năng' }])
+}
+
+/** Mục Hộp thư trên menu kèm số hội thoại của tôi có tin chưa đọc và số chưa giao (tự làm mới theo sự kiện). */
+function InboxMenuLabel({ label }: { label: string }) {
+  const [n, setN] = useState(0)
+  const load = () => { void api.get('/inbox/counts').then((r) => setN(r.data.mineUnread + r.data.unassigned)).catch(() => undefined) }
+  useEffect(load, [])
+  useRealtime((e) => { if (e.type.startsWith('conversation.')) load() })
+  return <span>{label} {n > 0 && <Badge count={n} size="small" className="inbox-menu-badge" />}</span>
 }
 
 /** Chuông thông báo: hội thoại chờ nhân viên, việc chờ duyệt và thông báo riêng (từ workflow), tự làm mới khi có sự kiện. */
@@ -228,7 +238,7 @@ export default function App() {
   const sideItems = (items as any[]).map((i) => i.children ? {
     key: i.key, icon: i.icon, className: panel === i.key ? 'sb-grp sb-grp-open' : 'sb-grp',
     label: <span className="sb-grp-lbl">{i.label}<RightOutlined className="sb-chev" /></span>,
-  } : i)
+  } : i.key === '/inbox' ? { ...i, label: <InboxMenuLabel label={i.label} /> } : i)
   const panelGroup: any = panel ? (items as any[]).find((i) => i.key === panel) : null
   const go = (k: string) => { nav(k); setPanel(null); setNavOpen(false) }
   const initials = me.full_name.split(' ').filter((w) => /^\p{L}/u.test(w)).slice(-2).map((w) => w[0]).join('').toUpperCase()
@@ -311,6 +321,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={can(me, 'report:read') ? <Overview /> : <Navigate replace to={home === '/' ? '/inbox' : home} />} />
               <Route path="/inbox" element={<Inbox />} />
+              <Route path="/inbox/settings" element={<InboxSettings />} />
               <Route path="/contacts" element={<Contacts />} />
               <Route path="/contacts/:id" element={<ContactDetail />} />
               <Route path="/companies" element={<Companies />} />

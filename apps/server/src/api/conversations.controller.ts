@@ -130,6 +130,16 @@ export class ConversationsController extends TenantController {
 
   // ---- Nhãn, mẫu trả lời, cấu hình hộp thư ----
 
+  /** Đồng nghiệp đang hoạt động (để giao, chuyển, nhắc @) và các nhóm. */
+  @Get('inbox/people') @RequirePermission('conversation:read')
+  people(@Auth() p: Principal) {
+    return this.tx(p, async (tx) => ({
+      users: await tx.selectFrom('users').select(['id', 'full_name', 'branch_id', 'team_id', 'role']).where('status', 'not in', ['locked', 'left', 'expired'])
+        .where('role', 'not in', ['agent', 'workflow']).orderBy('full_name').execute(),
+      teams: await tx.selectFrom('teams').select(['id', 'name', 'branch_id']).orderBy('name').execute(),
+    }));
+  }
+
   @Get('inbox/labels') @RequirePermission('conversation:read')
   listLabels(@Auth() p: Principal, @Query('all') all?: string) {
     return this.tx(p, (tx) => listLabels(tx, all === '1'));

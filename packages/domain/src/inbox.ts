@@ -3,6 +3,7 @@ import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
 import { audit } from './audit';
+import { contactSearch } from './contacts';
 import { invalid, notFound } from './errors';
 import { json } from './json';
 import { contactScope, type DataAccess } from './scope';
@@ -480,7 +481,7 @@ export async function listInbox(tx: Tx, raw: unknown, userId: string, access?: D
     const like = `%${f.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
     const digits = f.q.replace(/\D/g, '');
     q = q.where((eb) => eb.or([
-      eb('contacts.full_name', 'ilike', like),
+      contactSearch(f.q!)(eb),
       ...(digits.length >= 3 ? [eb('contacts.phone', 'like', `%${digits.replace(/^0/, '')}%`)] : []),
       eb.exists(eb.selectFrom('messages').select('messages.id').whereRef('messages.conversation_id', '=', 'conversations.id').where('messages.text', 'ilike', like)),
     ]));
