@@ -3,7 +3,7 @@ import { salesChatPrompt } from '@crm/agent-core';
 import type { Principal } from '@crm/auth';
 import { MessageReceivedSchema, Topics, type AutonomyLevel } from '@crm/contracts';
 import { withTenant } from '@crm/db';
-import { finishRun, handoffToHuman, humanIsActive, requestApproval, requestReply, saveDraftReply, startRun } from '@crm/domain';
+import { aiActive, finishRun, handoffToHuman, requestApproval, requestReply, saveDraftReply, startRun } from '@crm/domain';
 import { processOnce } from '@crm/kafka';
 import type { Message } from '@crm/llm';
 import type { WorkerDeps } from './deps';
@@ -28,10 +28,11 @@ export async function startSalesAgent(d: WorkerDeps) {
         const conv = await tx.selectFrom('conversations').selectAll().where('id', '=', data.conversationId).executeTakeFirstOrThrow();
         const cfg = await tx.selectFrom('agent_configs').selectAll().where('agent_key', '=', AGENT_KEY).executeTakeFirst();
         const autonomy = (cfg?.autonomy ?? 'off') as AutonomyLevel;
-        if (autonomy === 'off' || conv.status !== 'open' || humanIsActive(conv.last_human_reply_at ? new Date(conv.last_human_reply_at) : null)) return;
+        // Nhân viên đã tiếp quản (Q5) hoặc kênh tắt AI thì agent không chen vào
+        if (autonomy === 'off' || conv.status !== 'open' || conv.mode === 'human' || !(await aiActive(tx, conv.channel_account_id))) return;
         const tenant = await tx.selectFrom('tenants').select(['name', 'plan']).executeTakeFirstOrThrow();
         const docs = await tx.selectFrom('knowledge_docs').select(['title', 'content']).limit(20).execute();
-        const msgs = await tx.selectFrom('messages').select(['direction', 'text', 'status']).where('conversation_id', '=', conv.id).where('status', '!=', 'draft').orderBy('created_at', 'desc').limit(20).execute();
+        const msgs = await tx.selectFrom('messages').select(['direction', 'text', 'status']).where('conversation_id', '=', conv.id).where('status', 'not in', ['draft', 'internal']).orderBy('created_at', 'desc').limit(20).execute();
         const run = await startRun(tx, tenantId, AGENT_KEY, 'message.received', { conversationId: conv.id, messageId: data.messageId });
         ctx = {
           runId: run.id, autonomy, persona: cfg?.persona ?? '', shopName: tenant.name, plan: tenant.plan,

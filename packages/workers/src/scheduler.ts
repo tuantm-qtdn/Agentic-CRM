@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { autoMergeDuplicates, flagOverdueDsr, scanDuplicates, sweepLeadSla } from '@crm/domain';
+import { autoMergeDuplicates, flagOverdueDsr, scanDuplicates, sweepInbox, sweepLeadSla } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -11,6 +11,7 @@ import { fireDueSchedules } from './workflow';
  * - hết hạn yêu cầu duyệt quá 24 giờ;
  * - báo phiếu yêu cầu dữ liệu cá nhân quá hạn;
  * - lead quá hạn liên hệ đầu: nhắc rồi giao lại theo cấu hình của cửa hàng (M3);
+ * - hộp thư: nhắc hạn phản hồi, tự trả lại AI, tự đóng hội thoại im lặng (M4);
  * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2);
  * - 8 giờ sáng: A3 tạo việc nhắc thu tiền, gọi lại báo giá sắp hết hạn.
  */
@@ -41,6 +42,11 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
     await db.transaction().execute(async (tx) => {
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424245) as ok`.execute(tx);
       if (lock.rows[0]?.ok) await sweepAllLeadSla(db, log);
+    });
+    // Hộp thư (M4): khóa riêng
+    await db.transaction().execute(async (tx) => {
+      const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424247) as ok`.execute(tx);
+      if (lock.rows[0]?.ok) await sweepAllInbox(db, log);
     });
     const now = vnNow();
     // A3 nhắc việc: một lần mỗi ngày từ 8 giờ (quét lại cũng không tạo trùng việc)
@@ -82,4 +88,18 @@ export async function sweepAllLeadSla(db: Db, log: Logger, now = new Date()) {
   }
   if (reminded || reassigned) log.info({ reminded, reassigned }, 'lead quá hạn liên hệ đầu');
   return { reminded, reassigned };
+}
+
+/** Cửa hàng có hội thoại đang mở, rồi quét hộp thư từng cửa hàng trong transaction có RLS của cửa hàng đó. */
+export async function sweepAllInbox(db: Db, log: Logger, now = new Date()) {
+  const tenants = await withSystem(db, (tx) => tx.selectFrom('conversations').select('tenant_id').distinct().where('status', '!=', 'closed').execute());
+  const total = { reminded: 0, escalated: 0, closed: 0, returned: 0 };
+  for (const t of tenants) {
+    try {
+      const r = await withTenant(db, t.tenant_id, (tx) => sweepInbox(tx, t.tenant_id, now));
+      for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += r[k];
+    } catch (err) { log.error({ err, tenantId: t.tenant_id }, 'quét hộp thư lỗi'); }
+  }
+  if (Object.values(total).some(Boolean)) log.info(total, 'hộp thư: nhắc hạn, tự đóng');
+  return total;
 }

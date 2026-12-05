@@ -7,6 +7,7 @@ import { invalid, notFound } from './errors';
 import { json } from './json';
 import { CHANNEL_NAME, channelSettings, sendWindow } from './channels';
 import { z } from 'zod';
+import { autoAssignConversation, onHumanReply, reopenableConversation, startResponseClock } from './inbox';
 import { CONSENT_CHANNELS, isOptOutText, withdrawMarketing, type ConsentChannel } from './consent';
 
 export const MESSAGE_KINDS = ['text', 'image', 'file', 'sticker', 'location', 'video', 'audio'] as const;
@@ -54,7 +55,18 @@ export async function recordInbound(tx: Tx, tenantId: string, p: {
   let q = tx.selectFrom('conversations').selectAll().where('contact_id', '=', contactId).where('channel', '=', p.channel).where('status', '!=', 'closed');
   q = account ? q.where('channel_account_id', '=', account.id) : q.where('channel_account_id', 'is', null);
   let conv = await q.orderBy('created_at', 'desc').executeTakeFirst();
+  let isNew = false;
   if (!conv) {
+    // Q3: khách nhắn lại trong hạn thì mở lại hội thoại vừa đóng, quá hạn thì tạo mới
+    const old = await reopenableConversation(tx, { contactId, channel: p.channel, accountId: account?.id ?? null, branchId: account?.branch_id }, now);
+    if (old) {
+      await tx.updateTable('conversations').set({ status: 'open', closed_at: null, closed_by: null }).where('id', '=', old.id).execute();
+      await tx.insertInto('messages').values({ tenant_id: tenantId, id: newId(), conversation_id: old.id, direction: 'out', sender_type: 'system', sender_id: actor.id, text: 'Khách nhắn lại, mở lại hội thoại', external_id: null, status: 'internal', kind: 'system' }).execute();
+      conv = { ...old, status: 'open', closed_at: null };
+    }
+  }
+  if (!conv) {
+    isNew = true;
     conv = await tx.insertInto('conversations').values({
       tenant_id: tenantId, id: newId(), contact_id: contactId, channel: p.channel, channel_account_id: account?.id ?? null, branch_id: account?.branch_id ?? null,
       assignee_id: null, last_human_reply_at: null, last_message_at: now, last_inbound_at: now,
@@ -69,6 +81,9 @@ export async function recordInbound(tx: Tx, tenantId: string, p: {
     external_id: p.externalMessageId, kind, attachments: json(p.attachments ?? []),
   }).onConflict((oc) => oc.columns(['tenant_id', 'external_id']).where('direction', '=', 'in').where('external_id', 'is not', null).doNothing()).returning('id').executeTakeFirst();
   if (!inserted) return { conversationId: conv.id, contactId, messageId, optedOut: false, duplicate: true };
+  // Hộp thư (M4 bước 2): giao người cho hội thoại mới; cần người thì đếm hạn phản hồi
+  if (isNew || !conv.assignee_id) await autoAssignConversation(tx, tenantId, conv.id, actor);
+  if (conv.mode === 'human' || conv.status === 'pending' || !(await aiActive(tx, account?.id ?? null))) await startResponseClock(tx, conv, now);
   await enqueue(tx, Topics.MessageReceived, createEvent({
     type: Topics.MessageReceived, tenantId, actor, key: conversationKey(tenantId, conv.id),
     data: { conversationId: conv.id, contactId, messageId, channel: p.channel, text: messagePreview({ text: p.text, kind }) },
@@ -77,6 +92,16 @@ export async function recordInbound(tx: Tx, tenantId: string, p: {
   const optedOut = isOptOutText(p.text) && (CONSENT_CHANNELS as readonly string[]).includes(p.channel);
   if (optedOut) await withdrawMarketing(tx, tenantId, contactId, p.channel as ConsentChannel, 'keyword', actor, { messageId, text: p.text });
   return { conversationId: conv.id, contactId, messageId, optedOut, duplicate: false };
+}
+
+/** AI có trả lời trên kênh này không (bật AI ở kênh và agent bán hàng không tắt). Tắt thì mọi tin cần người. */
+export async function aiActive(tx: Tx, accountId: string | null) {
+  if (accountId) {
+    const acc = await tx.selectFrom('channel_accounts').select('settings').where('id', '=', accountId).executeTakeFirst();
+    if (acc && !channelSettings(acc.settings).aiEnabled) return false;
+  }
+  const cfg = await tx.selectFrom('agent_configs').select('autonomy').where('agent_key', '=', 'sales_chat').executeTakeFirst();
+  return !!cfg && cfg.autonomy !== 'off';
 }
 
 /** Khách đã xem tin: theo danh sách mã tin (Zalo) hoặc mốc thời gian (Messenger). */
@@ -105,7 +130,7 @@ export const ReplyInput = z.object({
 }).refine((v) => v.text.length > 0 || (v.attachments?.length ?? 0) > 0, 'Nhập nội dung hoặc đính kèm tệp');
 
 /** Yêu cầu gửi tin (từ nhân viên hoặc agent). Kiểm cửa sổ gửi ngay; worker gọi adapter và cập nhật trạng thái. */
-export async function requestReply(tx: Tx, tenantId: string, conversationId: string, text: string, actor: Actor, opts: { attachments?: MessageAttachment[] } = {}) {
+export async function requestReply(tx: Tx, tenantId: string, conversationId: string, text: string, actor: Actor, opts: { attachments?: MessageAttachment[]; fromDraft?: boolean } = {}) {
   const input = ReplyInput.parse({ text, attachments: opts.attachments });
   const conv = await tx.selectFrom('conversations').selectAll().where('id', '=', conversationId).executeTakeFirst();
   if (!conv) throw notFound('hội thoại');
@@ -119,6 +144,8 @@ export async function requestReply(tx: Tx, tenantId: string, conversationId: str
     text: input.text, external_id: null, status: 'queued', kind, attachments: json(input.attachments ?? []),
   }).execute();
   await tx.updateTable('conversations').set({ last_message_at: new Date(), ...(byHuman ? { last_human_reply_at: new Date() } : {}) }).where('id', '=', conversationId).execute();
+  // Nhân viên trả lời: hội thoại sang chế độ người, AI dừng (Q5), dừng đếm hạn phản hồi
+  if (byHuman) await onHumanReply(tx, tenantId, conversationId, actor, { keepMode: !!opts.fromDraft });
   await enqueueSend(tx, tenantId, conv, messageId, actor, w.humanAgent);
   await addTimeline(tx, tenantId, conv.contact_id, 'message.out', messagePreview({ text: input.text, kind }).slice(0, 120), actor, messageId);
   return { messageId };
@@ -163,14 +190,16 @@ export async function sendDraft(tx: Tx, tenantId: string, messageId: string, act
   const m = await tx.selectFrom('messages').selectAll().where('id', '=', messageId).where('status', '=', 'draft').executeTakeFirst();
   if (!m) throw notFound('bản nháp');
   await tx.deleteFrom('messages').where('id', '=', messageId).execute();
-  return requestReply(tx, tenantId, m.conversation_id, editedText ?? m.text, actor);
+  return requestReply(tx, tenantId, m.conversation_id, editedText ?? m.text, actor, { fromDraft: true });
 }
 
 /** Chuyển hội thoại cho người: đánh dấu chờ nhân viên và tạo việc cần làm. */
 export async function handoffToHuman(tx: Tx, tenantId: string, conversationId: string, reason: string, actor: Actor) {
   const conv = await tx.selectFrom('conversations').selectAll().where('id', '=', conversationId).executeTakeFirst();
   if (!conv) throw notFound('hội thoại');
-  await tx.updateTable('conversations').set({ status: 'pending' }).where('id', '=', conversationId).execute();
+  await tx.updateTable('conversations').set({ status: 'pending', mode: 'human', handoff_reason: reason.slice(0, 500) }).where('id', '=', conversationId).execute();
+  await startResponseClock(tx, { ...conv, response_due_at: null });
+  await tx.insertInto('messages').values({ tenant_id: tenantId, id: newId(), conversation_id: conversationId, direction: 'out', sender_type: 'system', sender_id: actor.id, text: `AI chuyển nhân viên: ${reason}`.slice(0, 1000), external_id: null, status: 'internal', kind: 'system' }).execute();
   await tx.insertInto('tasks').values({ tenant_id: tenantId, id: newId(), title: `Hỗ trợ khách: ${reason}`.slice(0, 200), contact_id: conv.contact_id, assignee_id: conv.assignee_id, due_at: new Date(Date.now() + 15 * 60_000), created_by_type: actor.type }).execute();
   await addTimeline(tx, tenantId, conv.contact_id, 'conversation.handoff', `Chuyển nhân viên: ${reason}`, actor, conversationId);
 }
@@ -185,7 +214,11 @@ export async function listConversations(tx: Tx, q: { status?: string; limit?: nu
   return qb.orderBy('conversations.last_message_at', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();
 }
 
-export async function conversationMessages(tx: Tx, conversationId: string, limit = 100) {
-  const rows = await tx.selectFrom('messages').selectAll().where('conversation_id', '=', conversationId).orderBy('created_at', 'desc').limit(limit).execute();
-  return rows.reverse();
+export async function conversationMessages(tx: Tx, conversationId: string, limit = 100, before?: Date) {
+  let q = tx.selectFrom('messages').selectAll().where('conversation_id', '=', conversationId);
+  if (before) q = q.where('created_at', '<', before);
+  const rows = (await q.orderBy('created_at', 'desc').limit(limit).execute()).reverse();
+  const ids = [...new Set(rows.filter((r) => r.sender_type === 'user' && r.sender_id).map((r) => r.sender_id!))].filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  const names = new Map(ids.length ? (await tx.selectFrom('users').select(['id', 'full_name']).where('id', 'in', ids).execute()).map((u) => [u.id, u.full_name]) : []);
+  return rows.map((r) => ({ ...r, sender_name: r.sender_id ? names.get(r.sender_id) ?? null : null }));
 }
