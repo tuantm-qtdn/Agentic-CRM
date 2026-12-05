@@ -86,11 +86,15 @@ export interface VoiceProvider extends Adapter {
 }
 
 // ---- SMS ----
-export interface SmsStatusEvent { messageId: string; status: 'sent' | 'delivered' | 'failed'; at: string }
+export interface SmsStatusEvent { messageId: string; status: 'sent' | 'delivered' | 'failed'; at: string; error?: string }
+/** Tin khách nhắn lại số brandname/đầu số (để nhận cú pháp từ chối nhận tin) */
+export interface InboundSms { from: string; text: string; at: string }
 export interface SmsProvider extends Adapter {
   readonly kind: 'sms';
-  send(ctx: AdapterContext, p: { to: string; text: string; brandname?: string; templateId?: string }): Promise<{ messageId: string }>;
+  send(ctx: AdapterContext, p: { to: string; text: string; brandname?: string; templateId?: string; unicode?: boolean }): Promise<{ messageId: string }>;
+  verifyWebhook?(ctx: AdapterContext, req: RawWebhookInput): boolean;
   parseWebhook(req: RawWebhookInput): SmsStatusEvent[];
+  parseInbound?(req: RawWebhookInput): InboundSms[];
 }
 
 // ---- Email ----

@@ -35,6 +35,8 @@ export const Topics = {
   /** Khách hoặc nhân viên đã nhấc máy (popup cập nhật trạng thái) */
   VoiceCallAnswered: 'voice.call.answered.v1',
   SmsStatus: 'sms.message.status.v1',
+  /** Tin SMS đã vào hàng gửi (worker gọi adapter SMS) */
+  SmsSendRequested: 'sms.message.send_requested.v1',
   EmailEvent: 'email.message.event.v1',
   AgentRunRequested: 'agent.run.requested.v1',
   AgentStepCompleted: 'agent.step.completed.v1',

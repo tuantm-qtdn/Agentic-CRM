@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withTenant, type Db, type Tx } from '@crm/db';
-import { markOrderPaid, markSeen, receiveBankTransaction, recordCallEvent, recordInbound, type MessageAttachment } from '@crm/domain';
+import { applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, recordCallEvent, recordInbound, type MessageAttachment } from '@crm/domain';
 import type { AdapterContext, AnyProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { DB, Public } from '@crm/nest-common';
@@ -42,7 +42,7 @@ export class IngestController {
         case 'messaging': return this.messaging(tx, tenantId, adapter, c, raw);
         case 'payment': return this.payment(tx, tenantId, adapter, c, raw);
         case 'voice': return this.voice(tx, tenantId, adapter, c, raw);
-        case 'sms': return this.statusEvents(tx, tenantId, Topics.SmsStatus, (adapter as SmsProvider).parseWebhook(raw));
+        case 'sms': return this.sms(tx, tenantId, adapter, c, raw);
         case 'email': return this.statusEvents(tx, tenantId, Topics.EmailEvent, (adapter as EmailProvider).parseWebhook(raw));
       }
     });
@@ -91,6 +91,21 @@ export class IngestController {
     const events = a.parseWebhook(raw);
     for (const e of events) await recordCallEvent(tx, tenantId, a.id, e);
     return { received: events.length };
+  }
+
+  /**
+   * SMS (M16): cập nhật trạng thái tin (đã gửi, đã đến máy, lỗi) theo mã tin của nhà mạng;
+   * khách nhắn lại cú pháp từ chối thì rút đồng ý nhận tin SMS chăm sóc, quảng cáo.
+   */
+  private async sms(tx: Tx, tenantId: string, a: SmsProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+    if (a.verifyWebhook && !a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai mã xác thực webhook SMS');
+    const events = a.parseWebhook(raw);
+    let updated = 0;
+    for (const e of events) if (await applySmsStatus(tx, a.id, e)) updated++;
+    if (events.length) await this.statusEvents(tx, tenantId, Topics.SmsStatus, events);
+    let optedOut = 0;
+    for (const m of a.parseInbound?.(raw) ?? []) optedOut += await handleInboundSms(tx, tenantId, { from: m.from, text: m.text, provider: a.id });
+    return { received: events.length, updated, optedOut };
   }
 
   private async statusEvents(tx: Tx, tenantId: string, topic: string, events: object[]) {
