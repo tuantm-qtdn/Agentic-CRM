@@ -2,7 +2,7 @@ import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd'
 import {
-  ApartmentOutlined, ApiOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  ApartmentOutlined, ApiOutlined, PhoneOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
   SearchOutlined, SettingOutlined, ShopOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
@@ -41,6 +41,8 @@ const QuotePrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ d
 const Products = lazy(() => import('./pages/Products'))
 const Tasks = lazy(() => import('./pages/Tasks'))
 const CalendarPage = lazy(() => import('./pages/Calendar'))
+const CallsPage = lazy(() => import('./pages/Calls'))
+const CallPopup = lazy(() => import('./pages/calls/shared').then((m) => ({ default: m.CallPopup })))
 const TaskReport = lazy(() => import('./pages/tasks/TaskReport'))
 const Agents = lazy(() => import('./pages/ai/Agents'))
 const Approvals = lazy(() => import('./pages/ai/Approvals'))
@@ -166,7 +168,7 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
   const has = (p: string) => can(me, p)
   return [
     ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }] : []),
-    ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }] : []),
+    ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }, { key: '/calls', icon: <PhoneOutlined />, label: 'Cuộc gọi' }] : []),
     ...(has('contact:read') ? [{ key: 'grp-customers', icon: <TeamOutlined />, label: 'Khách hàng', children: [
       { key: '/contacts', label: labels.contacts ? `Danh sách ${labels.contacts.toLowerCase()}` : 'Danh sách khách' },
       { key: '/companies', label: 'Công ty' },
@@ -359,6 +361,7 @@ export default function App() {
               <Route path="/tasks" element={<Tasks />} />
               <Route path="/tasks/report" element={<TaskReport />} />
               <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/calls" element={<CallsPage />} />
               <Route path="/ai" element={<Navigate replace to="/ai/agents" />} />
               <Route path="/ai/agents" element={<Agents />} />
               <Route path="/ai/approvals" element={<Approvals />} />
@@ -382,6 +385,7 @@ export default function App() {
               <Route path="*" element={<Navigate to={home} />} />
             </Routes>
           </Suspense>
+          {can(me, 'conversation:read') && <Suspense fallback={null}><CallPopup /></Suspense>}
         </main>
       </CrumbCtx.Provider>
     </>

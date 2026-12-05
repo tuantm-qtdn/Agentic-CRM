@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AdapterContext, EmailMessage, EmailProvider, RawWebhookInput, SmsProvider, SmsStatusEvent, VoiceEvent, VoiceProvider,
+  AdapterContext, ConfigField, EmailMessage, EmailProvider, RawWebhookInput, SmsProvider, SmsStatusEvent, VoiceEvent, VoiceProvider,
 } from '../types';
 
 /**
@@ -48,10 +48,27 @@ export class GenericWebhookVoice implements VoiceProvider {
     return { callId: body.callId ?? randomUUID() };
   }
 
+  readonly configFields: ConfigField[] = [
+    { key: 'callUrl', label: 'URL gọi ra (click-to-call) của tổng đài', required: true, placeholder: 'https://pbx.example.vn/api/call' },
+    { key: 'apiKey', label: 'API key tổng đài', secret: true, required: true },
+    { key: 'webhookToken', label: 'Mã xác thực webhook (tổng đài gửi trong header x-webhook-token)', secret: true },
+  ];
+
+  /** Có cấu hình mã webhook thì bắt buộc header x-webhook-token khớp; không cấu hình thì nhận (môi trường thử). */
+  verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean {
+    const want = ctx.secrets.webhookToken;
+    return !want || req.headers['x-webhook-token'] === want;
+  }
+
+  /** Nhận một sự kiện hoặc mảng sự kiện theo định dạng VoiceEvent */
   parseWebhook(req: RawWebhookInput): VoiceEvent[] {
-    const b = req.body as Partial<VoiceEvent>;
-    if (!b?.callId || !b.type) return [];
-    return [{ type: b.type, callId: b.callId, from: b.from ?? '', to: b.to ?? '', extension: b.extension, durationSec: b.durationSec, recordingUrl: b.recordingUrl, at: b.at ?? new Date().toISOString() }];
+    const list = (Array.isArray(req.body) ? req.body : [req.body]) as Partial<VoiceEvent>[];
+    return list.filter((b) => b?.callId && b.type && ['started', 'answered', 'ended', 'missed'].includes(b.type)).map((b) => ({
+      type: b.type!, callId: String(b.callId), from: String(b.from ?? ''), to: String(b.to ?? ''),
+      direction: b.direction === 'outbound' ? 'outbound' : b.direction === 'inbound' ? 'inbound' : undefined,
+      extension: b.extension ? String(b.extension) : undefined, durationSec: b.durationSec != null ? Number(b.durationSec) : undefined,
+      recordingUrl: b.recordingUrl, at: b.at ?? new Date().toISOString(),
+    }));
   }
 }
 

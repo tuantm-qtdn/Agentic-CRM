@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  buildVietQrPayload, canSendZaloConsultation, createDefaultRegistry, crc16ccitt, GenericHttpSms,
+  buildVietQrPayload, canSendZaloConsultation, createDefaultRegistry, crc16ccitt, GenericHttpSms, GenericWebhookVoice,
   MessengerMessaging, openSecrets, sealSecrets, secretHint, tingeeSign, tingeeTimestamp, TingeePayment, vnpSign, VnpayPayment,
 } from '../src';
 
@@ -124,5 +124,31 @@ describe('Secret tích hợp', () => {
     expect(() => openSecrets(sealed, 't2/payment/tingee', key)).toThrow();
     expect(() => openSecrets(sealed, 't1/payment/tingee', Buffer.alloc(32, 8).toString('base64'))).toThrow();
     expect(secretHint({ clientId: 'cli-1', secretToken: 'sec-xyz' })).toBe('clientId: …li-1, secretToken: …-xyz');
+  });
+});
+
+describe('M15: tổng đài SIP/webhook chung', () => {
+  const v = new GenericWebhookVoice();
+  const vctx = (secrets: Record<string, string> = {}) => ({ tenantId: 't', settings: { callUrl: 'https://pbx.test/call' }, secrets });
+  it('kiểm mã xác thực webhook khi đã cấu hình', () => {
+    expect(v.verifyWebhook(vctx(), { headers: {}, body: {} })).toBe(true);
+    expect(v.verifyWebhook(vctx({ webhookToken: 'abc' }), { headers: { 'x-webhook-token': 'sai' }, body: {} })).toBe(false);
+    expect(v.verifyWebhook(vctx({ webhookToken: 'abc' }), { headers: { 'x-webhook-token': 'abc' }, body: {} })).toBe(true);
+  });
+  it('nhận một hoặc nhiều sự kiện, bỏ sự kiện lạ', () => {
+    const ev = v.parseWebhook({ headers: {}, body: [
+      { type: 'started', callId: 1, from: '0901', to: '101', direction: 'inbound' },
+      { type: 'ended', callId: '1', from: '0901', to: '101', durationSec: '42' },
+      { type: 'hold', callId: '1' },
+    ] });
+    expect(ev).toHaveLength(2);
+    expect(ev[0]).toMatchObject({ type: 'started', callId: '1', direction: 'inbound' });
+    expect(ev[1]).toMatchObject({ type: 'ended', durationSec: 42, direction: undefined });
+  });
+  it('click-to-call gửi máy nhánh và số khách tới tổng đài', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ callId: 'pbx-9' }), { status: 200 }));
+    const r = await v.clickToCall({ ...vctx({ apiKey: 'k' }), fetch: fetchMock as unknown as typeof fetch }, { extension: '101', to: '0901' });
+    expect(r.callId).toBe('pbx-9');
+    expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ extension: '101', to: '0901' });
   });
 });

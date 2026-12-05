@@ -73,10 +73,15 @@ export interface MessagingProvider extends Adapter {
 
 // ---- Voice: tổng đài ----
 export type VoiceEventType = 'started' | 'answered' | 'ended' | 'missed';
-export interface VoiceEvent { type: VoiceEventType; callId: string; from: string; to: string; extension?: string; durationSec?: number; recordingUrl?: string; at: string }
+/**
+ * Sự kiện cuộc gọi chuẩn hóa. `direction`: inbound = khách gọi vào (from là SĐT khách), outbound = nhân viên gọi ra (to là SĐT khách).
+ * Tổng đài không báo chiều thì mặc định inbound; cuộc gọi do CRM khởi tạo (click-to-call) tự biết là outbound.
+ */
+export interface VoiceEvent { type: VoiceEventType; callId: string; from: string; to: string; direction?: 'inbound' | 'outbound'; extension?: string; durationSec?: number; recordingUrl?: string; at: string }
 export interface VoiceProvider extends Adapter {
   readonly kind: 'voice';
   clickToCall(ctx: AdapterContext, p: { extension: string; to: string }): Promise<{ callId: string }>;
+  verifyWebhook?(ctx: AdapterContext, req: RawWebhookInput): boolean;
   parseWebhook(req: RawWebhookInput): VoiceEvent[];
 }
 

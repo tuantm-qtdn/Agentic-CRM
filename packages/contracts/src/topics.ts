@@ -32,6 +32,8 @@ export const Topics = {
   VoiceCallStarted: 'voice.call.started.v1',
   VoiceCallEnded: 'voice.call.ended.v1',
   VoiceCallMissed: 'voice.call.missed.v1',
+  /** Khách hoặc nhân viên đã nhấc máy (popup cập nhật trạng thái) */
+  VoiceCallAnswered: 'voice.call.answered.v1',
   SmsStatus: 'sms.message.status.v1',
   EmailEvent: 'email.message.event.v1',
   AgentRunRequested: 'agent.run.requested.v1',
