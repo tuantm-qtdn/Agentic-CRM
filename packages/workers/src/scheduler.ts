@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepWorkReminders, tenantsNeedingWorkSweep } from '@crm/domain';
+import { inCampaignWindow, runCampaigns, autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepWorkReminders, tenantsNeedingWorkSweep } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -29,7 +29,11 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424242) as ok`.execute(tx);
       if (!lock.rows[0]?.ok) return;
       const stale = await sql`update agent_runs set status = 'failed', finished_at = now() where status = 'running' and started_at < now() - interval '10 minutes'`.execute(tx);
-      const expired = await sql`update approval_requests set status = 'expired' where status = 'pending' and source = 'agent' and created_at < now() - interval '24 hours'`.execute(tx);
+      // Yêu cầu duyệt của agent quá hạn (M8: hạn đặt trong Agent Studio, bản ghi cũ không có hạn thì 24 giờ): lượt chạy chuyển người
+      const expired = await sql`with x as (update approval_requests set status = 'expired', decided_at = now()
+          where status = 'pending' and source = 'agent' and coalesce(due_at, created_at + interval '24 hours') < now() returning tenant_id, run_id)
+        update agent_runs r set status = 'handed_off', finished_at = now(), output = '{"error":"Hết hạn chờ duyệt"}'::jsonb
+        from x where r.tenant_id = x.tenant_id and r.id = x.run_id and r.status = 'waiting_approval'`.execute(tx);
       // Phiếu yêu cầu của khách quá hạn: phát sự kiện một lần để báo người phụ trách (M13)
       const overdue = await flagOverdueDsr(tx);
       if (overdue) log.warn({ overdue }, 'phiếu yêu cầu dữ liệu cá nhân quá hạn');
@@ -60,6 +64,11 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424249) as ok`.execute(tx);
       if (lock.rows[0]?.ok) await sweepAllWork(db, log);
     });
+    // Chiến dịch marketing (M10): gửi dần theo lô, khóa riêng
+    await db.transaction().execute(async (tx) => {
+      const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424250) as ok`.execute(tx);
+      if (lock.rows[0]?.ok) await sweepAllCampaigns(db, log);
+    });
     const now = vnNow();
     // A3 nhắc việc: một lần mỗi ngày từ 8 giờ (quét lại cũng không tạo trùng việc)
     if (now.hour >= REMINDER_HOUR && remindedDay !== now.day) {
@@ -85,6 +94,19 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
     }
     return 0;
   }, everyMs);
+}
+
+/** Chiến dịch đến giờ gửi: mỗi cửa hàng một transaction có RLS, mỗi lượt một lô. */
+export async function sweepAllCampaigns(db: Db, log: Logger, now = new Date()) {
+  if (!inCampaignWindow(now)) return { sent: 0 };
+  const tenants = await withSystem(db, (tx) => tx.selectFrom('campaigns').select('tenant_id').distinct().where('status', 'in', ['scheduled', 'sending']).where('send_at', '<=', now).execute());
+  let sent = 0;
+  for (const t of tenants) {
+    try { sent += (await withTenant(db, t.tenant_id, (tx) => runCampaigns(tx, t.tenant_id, now))).sent; }
+    catch (err) { log.error({ err, tenantId: t.tenant_id }, 'gửi chiến dịch lỗi'); }
+  }
+  if (sent) log.info({ sent }, 'chiến dịch đã xếp tin gửi');
+  return { sent };
 }
 
 /** Cửa hàng có lead quá hạn liên hệ đầu, rồi quét từng cửa hàng trong transaction của cửa hàng đó. */
