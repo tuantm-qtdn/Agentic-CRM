@@ -5,7 +5,7 @@ import { useAuth } from '../auth'
 import { PageTitle } from '../components/common'
 import { FormDrawer } from '../templates'
 import { useLoad } from '../useLoad'
-import ChannelAccounts, { OAUTH_ADAPTERS, oauthCallback } from './ChannelAccounts'
+import ChannelAccounts, { DIRECT_ADAPTERS, OAUTH_ADAPTERS, oauthCallback } from './ChannelAccounts'
 
 type Field = { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; options?: { value: string; label: string }[] }
 type Adapter = { kind: string; id: string; name: string; fields: Field[] }
@@ -40,7 +40,7 @@ export default function Integrations() {
       {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
         title="Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY): chưa nhập được Client ID, Secret Token trên trang này." />}
       <div style={{ marginBottom: 16 }}>
-        <ChannelAccounts ready={Object.fromEntries(Object.keys(OAUTH_ADAPTERS).map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
+        <ChannelAccounts ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
       </div>
       <Row gutter={[16, 16]}>
         {kinds.map((k) => (
@@ -90,6 +90,11 @@ export default function Integrations() {
             <Typography.Text code copyable className="oauth-callback">{oauthCallback(edit.id)}</Typography.Text>
             <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>Lưu xong, bấm "Kết nối {OAUTH_ADAPTERS[edit.id]}" ở mục Kênh chat để đăng nhập và cấp quyền.</Typography.Paragraph>
           </>}
+          {DIRECT_ADAPTERS[edit.id] && <Typography.Paragraph type="secondary" style={{ marginTop: 8 }} className="direct-connect-hint">
+            {edit.id === 'telegram'
+              ? 'Lưu xong, bấm "Kết nối Telegram" ở mục Kênh chat: CRM kiểm tra mã bot và tự đăng ký webhook.'
+              : 'Khai báo địa chỉ webhook trên ở ứng dụng Meta (mục WhatsApp > Configuration, đăng ký trường messages). Lưu xong, bấm "Kết nối WhatsApp" ở mục Kênh chat.'}
+          </Typography.Paragraph>}
         </>}
       </FormDrawer>
 

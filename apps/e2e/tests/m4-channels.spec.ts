@@ -78,3 +78,31 @@ test('kênh Zalo: chưa nhập ứng dụng thì nút kết nối bị khóa; nh
   await page.locator('.integrations-messaging tr', { hasText: 'Zalo OA' }).getByRole('button', { name: 'Cấu hình' }).click();
   await expect(page.locator('.oauth-callback')).toContainText('/api/v1/channels/oauth/zalo-oa/callback');
 });
+
+test('kênh mới: tin Telegram, WhatsApp, Instagram về hộp thư có nhãn kênh; nút kết nối WhatsApp, Telegram chờ nhập thông tin', async ({ page, request, consoleErrors: _ }) => {
+  const token = await tokenFor(request);
+  const api = apiAs(request, token);
+  const me = await api.get('/auth/me');
+  const u = uniq();
+  for (const [ch, name] of [['telegram', `Minh TG ${u}`], ['whatsapp', `Lan WA ${u}`], ['instagram', `Hà IG ${u}`]] as const) {
+    const r = await request.post(`${API_URL}/webhooks/messaging/mock-${ch}/${me.tenantId}`, { data: { userId: `${ch}-${u}`, name, text: `Xin chào từ ${ch} ${u}` } });
+    expect(r.ok(), await r.text()).toBeTruthy();
+  }
+  await loginPage(page, token);
+  await page.goto('/inbox');
+  await page.getByRole('searchbox', { name: 'Tìm hội thoại' }).fill(u);
+  await page.getByRole('searchbox', { name: 'Tìm hội thoại' }).press('Enter');
+  const item = page.locator('.conv-item', { hasText: `Minh TG ${u}` });
+  await expect(item).toBeVisible();
+  await expect(item.getByText('Telegram', { exact: true })).toBeVisible();
+  await expect(page.locator('.conv-item', { hasText: `Lan WA ${u}` }).getByText('WhatsApp', { exact: true })).toBeVisible();
+  await expect(page.locator('.conv-item', { hasText: `Hà IG ${u}` }).getByText('Instagram', { exact: true })).toBeVisible();
+
+  await page.goto('/integrations');
+  const cfgs = (await api.get('/integrations')).items as { adapter: string; enabled: boolean }[];
+  for (const [id, label] of [['whatsapp', 'Kết nối WhatsApp'], ['telegram', 'Kết nối Telegram'], ['instagram', 'Kết nối Instagram']] as const) {
+    if (!cfgs.find((c) => c.adapter === id)?.enabled) await expect(page.getByRole('button', { name: label })).toBeDisabled();
+  }
+  await page.locator('.integrations-messaging tr', { hasText: 'Telegram Bot' }).getByRole('button', { name: 'Cấu hình' }).click();
+  await expect(page.locator('.direct-connect-hint')).toContainText('tự đăng ký webhook');
+});

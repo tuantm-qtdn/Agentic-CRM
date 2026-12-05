@@ -2,7 +2,8 @@ import { contactScope, type DataAccess } from './scope';
 import { conversationKey, createEvent, Topics, type Actor, type ChannelKind } from '@crm/contracts';
 import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
-import { addTimeline, findOrCreateByIdentity } from './contacts';
+import { addIdentity, addTimeline, findOrCreateByIdentity } from './contacts';
+import { normalizeVnPhone } from './phone';
 import { invalid, notFound } from './errors';
 import { json } from './json';
 import { CHANNEL_NAME, channelSettings, sendWindow } from './channels';
@@ -36,9 +37,32 @@ export function messagePreview(m: { text: string; kind?: string | null }) {
  * Ghi tin nhắn đến từ kênh: ghép khách, tìm hội thoại mở của khách trên đúng tài khoản kênh (I01), phát MessageReceived.
  * Tin trùng (kênh gửi lại webhook) theo mã tin của kênh thì bỏ qua (I06).
  */
+/** SĐT dạng lưu trong CRM: số Việt Nam về dạng 0xxxxxxxxx, số nước ngoài giữ dạng +mã nước. */
+const phoneKey = (raw: string) => normalizeVnPhone(raw) ?? (/^\+\d{8,15}$/.test(raw) ? raw : null);
+
+/** Kênh lần đầu thấy khách nhưng SĐT đã có trong CRM: gắn định danh kênh vào hồ sơ đó (không tạo trùng). */
+async function linkChannelByPhone(tx: Tx, tenantId: string, channel: string, externalUserId: string, phone?: string) {
+  const key = phone ? phoneKey(phone) : null;
+  if (!key) return;
+  const known = await tx.selectFrom('contact_identities').select('id').where('kind', '=', channel).where('value', '=', externalUserId).executeTakeFirst();
+  if (known) return;
+  const byPhone = await tx.selectFrom('contact_identities').select('contact_id').where('kind', '=', 'phone').where('value', '=', key).executeTakeFirst()
+    ?? await tx.selectFrom('contacts').select('id as contact_id').where('phone', '=', key).executeTakeFirst();
+  if (byPhone) await addIdentity(tx, tenantId, byPhone.contact_id, channel, externalUserId);
+}
+
+async function rememberPhone(tx: Tx, tenantId: string, contactId: string, phone: string) {
+  const key = phoneKey(phone);
+  if (!key) return;
+  await addIdentity(tx, tenantId, contactId, 'phone', key);
+  if (normalizeVnPhone(key)) await tx.updateTable('contacts').set({ phone: key }).where('id', '=', contactId).where('phone', 'is', null).execute();
+}
+
 export async function recordInbound(tx: Tx, tenantId: string, p: {
   channel: ChannelKind; externalUserId: string; externalMessageId: string; text: string; displayName?: string;
   accountExternalId?: string; kind?: MessageKind; attachments?: MessageAttachment[]; at?: string;
+  /** SĐT kênh cho biết (WhatsApp): ghép vào khách đã có cùng SĐT thay vì tạo hồ sơ mới */
+  phone?: string;
 }) {
   const actor: Actor = { type: 'integration', id: p.channel };
   const dup = await tx.selectFrom('messages').innerJoin('conversations', 'conversations.id', 'messages.conversation_id')
@@ -49,7 +73,9 @@ export async function recordInbound(tx: Tx, tenantId: string, p: {
   const account = p.accountExternalId
     ? await tx.selectFrom('channel_accounts').select(['id', 'branch_id', 'status']).where('channel', '=', p.channel).where('external_id', '=', p.accountExternalId).executeTakeFirst()
     : undefined;
+  await linkChannelByPhone(tx, tenantId, p.channel, p.externalUserId, p.phone);
   const { contactId, created } = await findOrCreateByIdentity(tx, tenantId, p.channel, p.externalUserId, p.displayName, actor);
+  if (created && p.phone) await rememberPhone(tx, tenantId, contactId, p.phone);
   // Khách mới từ kênh của chi nhánh nào thì thuộc chi nhánh đó (phạm vi dữ liệu M1)
   if (created && account?.branch_id) await tx.updateTable('contacts').set({ branch_id: account.branch_id }).where('id', '=', contactId).execute();
   const now = new Date();

@@ -106,7 +106,7 @@ export default function Inbox() {
           <Select size="small" style={{ width: 120 }} value={filters.status} onChange={(status) => setFilters((f) => ({ ...f, status }))} aria-label="Trạng thái"
             options={[{ value: 'active', label: 'Đang xử lý' }, { value: 'open', label: 'Đang mở' }, { value: 'pending', label: 'Chờ nhân viên' }, { value: 'closed', label: 'Đã đóng' }]} />
           <Select size="small" style={{ width: 110 }} allowClear placeholder="Kênh" value={filters.channel} onChange={(channel) => setFilters((f) => ({ ...f, channel }))}
-            options={['zalo', 'messenger', 'webchat'].map((v) => ({ value: v, label: LABEL[v] ?? v }))} />
+            options={['zalo', 'messenger', 'instagram', 'whatsapp', 'telegram', 'webchat'].map((v) => ({ value: v, label: LABEL[v] ?? v }))} />
           {(labels.data?.length ?? 0) > 0 && <Select size="small" style={{ width: 120 }} allowClear placeholder="Nhãn" value={filters.labelId} onChange={(labelId) => setFilters((f) => ({ ...f, labelId }))}
             options={labels.data!.map((l) => ({ value: l.id, label: l.name }))} />}
           <span style={{ fontSize: 12 }}><Switch size="small" checked={!!filters.unread} onChange={(unread) => setFilters((f) => ({ ...f, unread }))} aria-label="Chỉ chưa đọc" /> Chưa đọc</span>
@@ -205,7 +205,7 @@ export default function Inbox() {
 
   return (
     <>
-      <PageTitle title="Hộp thư hợp nhất" sub="Zalo OA, Facebook, web chat trong một màn hình"
+      <PageTitle title="Hộp thư hợp nhất" sub="Zalo OA, Facebook, Instagram, WhatsApp, Telegram, web chat trong một màn hình"
         extra={<Space wrap>
           {reply && !narrow && <Space.Compact style={{ width: 420 }}>
             <Input value={sim} onChange={(e) => setSim(e.target.value)} prefix={<ExperimentOutlined style={{ color: 'var(--muted)' }} />} aria-label="Tin giả lập" />

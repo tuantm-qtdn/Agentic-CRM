@@ -717,6 +717,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/channels/connect/{adapter}/direct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kết nối WhatsApp hoặc Telegram bằng thông tin đã nhập ở Tích hợp
+         * @description Quyền cần có: `integration:configure`
+         */
+        post: operations["channels_connectDirect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channels/oauth/{adapter}/callback": {
         parameters: {
             query?: never;
@@ -5637,6 +5657,37 @@ export interface operations {
             };
         };
     };
+    channels_connectDirect: {
+        parameters: {
+            query?: {
+                branchId?: string;
+            };
+            header?: never;
+            path: {
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     channelOAuth_callback: {
         parameters: {
             query?: never;
@@ -6074,7 +6125,7 @@ export interface operations {
                     /** @enum {string} */
                     gender?: "male" | "female" | "other";
                     /** @enum {string} */
-                    source?: "manual" | "import" | "zalo" | "messenger" | "webchat" | "phone" | "email" | "web_form" | "api" | "referral" | "store";
+                    source?: "manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store";
                     /** Format: uuid */
                     companyId?: string;
                 };
@@ -6151,7 +6202,7 @@ export interface operations {
                     address?: string | null;
                     birthday?: string | null;
                     gender?: ("male" | "female" | "other") | null;
-                    source?: ("manual" | "import" | "zalo" | "messenger" | "webchat" | "phone" | "email" | "web_form" | "api" | "referral" | "store") | null;
+                    source?: ("manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store") | null;
                     companyId?: string | null;
                 };
             };

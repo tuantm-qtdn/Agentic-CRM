@@ -12,7 +12,7 @@ import { normalizeVnPhone, removeVietnameseTones } from './phone';
 import { getSegment, SegmentFilter, segmentWhere } from './segments';
 
 /** Nguồn khách: kênh tạo hồ sơ hoặc nhân viên nhập tay. */
-export const CONTACT_SOURCES = ['manual', 'import', 'zalo', 'messenger', 'webchat', 'phone', 'email', 'web_form', 'api', 'referral', 'store'] as const;
+export const CONTACT_SOURCES = ['manual', 'import', 'zalo', 'messenger', 'webchat', 'instagram', 'whatsapp', 'telegram', 'phone', 'email', 'web_form', 'api', 'referral', 'store'] as const;
 const Gender = z.enum(['male', 'female', 'other']);
 const Birthday = z.string().date('Ngày sinh dạng YYYY-MM-DD').refine((d) => d >= '1900-01-01' && d <= new Date().toISOString().slice(0, 10), 'Ngày sinh không hợp lệ');
 

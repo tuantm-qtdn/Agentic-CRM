@@ -2304,6 +2304,52 @@
         }
       }
     },
+    "/api/v1/channels/connect/{adapter}/direct": {
+      "post": {
+        "operationId": "channels_connectDirect",
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Kết nối WhatsApp hoặc Telegram bằng thông tin đã nhập ở Tích hợp",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
+        "parameters": [
+          {
+            "name": "adapter",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/channels/oauth/{adapter}/callback": {
       "get": {
         "operationId": "channelOAuth_callback",
@@ -3477,6 +3523,9 @@
                       "zalo",
                       "messenger",
                       "webchat",
+                      "instagram",
+                      "whatsapp",
+                      "telegram",
                       "phone",
                       "email",
                       "web_form",
@@ -3674,6 +3723,9 @@
                           "zalo",
                           "messenger",
                           "webchat",
+                          "instagram",
+                          "whatsapp",
+                          "telegram",
                           "phone",
                           "email",
                           "web_form",
