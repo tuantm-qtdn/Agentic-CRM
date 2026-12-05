@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Button, Input, Mentions, Segmented, Space, Tag, Typography, Upload } from 'antd'
-import { CloseOutlined, PaperClipOutlined, SendOutlined } from '@ant-design/icons'
+import { Button, Input, Mentions, Segmented, Space, Tag, Tooltip, Typography, Upload } from 'antd'
+import { BulbOutlined, CloseOutlined, PaperClipOutlined, SendOutlined } from '@ant-design/icons'
 import { api, call } from '../../api'
 import { message } from '../../feedback'
 import type { Canned, Person } from './types'
@@ -18,6 +18,14 @@ export function Composer({ convId, locked, canned, people, onSent, value, onChan
   const [mentioned, setMentioned] = useState<{ id: string; name: string }[]>([])
   const [files, setFiles] = useState<{ id: string; name: string }[]>([])
   const [busy, setBusy] = useState(false)
+  const [suggesting, setSuggesting] = useState(false)
+  // AI gợi ý câu trả lời cho tin cuối của khách: chỉ điền vào ô soạn, nhân viên đọc, sửa rồi mới gửi
+  const suggest = async () => {
+    setSuggesting(true)
+    const r = await call(api.post(`/conversations/${convId}/ai-suggest`))
+    setSuggesting(false)
+    if (r?.text) onChange(r.text)
+  }
   const text = value
 
   // Gõ "/" để lọc mẫu theo phím tắt hoặc tiêu đề
@@ -83,6 +91,9 @@ export function Composer({ convId, locked, canned, people, onSent, value, onChan
           <Input.TextArea value={text} onChange={(e) => onChange(e.target.value)} autoSize={{ minRows: 1, maxRows: 6 }} className="reply-input"
             placeholder='Nhập trả lời, gõ "/" để chọn mẫu (Enter gửi, Shift+Enter xuống dòng)'
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
+          <Tooltip title="AI gợi ý câu trả lời (anh/chị đọc, sửa rồi mới gửi)">
+            <Button icon={<BulbOutlined />} className="ai-suggest-btn" loading={suggesting} onClick={suggest} aria-label="AI gợi ý" />
+          </Tooltip>
           <Button type="primary" className="reply-send" icon={<SendOutlined />} loading={busy} disabled={!text.trim() && !files.length} onClick={send}>Gửi</Button>
         </Space.Compact>
       </>}

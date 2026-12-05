@@ -4804,6 +4804,78 @@
         }
       }
     },
+    "/api/v1/conversations/{id}/ai-suggest": {
+      "post": {
+        "operationId": "inboxAi_suggest",
+        "tags": [
+          "InboxAi"
+        ],
+        "summary": "AI gợi ý câu trả lời cho tin cuối của khách (không gửi; nhân viên sửa rồi gửi)",
+        "description": "Quyền cần có: `conversation:reply`",
+        "x-permission": "conversation:reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{id}/ai-summary": {
+      "post": {
+        "operationId": "inboxAi_summarize",
+        "tags": [
+          "InboxAi"
+        ],
+        "summary": "AI tóm tắt hội thoại và lưu cho người tiếp nhận (trợ lý A4 phải bật)",
+        "description": "Quyền cần có: `conversation:reply`",
+        "x-permission": "conversation:reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conversations/{id}/assign": {
       "post": {
         "operationId": "conversations_assign",
@@ -5246,6 +5318,62 @@
         ],
         "responses": {
           "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{id}/summary": {
+      "put": {
+        "operationId": "inboxAi_saveSummary",
+        "tags": [
+          "InboxAi"
+        ],
+        "summary": "Sửa tóm tắt hội thoại",
+        "description": "Quyền cần có: `conversation:reply`",
+        "x-permission": "conversation:reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "summary"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": "Thành công"
           },
           "default": {
@@ -6648,6 +6776,62 @@
         }
       }
     },
+    "/api/v1/inbox/report": {
+      "get": {
+        "operationId": "inboxAi_report",
+        "tags": [
+          "InboxAi"
+        ],
+        "summary": "Báo cáo hộp thư theo khoảng ngày: theo kênh, nhân viên, ngày; AI tự xử lý, thời gian phản hồi, quá hạn",
+        "description": "Quyền cần có: `report:read`",
+        "x-permission": "report:read",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inbox/settings": {
       "get": {
         "operationId": "conversations_settings",
@@ -6808,6 +6992,31 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "outOfHours": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "message": {
+                        "default": "Dạ {ten_cua_hang} đã nhận tin nhắn của anh/chị. Hiện ngoài giờ làm việc, nhân viên sẽ trả lời từ {gio_mo_cua}. Em cảm ơn ạ!",
+                        "type": "string",
+                        "maxLength": 1000
+                      },
+                      "onlyWhenNoAi": {
+                        "default": true,
+                        "type": "boolean"
+                      },
+                      "repeatHours": {
+                        "default": 12,
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 72
+                      }
+                    }
                   }
                 }
               }

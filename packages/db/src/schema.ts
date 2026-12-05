@@ -123,6 +123,8 @@ export interface ChannelAccountsTable extends TenantScoped {
 export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date>; branch_id?: string | null; last_inbound_at?: Ts | null;
   mode: Generated<'ai' | 'human'>; team_id?: string | null; assigned_at?: Ts | null; response_due_at?: Ts | null; first_response_at?: Ts | null; sla_reminded_at?: Ts | null; sla_escalated_at?: Ts | null;
   closed_at?: Ts | null; closed_by?: string | null; handoff_reason?: string | null; summary?: string | null;
+  waiting_since?: Ts | null; first_response_seconds?: number | null; response_count: Generated<number>; response_seconds_total: Generated<string | number>; sla_breaches: Generated<number>;
+  handed_off_at?: Ts | null; summary_at?: Ts | null; out_of_hours_sent_at?: Ts | null;
 }
 export interface ConversationReadsTable { tenant_id: string; conversation_id: string; user_id: string; last_read_at: Generated<Date> }
 export interface InboxLabelsTable extends TenantScoped { name: string; color: Generated<string>; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }

@@ -40,6 +40,16 @@ export const InboxSettings = z.object({
   reopenDays: z.number().int().min(0).max(90).default(7),
   /** Tự trả lại AI sau N phút nhân viên không trả lời; null = tắt (Q5) */
   autoReturnToAiMinutes: z.number().int().min(5).max(1440).nullable().default(null),
+  /** Tin tự động khi khách nhắn ngoài giờ làm việc (giờ mở cửa của cửa hàng) */
+  outOfHours: z.object({
+    enabled: z.boolean().default(false),
+    /** Biến: {ten_cua_hang}, {gio_mo_cua} (lần mở cửa kế tiếp) */
+    message: z.string().trim().max(1000).default('Dạ {ten_cua_hang} đã nhận tin nhắn của anh/chị. Hiện ngoài giờ làm việc, nhân viên sẽ trả lời từ {gio_mo_cua}. Em cảm ơn ạ!'),
+    /** Chỉ gửi khi không có AI trả lời (hội thoại đang cần người, hoặc AI tắt) */
+    onlyWhenNoAi: z.boolean().default(true),
+    /** Mỗi hội thoại gửi tối đa một lần trong N giờ */
+    repeatHours: z.number().int().min(1).max(72).default(12),
+  }).prefault({}),
 });
 export type InboxSettings = z.infer<typeof InboxSettings>;
 const DEFAULTS = InboxSettings.parse({});
@@ -122,7 +132,9 @@ async function dueFrom(tx: Tx, s: InboxSettings, minutes: number, from = new Dat
 }
 
 /** Hội thoại cần người: bắt đầu đếm hạn phản hồi (nếu chưa đếm). */
-export async function startResponseClock(tx: Tx, conv: { id: string; branch_id?: string | null; first_response_at?: Date | null; response_due_at?: Date | null }, now = new Date()) {
+export async function startResponseClock(tx: Tx, conv: { id: string; branch_id?: string | null; first_response_at?: Date | null; response_due_at?: Date | null; waiting_since?: Date | null }, now = new Date()) {
+  // Mốc khách bắt đầu chờ người (cho báo cáo thời gian phản hồi), đếm kể cả khi cửa hàng tắt hạn phản hồi
+  if (!conv.waiting_since) await tx.updateTable('conversations').set({ waiting_since: now }).where('id', '=', conv.id).where('waiting_since', 'is', null).execute();
   if (conv.response_due_at) return;
   const s = await getInboxSettings(tx, conv.branch_id);
   if (!s.sla.enabled) return;
@@ -221,7 +233,7 @@ export async function takeOver(tx: Tx, tenantId: string, convId: string, actor: 
 
 export async function returnToAi(tx: Tx, tenantId: string, convId: string, actor: Actor) {
   const conv = await loadConv(tx, convId);
-  await tx.updateTable('conversations').set({ mode: 'ai', status: conv.status === 'closed' ? 'closed' : 'open', response_due_at: null, handoff_reason: null })
+  await tx.updateTable('conversations').set({ mode: 'ai', status: conv.status === 'closed' ? 'closed' : 'open', response_due_at: null, handoff_reason: null, waiting_since: null })
     .where('id', '=', convId).execute();
   await systemLine(tx, tenantId, convId, 'Trả lại cho AI', actor);
   await emit(tx, tenantId, conv, 'returned_to_ai', actor);
@@ -231,10 +243,18 @@ export async function returnToAi(tx: Tx, tenantId: string, convId: string, actor
 /** Nhân viên vừa trả lời khách: hội thoại sang chế độ người, dừng đếm hạn, ghi lần phản hồi đầu. */
 export async function onHumanReply(tx: Tx, tenantId: string, convId: string, actor: Actor, opts: { keepMode?: boolean } = {}, now = new Date()) {
   const conv = await loadConv(tx, convId);
+  // Số liệu báo cáo: thời gian từ lúc khách chờ người đến lúc nhân viên trả lời, trả lời sau hạn thì tính một lần quá hạn
+  const waited = conv.waiting_since ? Math.max(0, Math.round((now.getTime() - new Date(conv.waiting_since).getTime()) / 1000)) : null;
+  const late = !!conv.response_due_at && now > new Date(conv.response_due_at);
   await tx.updateTable('conversations').set({
     // Duyệt nháp của AI không tính là tiếp quản: AI vẫn tiếp tục
     mode: opts.keepMode ? conv.mode : 'human', status: conv.status === 'pending' ? 'open' : conv.status, first_response_at: conv.first_response_at ?? now,
-    response_due_at: null, sla_reminded_at: null, sla_escalated_at: null,
+    response_due_at: null, sla_reminded_at: null, sla_escalated_at: null, waiting_since: null,
+    ...(waited !== null ? {
+      first_response_seconds: conv.first_response_seconds ?? waited,
+      response_count: sql<number>`response_count + 1`, response_seconds_total: sql<number>`response_seconds_total + ${waited}`,
+    } : {}),
+    ...(late ? { sla_breaches: sql<number>`sla_breaches + 1` } : {}),
   }).where('id', '=', convId).execute();
   if (!conv.assignee_id && actor.type === 'user') await setAssignee(tx, tenantId, conv, actor.id, actor, 'trả lời khách', false);
 }
@@ -244,7 +264,10 @@ export async function onHumanReply(tx: Tx, tenantId: string, convId: string, act
 export async function closeConversation(tx: Tx, tenantId: string, convId: string, actor: Actor, why = '') {
   const conv = await loadConv(tx, convId);
   if (conv.status === 'closed') return { ok: true as const };
-  await tx.updateTable('conversations').set({ status: 'closed', closed_at: new Date(), closed_by: actor.type === 'user' ? actor.id : null, response_due_at: null, mode: 'ai' })
+  // Đóng khi khách còn chờ quá hạn: tính một lần quá hạn
+  const overdue = !!conv.response_due_at && new Date() > new Date(conv.response_due_at);
+  await tx.updateTable('conversations').set({ status: 'closed', closed_at: new Date(), closed_by: actor.type === 'user' ? actor.id : null, response_due_at: null, mode: 'ai', waiting_since: null,
+    ...(overdue ? { sla_breaches: sql<number>`sla_breaches + 1` } : {}) })
     .where('id', '=', convId).execute();
   await systemLine(tx, tenantId, convId, `Đóng hội thoại${why ? ` (${why})` : ''}`, actor);
   await emit(tx, tenantId, conv, 'closed', actor);

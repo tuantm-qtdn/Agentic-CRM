@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Badge, Button, Card, Drawer, Empty, Grid, Image, Input, Popconfirm, Select, Space, Spin, Switch, Tabs, Tag, Tooltip, Typography } from 'antd'
 import {
-  ArrowLeftOutlined, CheckOutlined, ClockCircleOutlined, ExclamationCircleOutlined, ExperimentOutlined, EyeOutlined, IdcardOutlined, PaperClipOutlined,
+  ArrowLeftOutlined, BarChartOutlined, CheckOutlined, ClockCircleOutlined, ExclamationCircleOutlined, ExperimentOutlined, EyeOutlined, IdcardOutlined, PaperClipOutlined,
   RobotOutlined, SettingOutlined, UserOutlined,
 } from '@ant-design/icons'
 import { api, call } from '../api'
@@ -13,6 +13,7 @@ import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
 import { Composer } from './inbox/Composer'
 import { CustomerPanel } from './inbox/CustomerPanel'
+import { SummaryBox } from './inbox/SummaryBox'
 import type { Att, Canned, Conv, Detail, Label, Msg, People } from './inbox/types'
 
 const SENDER: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống' }
@@ -167,7 +168,8 @@ export default function Inbox() {
       {cur && reply && <Select mode="multiple" size="small" placeholder="Gắn nhãn" className="label-select" optionFilterProp="label" style={{ marginBottom: 8 }} value={cur.labels.map((l) => l.id)} aria-label="Nhãn hội thoại"
         options={(labels.data ?? []).map((l) => ({ value: l.id, label: l.name }))} maxTagCount="responsive"
         onChange={(labelIds) => act(api.put(`/conversations/${cur.id}/labels`, { labelIds }))} />}
-      {cur?.handoff_reason && cur.mode === 'human' && <Alert type="info" showIcon style={{ marginBottom: 8 }} title={`AI chuyển nhân viên: ${cur.handoff_reason}`} />}
+      {cur && (cur.summary || cur.mode === 'human') && <SummaryBox convId={cur.id} summary={cur.summary} at={cur.summary_at} canEdit={reply}
+        handoffReason={cur.mode === 'human' ? cur.handoff_reason : null} onSaved={() => setTimeout(refresh, 300)} />}
       <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 2px 12px' }}>
         {msgs.data?.map((m) => {
           if (m.kind === 'system') return <div key={m.id} className="msg-system" style={{ alignSelf: 'center', fontSize: 12, color: 'var(--muted)' }}>{m.text} · {dt(m.created_at)}</div>
@@ -209,6 +211,7 @@ export default function Inbox() {
             <Input value={sim} onChange={(e) => setSim(e.target.value)} prefix={<ExperimentOutlined style={{ color: 'var(--muted)' }} />} aria-label="Tin giả lập" />
             <Button onClick={async () => { const r = await act(api.post('/dev/simulate-inbound', { text: sim, displayName: 'Khách demo' })); if (r?.conversationId) setSel(r.conversationId) }}>Giả lập khách nhắn</Button>
           </Space.Compact>}
+          {can(me, 'report:read') && <Link to="/inbox/report"><Button icon={<BarChartOutlined />}>Báo cáo</Button></Link>}
           <Link to="/inbox/settings"><Button icon={<SettingOutlined />}>Cài đặt</Button></Link>
         </Space>} />
       {narrow ? (sel ? chatCol : listCol) : (

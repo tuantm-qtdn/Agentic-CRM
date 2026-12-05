@@ -10,6 +10,7 @@ export type Msg = {
   kind?: string; attachments?: Att[]; error?: string | null
 }
 export type Detail = Conv & {
+  summary: string | null; summary_at: string | null
   window: { open: boolean; until: string | null; humanAgent: boolean }
   account: { name: string; status: string; last_error: string | null } | null
   assignee: { id: string; full_name: string } | null

@@ -1082,6 +1082,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{id}/ai-suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * AI gợi ý câu trả lời cho tin cuối của khách (không gửi; nhân viên sửa rồi gửi)
+         * @description Quyền cần có: `conversation:reply`
+         */
+        post: operations["inboxAi_suggest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/ai-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * AI tóm tắt hội thoại và lưu cho người tiếp nhận (trợ lý A4 phải bật)
+         * @description Quyền cần có: `conversation:reply`
+         */
+        post: operations["inboxAi_summarize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations/{id}/assign": {
         parameters: {
             query?: never;
@@ -1296,6 +1336,26 @@ export interface paths {
          * @description Quyền cần có: `conversation:reply`
          */
         post: operations["conversations_returnToAi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa tóm tắt hội thoại
+         * @description Quyền cần có: `conversation:reply`
+         */
+        put: operations["inboxAi_saveSummary"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1747,6 +1807,26 @@ export interface paths {
          * @description Quyền cần có: `conversation:read`
          */
         get: operations["conversations_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Báo cáo hộp thư theo khoảng ngày: theo kênh, nhân viên, ngày; AI tự xử lý, thời gian phản hồi, quá hạn
+         * @description Quyền cần có: `report:read`
+         */
+        get: operations["inboxAi_report"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6533,6 +6613,64 @@ export interface operations {
             };
         };
     };
+    inboxAi_suggest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    inboxAi_summarize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     conversations_assign: {
         parameters: {
             query?: never;
@@ -6851,6 +6989,41 @@ export interface operations {
         responses: {
             /** @description Thành công */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    inboxAi_saveSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    summary: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7737,6 +7910,37 @@ export interface operations {
             };
         };
     };
+    inboxAi_report: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                branchId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     conversations_settings: {
         parameters: {
             query?: never;
@@ -7827,6 +8031,17 @@ export interface operations {
                     reopenDays?: number;
                     /** @default null */
                     autoReturnToAiMinutes?: number | null;
+                    /** @default {} */
+                    outOfHours?: {
+                        /** @default false */
+                        enabled?: boolean;
+                        /** @default Dạ {ten_cua_hang} đã nhận tin nhắn của anh/chị. Hiện ngoài giờ làm việc, nhân viên sẽ trả lời từ {gio_mo_cua}. Em cảm ơn ạ! */
+                        message?: string;
+                        /** @default true */
+                        onlyWhenNoAi?: boolean;
+                        /** @default 12 */
+                        repeatHours?: number;
+                    };
                 };
             };
         };

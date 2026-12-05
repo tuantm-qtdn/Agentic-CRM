@@ -1,4 +1,4 @@
-import { LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER } from '@crm/agent-core';
+import { INBOX_SUGGEST_MARKER, INBOX_SUMMARY_MARKER, LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER } from '@crm/agent-core';
 import type { ChatRequest, Message } from '@crm/llm';
 
 /**
@@ -8,6 +8,8 @@ import type { ChatRequest, Message } from '@crm/llm';
 export function salesDemoScript(req: ChatRequest): Message {
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(LEAD_SCORING_MARKER)) return leadScoringDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(QUOTE_DRAFT_MARKER)) return quoteDraftDemo(req);
+  if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(INBOX_SUMMARY_MARKER)) return inboxSummaryDemo(req);
+  if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(INBOX_SUGGEST_MARKER)) return inboxSuggestDemo(req);
   const last = req.messages[req.messages.length - 1];
   if (last?.role === 'tool') {
     const out = safeParse(last.content);
@@ -58,4 +60,20 @@ export function quoteDraftDemo(req: ChatRequest): Message {
     .filter((i) => i.name && !/^(ngày|ngay|%|k|tr|triệu|trieu|nghìn|nghin)(\s|$)/i.test(i.name) && !/(giảm|giam|hiệu lực|hieu luc)/i.test(i.name));
   const discountVnd = vnd ? Number(vnd[1]) * (/^(tr|triệu|trieu)$/i.test(vnd[2]!) ? 1_000_000 : 1_000) : null;
   return reply(JSON.stringify({ customer, phone, items, discountVnd, validDays: days ? Number(days) : null, note: null }));
+}
+
+/** A4 giả lập: tóm tắt bằng tin cuối của khách và lý do chuyển người. */
+function inboxSummaryDemo(req: ChatRequest): Message {
+  const text = req.messages.find((m) => m.role === 'user')?.content ?? '';
+  const lastCustomer = text.split('\n').filter((l) => l.startsWith('Khách:')).pop()?.slice(6).trim() ?? '';
+  const reason = text.match(/Lý do chuyển: (.*)/)?.[1];
+  return reply([`- Khách nhắn gần nhất: "${lastCustomer.slice(0, 160)}"`, reason ? `- AI chuyển nhân viên vì: ${reason}` : '', '- Việc cần làm: đọc lại hội thoại và trả lời khách sớm'].filter(Boolean).join('\n'));
+}
+
+/** A4 giả lập: câu trả lời mẫu theo ý định đơn giản của tin cuối. */
+function inboxSuggestDemo(req: ChatRequest): Message {
+  const last = (req.messages.find((m) => m.role === 'user')?.content ?? '').split('\n').filter((l) => l.startsWith('Khách:')).pop()?.toLowerCase() ?? '';
+  if (/giá|bao nhiêu/.test(last)) return reply('Dạ em gửi anh/chị báo giá ngay ạ. Anh/chị cần số lượng bao nhiêu để em tính chính xác giúp mình ạ?');
+  if (/giao|ship/.test(last)) return reply('Dạ bên em giao hàng toàn quốc ạ. Anh/chị cho em xin địa chỉ để em báo phí và thời gian giao nhé.');
+  return reply('Dạ em cảm ơn anh/chị đã nhắn tin. Em kiểm tra thông tin và phản hồi anh/chị ngay ạ.');
 }

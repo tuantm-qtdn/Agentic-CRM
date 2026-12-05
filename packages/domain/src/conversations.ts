@@ -8,6 +8,7 @@ import { json } from './json';
 import { CHANNEL_NAME, channelSettings, sendWindow } from './channels';
 import { z } from 'zod';
 import { autoAssignConversation, onHumanReply, reopenableConversation, startResponseClock } from './inbox';
+import { outOfHoursReply } from './inbox-ai';
 import { CONSENT_CHANNELS, isOptOutText, withdrawMarketing, type ConsentChannel } from './consent';
 
 export const MESSAGE_KINDS = ['text', 'image', 'file', 'sticker', 'location', 'video', 'audio'] as const;
@@ -83,7 +84,13 @@ export async function recordInbound(tx: Tx, tenantId: string, p: {
   if (!inserted) return { conversationId: conv.id, contactId, messageId, optedOut: false, duplicate: true };
   // Hộp thư (M4 bước 2): giao người cho hội thoại mới; cần người thì đếm hạn phản hồi
   if (isNew || !conv.assignee_id) await autoAssignConversation(tx, tenantId, conv.id, actor);
-  if (conv.mode === 'human' || conv.status === 'pending' || !(await aiActive(tx, account?.id ?? null))) await startResponseClock(tx, conv, now);
+  const needsHuman = conv.mode === 'human' || conv.status === 'pending' || !(await aiActive(tx, account?.id ?? null));
+  if (needsHuman) await startResponseClock(tx, conv, now);
+  // Ngoài giờ làm việc mà không có AI trả lời: báo khách giờ mở cửa (mỗi hội thoại tối đa một lần trong N giờ)
+  const ooh = await outOfHoursReply(tx, conv, needsHuman, now);
+  if (ooh && (await conversationWindow(tx, { ...conv, last_inbound_at: now }, false)).open) {
+    await requestReply(tx, tenantId, conv.id, ooh, { type: 'system', id: 'out-of-hours' });
+  }
   await enqueue(tx, Topics.MessageReceived, createEvent({
     type: Topics.MessageReceived, tenantId, actor, key: conversationKey(tenantId, conv.id),
     data: { conversationId: conv.id, contactId, messageId, channel: p.channel, text: messagePreview({ text: p.text, kind }) },
@@ -140,7 +147,7 @@ export async function requestReply(tx: Tx, tenantId: string, conversationId: str
   const messageId = newId();
   const kind = input.text ? (input.attachments?.length ? input.attachments[0]!.type : 'text') : input.attachments![0]!.type;
   await tx.insertInto('messages').values({
-    tenant_id: tenantId, id: messageId, conversation_id: conversationId, direction: 'out', sender_type: actor.type === 'agent' ? 'agent' : 'user', sender_id: actor.id,
+    tenant_id: tenantId, id: messageId, conversation_id: conversationId, direction: 'out', sender_type: actor.type === 'agent' ? 'agent' : actor.type === 'user' ? 'user' : 'system', sender_id: actor.id,
     text: input.text, external_id: null, status: 'queued', kind, attachments: json(input.attachments ?? []),
   }).execute();
   await tx.updateTable('conversations').set({ last_message_at: new Date(), ...(byHuman ? { last_human_reply_at: new Date() } : {}) }).where('id', '=', conversationId).execute();
@@ -197,11 +204,15 @@ export async function sendDraft(tx: Tx, tenantId: string, messageId: string, act
 export async function handoffToHuman(tx: Tx, tenantId: string, conversationId: string, reason: string, actor: Actor) {
   const conv = await tx.selectFrom('conversations').selectAll().where('id', '=', conversationId).executeTakeFirst();
   if (!conv) throw notFound('hội thoại');
-  await tx.updateTable('conversations').set({ status: 'pending', mode: 'human', handoff_reason: reason.slice(0, 500) }).where('id', '=', conversationId).execute();
+  await tx.updateTable('conversations').set({ status: 'pending', mode: 'human', handoff_reason: reason.slice(0, 500), handed_off_at: new Date(), summary: null, summary_at: null }).where('id', '=', conversationId).execute();
   await startResponseClock(tx, { ...conv, response_due_at: null });
   await tx.insertInto('messages').values({ tenant_id: tenantId, id: newId(), conversation_id: conversationId, direction: 'out', sender_type: 'system', sender_id: actor.id, text: `AI chuyển nhân viên: ${reason}`.slice(0, 1000), external_id: null, status: 'internal', kind: 'system' }).execute();
   await tx.insertInto('tasks').values({ tenant_id: tenantId, id: newId(), title: `Hỗ trợ khách: ${reason}`.slice(0, 200), contact_id: conv.contact_id, assignee_id: conv.assignee_id, due_at: new Date(Date.now() + 15 * 60_000), created_by_type: actor.type }).execute();
   await addTimeline(tx, tenantId, conv.contact_id, 'conversation.handoff', `Chuyển nhân viên: ${reason}`, actor, conversationId);
+  // Worker tóm tắt hội thoại cho người nhận (US18)
+  await enqueue(tx, Topics.ConversationUpdated, createEvent({
+    type: Topics.ConversationUpdated, tenantId, actor, key: conversationKey(tenantId, conversationId), data: { conversationId, contactId: conv.contact_id, change: 'handoff', reason },
+  }));
 }
 
 export async function listConversations(tx: Tx, q: { status?: string; limit?: number }, access?: DataAccess) {
