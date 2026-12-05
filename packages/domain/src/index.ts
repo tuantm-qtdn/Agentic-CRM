@@ -44,3 +44,4 @@ export * from './sample-data';
 export * from './unit-holds';
 export * from './inbox-ai';
 export * from './tasks';
+export * from './appointments';

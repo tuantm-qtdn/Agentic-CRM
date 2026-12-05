@@ -2,7 +2,7 @@ import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd'
 import {
-  ApartmentOutlined, ApiOutlined, BellOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  ApartmentOutlined, ApiOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
   SearchOutlined, SettingOutlined, ShopOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
@@ -40,6 +40,7 @@ const OrderPrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ d
 const QuotePrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ default: m.QuotePrint })))
 const Products = lazy(() => import('./pages/Products'))
 const Tasks = lazy(() => import('./pages/Tasks'))
+const CalendarPage = lazy(() => import('./pages/Calendar'))
 const Agents = lazy(() => import('./pages/ai/Agents'))
 const Approvals = lazy(() => import('./pages/ai/Approvals'))
 const Runs = lazy(() => import('./pages/ai/Runs'))
@@ -182,7 +183,7 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
       { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
       ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
     ] }] : []),
-    ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }] : []),
+    ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }, { key: '/calendar', icon: <CalendarOutlined />, label: 'Lịch hẹn' }] : []),
     ...(has('agent:read_logs') || has('agent:approve') ? [{ key: 'grp-ai', icon: <RobotOutlined />, label: 'AI Agent', children: [
       ...(has('agent:read_logs') ? [{ key: '/ai/agents', label: 'Cấu hình agent' }] : []),
       ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
@@ -355,6 +356,7 @@ export default function App() {
               <Route path="/payments" element={<Payments />} />
               <Route path="/products" element={<Products />} />
               <Route path="/tasks" element={<Tasks />} />
+              <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/ai" element={<Navigate replace to="/ai/agents" />} />
               <Route path="/ai/agents" element={<Agents />} />
               <Route path="/ai/approvals" element={<Approvals />} />

@@ -588,7 +588,7 @@ export async function sweepInbox(tx: Tx, tenantId: string, now = new Date()) {
 }
 
 /** Trưởng nhóm của người phụ trách; chưa ai nhận thì quản lý (và chủ nếu không có quản lý). */
-async function leadersFor(tx: Tx, branchId: string | null | undefined, assigneeId: string | null) {
+export async function leadersFor(tx: Tx, branchId: string | null | undefined, assigneeId: string | null) {
   const out: string[] = [];
   if (assigneeId) {
     const l = await tx.selectFrom('users as u').innerJoin('teams as t', 't.id', 'u.team_id').select('t.leader_id').where('u.id', '=', assigneeId).executeTakeFirst();
