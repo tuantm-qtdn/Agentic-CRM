@@ -5,6 +5,7 @@ export const PERMISSION_GROUPS: { group: string; items: [string, string][] }[] =
   { group: 'Đơn hàng & thanh toán', items: [['order:read', 'Xem đơn'], ['order:write', 'Tạo, sửa đơn'], ['product:manage', 'Quản lý sản phẩm, kho'], ['payment:read', 'Xem thanh toán, công nợ'], ['payment:record', 'Ghi nhận thu tiền, khớp giao dịch'], ['payment:refund', 'Hoàn tiền']] },
   { group: 'Hộp thư', items: [['conversation:read', 'Xem hội thoại'], ['conversation:reply', 'Trả lời khách'], ['conversation:manage', 'Điều phối hộp thư (giao người, nhãn, mẫu chung, SLA)']] },
   { group: 'Công việc', items: [['task:read', 'Xem'], ['task:write', 'Thêm, sửa']] },
+  { group: 'Ticket CSKH', items: [['ticket:read', 'Xem ticket'], ['ticket:write', 'Tạo, xử lý ticket'], ['ticket:manage', 'Cài đặt SLA, xóa ticket']] },
   { group: 'Marketing', items: [['campaign:manage', 'Tạo, gửi chiến dịch SMS, email']] },
   { group: 'Tự động hóa', items: [['workflow:read', 'Xem workflow, lịch sử chạy'], ['workflow:manage', 'Dựng, sửa, thử workflow'], ['workflow:publish', 'Bật, tạm dừng workflow'], ['workflow:run', 'Bấm chạy tay trên khách']] },
   { group: 'AI Agent', items: [['agent:read_logs', 'Xem nhật ký'], ['agent:approve', 'Duyệt hành động'], ['agent:configure', 'Cấu hình agent']] },

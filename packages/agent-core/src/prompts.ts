@@ -95,3 +95,20 @@ export function taskDraftPrompt(nowVn: string): string {
     ' "type": "<mã loại hoặc null>", "priority": "<low|normal|high|urgent>", "assignee": "<tên người được giao hoặc null>"}',
   ].join('\n');
 }
+
+export const TICKET_TRIAGE_MARKER = '[ticket-cskh]';
+/** A6 CSKH: phân loại ticket, tóm tắt, gợi ý câu trả lời. Nhân viên bấm áp dụng; hoàn tiền luôn do người có quyền làm. */
+export function ticketTriagePrompt(p: { shopName: string; knowledge: string[]; persona?: string; goal?: string }): string {
+  return [
+    `${TICKET_TRIAGE_MARKER} Bạn là trợ lý chăm sóc khách hàng của cửa hàng "${p.shopName}". Đọc ticket và trả về phân loại cùng gợi ý xử lý cho nhân viên.`,
+    'kind là một trong: complaint (khiếu nại), return (trả hàng), exchange (đổi hàng), refund (hoàn tiền), warranty (bảo hành), question (hỏi đáp), other.',
+    'priority: urgent nếu có nguy cơ sức khỏe, pháp lý, khách dọa đăng mạng; high nếu khách rất bực hoặc đã chờ lâu; low nếu chỉ hỏi; còn lại normal.',
+    'category: nhóm lỗi ngắn (ví dụ "Giao hàng", "Chất lượng sản phẩm", "Thái độ phục vụ", "Thanh toán", "Sai, thiếu hàng") hoặc null.',
+    'suggestedReply: câu trả lời gửi khách, tiếng Việt, xưng "em", 2 đến 4 câu, xin lỗi khi shop có lỗi, nêu bước tiếp theo theo chính sách cửa hàng. Không hứa số tiền hoàn, ngày giao nếu không có trong dữ liệu.',
+    'Chỉ trả về một JSON duy nhất dạng:',
+    '{"kind": "...", "priority": "...", "category": "... hoặc null", "summary": "<tóm tắt 1 câu>", "suggestedReply": "...", "reasons": ["<lý do ngắn>"]}',
+    p.goal ? `Mục tiêu cửa hàng đặt ra: ${p.goal}` : '',
+    p.persona ? `Lời dặn của cửa hàng: ${p.persona}` : '',
+    p.knowledge.length ? `Chính sách, kiến thức cửa hàng:\n${p.knowledge.join('\n---\n').slice(0, 6000)}` : '',
+  ].filter(Boolean).join('\n');
+}

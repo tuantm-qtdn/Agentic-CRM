@@ -1,4 +1,5 @@
-import { INBOX_SUGGEST_MARKER, INBOX_SUMMARY_MARKER, LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER, TASK_DRAFT_MARKER } from '@crm/agent-core';
+import { INBOX_SUGGEST_MARKER, INBOX_SUMMARY_MARKER, LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER, TASK_DRAFT_MARKER, TICKET_TRIAGE_MARKER } from '@crm/agent-core';
+import { classifyTicket } from '@crm/domain';
 import type { ChatRequest, Message } from '@crm/llm';
 
 /**
@@ -9,6 +10,7 @@ export function salesDemoScript(req: ChatRequest): Message {
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(LEAD_SCORING_MARKER)) return leadScoringDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(QUOTE_DRAFT_MARKER)) return quoteDraftDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(TASK_DRAFT_MARKER)) return taskDraftDemo(req);
+  if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(TICKET_TRIAGE_MARKER)) return ticketTriageDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(INBOX_SUMMARY_MARKER)) return inboxSummaryDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(INBOX_SUGGEST_MARKER)) return inboxSuggestDemo(req);
   const last = req.messages[req.messages.length - 1];
@@ -107,4 +109,21 @@ function inboxSuggestDemo(req: ChatRequest): Message {
   if (/giá|bao nhiêu/.test(last)) return reply('Dạ em gửi anh/chị báo giá ngay ạ. Anh/chị cần số lượng bao nhiêu để em tính chính xác giúp mình ạ?');
   if (/giao|ship/.test(last)) return reply('Dạ bên em giao hàng toàn quốc ạ. Anh/chị cho em xin địa chỉ để em báo phí và thời gian giao nhé.');
   return reply('Dạ em cảm ơn anh/chị đã nhắn tin. Em kiểm tra thông tin và phản hồi anh/chị ngay ạ.');
+}
+
+/** A6 giả lập: phân loại theo từ khóa, gợi ý câu trả lời theo loại. */
+export function ticketTriageDemo(req: ChatRequest): Message {
+  const text = req.messages.find((m) => m.role === 'user')?.content ?? '';
+  const t = classifyTicket(text);
+  const replies: Record<string, string> = {
+    complaint: 'Dạ em thành thật xin lỗi anh/chị vì trải nghiệm chưa tốt. Em đã ghi nhận và chuyển bộ phận phụ trách kiểm tra ngay, trong hôm nay em sẽ báo lại hướng xử lý cho anh/chị ạ.',
+    return: 'Dạ em đã nhận yêu cầu trả hàng của anh/chị. Anh/chị giữ giúp em sản phẩm còn nguyên tem, em sẽ báo lại cách gửi trả và thời gian xử lý ạ.',
+    exchange: 'Dạ em đã nhận yêu cầu đổi hàng. Anh/chị cho em xin mẫu hoặc size muốn đổi, em kiểm tra hàng và báo lại ngay ạ.',
+    refund: 'Dạ em đã ghi nhận yêu cầu hoàn tiền của anh/chị. Em chuyển bộ phận kế toán kiểm tra đơn và báo lại số tiền, thời gian hoàn ạ.',
+    warranty: 'Dạ em đã ghi nhận yêu cầu bảo hành. Anh/chị gửi giúp em ảnh hoặc video tình trạng sản phẩm để kỹ thuật kiểm tra nhé ạ.',
+    question: 'Dạ em cảm ơn anh/chị đã hỏi. Em kiểm tra thông tin và trả lời anh/chị ngay ạ.',
+    other: 'Dạ em đã ghi nhận yêu cầu của anh/chị và sẽ phản hồi sớm nhất ạ.',
+  };
+  const subject = text.match(/Tiêu đề: (.*)/)?.[1] ?? '';
+  return reply(JSON.stringify({ kind: t.kind, priority: t.priority, category: t.category, summary: subject.slice(0, 200), suggestedReply: replies[t.kind], reasons: t.reasons }));
 }
