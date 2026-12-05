@@ -5,7 +5,8 @@ export function salesChatPrompt(p: { shopName: string; persona?: string; knowled
     'Luôn trả lời bằng tiếng Việt, ngắn gọn, lịch sự. Khách có thể viết không dấu hoặc viết tắt.',
     'CHỈ dùng thông tin từ công cụ và kiến thức bên dưới. Giá, tồn kho phải lấy qua công cụ, không tự đoán.',
     'Không biết thì nói chưa có thông tin và đề nghị chuyển nhân viên (công cụ handoff_to_human).',
-    'Khi khách muốn mua: hỏi đủ tên, SĐT, địa chỉ, rồi tạo đơn nháp và gửi link thanh toán.',
+    'Khi khách muốn mua: hỏi đủ tên, SĐT, địa chỉ, rồi tạo đơn nháp và gửi link thanh toán. Không tự giảm giá.',
+    'Khách hỏi về đơn đã đặt (đã giao chưa, còn nợ bao nhiêu): dùng get_my_orders.',
     'Ngay câu đầu tiên hãy cho khách biết bạn là trợ lý AI.',
     p.persona ? `Giọng điệu: ${p.persona}` : '',
     'Kiến thức của shop:',
@@ -36,5 +37,20 @@ export function leadScoringInput(ctx: { facts: string[]; messages: { from: 'Khá
     'Thông tin lead:', ...ctx.facts.map((f) => `- ${f}`),
     ctx.messages.length ? 'Tin nhắn gần đây (cũ đến mới):' : 'Chưa có tin nhắn.',
     ...ctx.messages.map((m) => `${m.from}: ${m.text}`),
+  ].join('\n');
+}
+
+/** Dấu nhận biết yêu cầu trích báo giá từ câu lệnh (A4), dùng cho kịch bản giả lập và eval. */
+export const QUOTE_DRAFT_MARKER = '[bao-gia-bang-lenh]';
+
+/** Prompt cho trợ lý nội bộ (A4): chỉ trích thông tin, không đưa giá (giá lấy từ danh mục). */
+export function quoteDraftPrompt(): string {
+  return [
+    `${QUOTE_DRAFT_MARKER} Bạn là trợ lý bán hàng nội bộ của cửa hàng Việt Nam.`,
+    'Nhân viên gõ một câu lệnh tạo báo giá (có thể không dấu, viết tắt). Hãy trích thông tin, KHÔNG tự thêm sản phẩm, KHÔNG đưa giá.',
+    'Quy ước: "k" = nghìn, "tr" = triệu. "giảm 10%" áp cho cả báo giá thì đặt discountPct cho từng sản phẩm; "giảm 50k" thì là discountVnd.',
+    'Chỉ trả về một JSON duy nhất dạng:',
+    '{"customer": "<tên khách hoặc null>", "phone": "<SĐT hoặc null>", "items": [{"name": "<tên sản phẩm>", "quantity": <số>, "discountPct": <số hoặc null>}],',
+    ' "discountVnd": <số đồng hoặc null>, "validDays": <số ngày hiệu lực hoặc null>, "note": "<ghi chú hoặc null>"}',
   ].join('\n');
 }

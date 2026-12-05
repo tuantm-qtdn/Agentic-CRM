@@ -36,3 +36,4 @@ export * from './workflow-def';
 export * from './workflow-engine';
 export * from './workflow-templates';
 export * from './workflows';
+export * from './sales-ai';

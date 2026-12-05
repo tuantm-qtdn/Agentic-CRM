@@ -19,6 +19,10 @@ export const CommerceSettings = z.object({
   lowStockThreshold: z.number().int().min(0).max(100_000).default(5),
   /** Số ngày hiệu lực mặc định của báo giá */
   quoteValidDays: z.number().int().min(1).max(365).default(15),
+  /** A3: đơn còn nợ quá số ngày này (tính từ lúc xác nhận) thì agent tạo việc nhắc thu tiền */
+  debtReminderDays: z.number().int().min(1).max(90).default(3),
+  /** A3: báo giá đã gửi còn số ngày này là hết hạn thì agent tạo việc gọi lại khách */
+  quoteFollowUpDays: z.number().int().min(1).max(30).default(2),
   /** Điều khoản in cuối báo giá */
   quoteTerms: z.string().max(4000).default('Báo giá có hiệu lực đến ngày ghi trên báo giá. Sau thời hạn này giá có thể thay đổi.'),
   /** Thông tin cửa hàng in trên báo giá, phiếu đơn */
@@ -39,6 +43,8 @@ export const CommerceSettingsPatch = z.object({
   pricesIncludeVat: z.boolean().optional(),
   lowStockThreshold: z.number().int().min(0).max(100_000).optional(),
   quoteValidDays: z.number().int().min(1).max(365).optional(),
+  debtReminderDays: z.number().int().min(1).max(90).optional(),
+  quoteFollowUpDays: z.number().int().min(1).max(30).optional(),
   quoteTerms: z.string().trim().max(4000).optional(),
   storeAddress: z.string().trim().max(300).optional(),
   storePhone: z.string().trim().max(30).optional(),

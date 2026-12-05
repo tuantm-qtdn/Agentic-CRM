@@ -297,7 +297,7 @@ function ReasonsTab() {
   )
 }
 
-type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number; quoteValidDays: number; quoteTerms: string; storeAddress: string; storePhone: string; taxCode: string }
+type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number; quoteValidDays: number; debtReminderDays: number; quoteFollowUpDays: number; quoteTerms: string; storeAddress: string; storePhone: string; taxCode: string }
 type Category = { id: string; name: string; position: number; active: boolean; product_count: number }
 
 /** M5: cấu hình kho, VAT (Q2, Q4) và danh mục sản phẩm. */
@@ -339,6 +339,16 @@ function CommerceTab() {
           <Form.Item name="quoteValidDays" label="Hiệu lực báo giá mặc định (ngày)" style={{ maxWidth: 260 }}>
             <InputNumber min={1} max={365} style={{ width: '100%' }} {...num0} />
           </Form.Item>
+          <Space.Compact block>
+            <Form.Item name="debtReminderDays" label="AI nhắc thu tiền khi đơn còn nợ quá (ngày)" style={{ width: '50%' }}
+              extra="Tính từ lúc xác nhận đơn; đơn COD chưa giao xong không nhắc">
+              <InputNumber min={1} max={90} style={{ width: '100%' }} {...num0} />
+            </Form.Item>
+            <Form.Item name="quoteFollowUpDays" label="AI nhắc gọi lại khi báo giá còn (ngày) là hết hạn" style={{ width: '50%' }}
+              extra="Chỉ chạy khi agent Nhắc thu tiền, báo giá (A3) đang bật">
+              <InputNumber min={1} max={30} style={{ width: '100%' }} {...num0} />
+            </Form.Item>
+          </Space.Compact>
           <Form.Item name="quoteTerms" label="Điều khoản in cuối báo giá"><Input.TextArea rows={3} maxLength={4000} /></Form.Item>
           <Space.Compact block>
             <Form.Item name="storeAddress" label="Địa chỉ in trên phiếu" style={{ width: '50%' }}><Input maxLength={300} /></Form.Item>

@@ -2,6 +2,7 @@ import { sql, withSystem, withTenant, type Db } from '@crm/db';
 import { autoMergeDuplicates, flagOverdueDsr, scanDuplicates, sweepLeadSla } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
+import { sweepCollections } from './collections-agent';
 import { fireDueSchedules } from './workflow';
 
 /**
@@ -10,13 +11,16 @@ import { fireDueSchedules } from './workflow';
  * - hết hạn yêu cầu duyệt quá 24 giờ;
  * - báo phiếu yêu cầu dữ liệu cá nhân quá hạn;
  * - lead quá hạn liên hệ đầu: nhắc rồi giao lại theo cấu hình của cửa hàng (M3);
- * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2).
+ * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2);
+ * - 8 giờ sáng: A3 tạo việc nhắc thu tiền, gọi lại báo giá sắp hết hạn.
  */
 const NIGHTLY_HOUR = Number(process.env.DUPLICATE_SCAN_HOUR ?? 2);
+const REMINDER_HOUR = Number(process.env.COLLECTIONS_HOUR ?? 8);
 /** Ngày theo giờ Việt Nam (YYYY-MM-DD) và giờ hiện tại. */
 const vnNow = () => { const d = new Date(Date.now() + 7 * 3_600_000); return { day: d.toISOString().slice(0, 10), hour: d.getUTCHours() }; };
 export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env.SCHEDULER_INTERVAL_MS ?? 60_000)) {
   let scannedDay = '';
+  let remindedDay = '';
   return loop('scheduler', log, async () => {
     await db.transaction().execute(async (tx) => {
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424242) as ok`.execute(tx);
@@ -39,6 +43,14 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       if (lock.rows[0]?.ok) await sweepAllLeadSla(db, log);
     });
     const now = vnNow();
+    // A3 nhắc việc: một lần mỗi ngày từ 8 giờ (quét lại cũng không tạo trùng việc)
+    if (now.hour >= REMINDER_HOUR && remindedDay !== now.day) {
+      remindedDay = now.day;
+      await db.transaction().execute(async (tx) => {
+        const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424246) as ok`.execute(tx);
+        if (lock.rows[0]?.ok) await sweepCollections(db, log);
+      });
+    }
     if (now.hour === NIGHTLY_HOUR && scannedDay !== now.day) {
       scannedDay = now.day;
       await db.transaction().execute(async (tx) => {
