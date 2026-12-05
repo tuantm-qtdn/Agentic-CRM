@@ -3,6 +3,7 @@ import type { IndustryPackFile } from './types';
 // Nội dung gói "Bất động sản" (tài liệu Gói ngành đã chốt 05/12). Dữ liệu mẫu nằm riêng, nạp ở bước sau.
 export const realEstate: IndustryPackFile = {
   "key": "real_estate",
+  "productView": { "mode": "units", "unitWord": "căn", "attributes": [{ "key": "project", "label": "Dự án", "from": "category" }, { "key": "area", "label": "Diện tích", "from": "description", "pattern": "(\\d+(?:[.,]\\d+)?\\s*m²)" }, { "key": "direction", "label": "Hướng", "from": "description", "pattern": "hướng\\s+([^,.;]+)" }] },
   "businessHours": { "mon": ["08:00", "18:00"], "tue": ["08:00", "18:00"], "wed": ["08:00", "18:00"], "thu": ["08:00", "18:00"], "fri": ["08:00", "18:00"], "sat": ["08:00", "18:00"], "sun": ["08:00", "18:00"] },
   "name": "Bất động sản",
   "version": 1,

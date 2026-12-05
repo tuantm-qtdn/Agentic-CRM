@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, migrate, withSystem, withTenant, type Db } from '@crm/db';
 import type { Actor } from '@crm/contracts';
 import {
-  clearSampleData, createOrder, getCommerceSettings, INDUSTRY_KEYS, priceLines, setDealItems, updateCommerceSettings, isSampleContact, loadSampleData, previewClearSample, sampleStatus, SAMPLES, signupTenant,
+  clearSampleData, createOrder, industryPack, getCommerceSettings, INDUSTRY_KEYS, priceLines, setDealItems, updateCommerceSettings, isSampleContact, loadSampleData, previewClearSample, sampleStatus, SAMPLES, signupTenant,
 } from '../src';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -46,6 +46,30 @@ describe.skipIf(!url)('Dữ liệu mẫu theo ngành (cần TEST_DATABASE_URL)',
       }
       expect(loaded.counts.appointments ?? 0).toBe(appts.length);
 
+      // K6: khách sinh thêm có sale phụ trách xoay vòng; khoảng nửa có trường riêng của ngành (gồm trường nhạy cảm)
+      const sample = SAMPLES[industry];
+      const gen = await run((tx) => tx.selectFrom('contacts').select(['owner_id', 'custom']).where('phone', 'like', '01000005%').execute());
+      if (sample.users.some((u) => u.role === 'sales')) {
+        expect(gen.every((c) => c.owner_id && c.owner_id !== owner.id)).toBe(true);
+        expect(new Set(gen.map((c) => c.owner_id)).size).toBeGreaterThan(1);
+      }
+      const pack = industryPack(industry);
+      const contactFields = pack.customFields.filter((f) => f.entity === 'contact');
+      if (contactFields.length) {
+        const filled = gen.filter((c) => Object.keys(c.custom as object).length > 0).length;
+        expect(filled).toBeGreaterThan(gen.length * 0.25);
+        expect(filled).toBeLessThan(gen.length * 0.75);
+        const sensitive = contactFields.find((f) => f.sensitive);
+        if (sensitive) expect(gen.some((c) => (c.custom as Record<string, unknown>)[sensitive.key])).toBe(true);
+      }
+      // Báo giá do sale phụ trách khách tạo; 2 giao dịch ngân hàng chưa khớp; đơn xác nhận theo ngày đơn mẫu
+      const quotes = await run((tx) => tx.selectFrom('quotes').innerJoin('contacts', 'contacts.id', 'quotes.contact_id').select(['quotes.owner_id', 'contacts.owner_id as contact_owner']).execute());
+      for (const q of quotes) if (q.contact_owner) expect(q.owner_id).toBe(q.contact_owner);
+      expect(await run((tx) => tx.selectFrom('bank_transactions').select('id').where('status', '=', 'unmatched').execute())).toHaveLength(2);
+      const confirmed = await run((tx) => tx.selectFrom('orders').select(['confirmed_at', 'created_at']).where('confirmed_at', 'is not', null).execute());
+      expect(confirmed.every((o) => +new Date(o.confirmed_at!) === +new Date(o.created_at))).toBe(true);
+      expect(confirmed.some((o) => +new Date(o.confirmed_at!) < Date.now() - 7 * 86_400_000)).toBe(true);
+
       // Nạp lần hai bị chặn (S04)
       await expect(run((tx) => loadSampleData(tx, t, owner))).rejects.toThrow(/đang có dữ liệu mẫu/);
       const st = await run((tx) => sampleStatus(tx, t));
@@ -63,6 +87,7 @@ describe.skipIf(!url)('Dữ liệu mẫu theo ngành (cần TEST_DATABASE_URL)',
       await expect(run((tx) => clearSampleData(tx, t, preview.total - 1, owner))).rejects.toThrow(/thay đổi/);
       await run((tx) => clearSampleData(tx, t, preview.total, owner));
 
+      expect(await run((tx) => tx.selectFrom('bank_transactions').select('id').where('status', '=', 'unmatched').execute())).toHaveLength(0);
       for (const table of ['contacts', 'leads', 'deals', 'orders', 'order_items', 'payments', 'quotes', 'conversations', 'messages', 'tasks', 'appointments', 'products', 'stock_levels', 'timeline_events']) {
         expect(await count(run, table), table).toBe(0);
       }

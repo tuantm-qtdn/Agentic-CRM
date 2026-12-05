@@ -55,7 +55,7 @@ export default function Ask() {
       <PageTitle title="Hỏi đáp số liệu" sub="Hỏi bằng tiếng Việt về doanh thu, đơn hàng, khách mới, lead, cơ hội, công nợ, ticket. Số liệu lấy trực tiếp từ dữ liệu cửa hàng trong phạm vi anh/chị được xem." />
       {!aiOn && <AiOffHint agent="analytics" extra="Trong lúc tắt, câu hỏi được đọc theo từ khóa" />}
       {(insights.data?.length ?? 0) > 0 && <Card size="small" className="insights" title={<><BulbOutlined /> Cần chú ý</>} style={{ marginBottom: 12 }}>
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <Space orientation="vertical" style={{ width: '100%' }}>
           {insights.data!.map((i) => <Alert key={i.key} type={SEVERITY[i.severity]} showIcon title={<Link to={i.link}>{i.title}</Link>} description={i.detail} />)}
         </Space>
       </Card>}

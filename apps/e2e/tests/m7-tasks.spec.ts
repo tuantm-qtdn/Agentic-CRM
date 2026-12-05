@@ -42,7 +42,8 @@ test('việc của tôi: thêm nhanh, xong chọn kết quả, chi tiết, danh 
   await drawer.getByRole('button', { name: 'Close' }).click();
 
   // Bảng tất cả việc: lọc đã xong thấy kết quả
-  await page.goto('/tasks?view=all&status=done');
+  // Tìm theo mã của lần chạy này: DB test dồn nhiều việc đã xong từ các lần chạy trước
+  await page.goto(`/tasks?view=all&status=done&q=${tag}`);
   await expect(page.getByRole('row', { name: new RegExp(`Gọi lại ${tag}`) }).getByText('Hẹn gọi lại')).toBeVisible();
 
   // Hồ sơ khách: tab Việc, thêm việc gắn sẵn khách; dòng thời gian có việc đã xong

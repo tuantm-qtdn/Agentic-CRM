@@ -53,6 +53,7 @@ export function quoteDraftPrompt(): string {
     'Số kiểu Việt Nam: dấu phẩy là dấu thập phân ("3,25 md" là 3.25), dấu chấm ngăn hàng nghìn ("1.500" là 1500). Trong JSON viết số bằng dấu chấm thập phân (3.25).',
     'Đơn vị: "md", "mét dài" = mét dài; "m2", "m²", "mét vuông" = mét vuông; cái, bộ, chiếc... Số lượng có thể đứng trước hoặc sau tên ("tủ bếp dưới 3,25 md" = tủ bếp dưới, số lượng 3.25). name chỉ là tên sản phẩm, không kèm số lượng và đơn vị.',
     'Mỗi dòng nhân viên liệt kê là một sản phẩm riêng, giữ nguyên chữ của nhân viên để cửa hàng tìm trong danh mục; không gộp, không bỏ dòng.',
+    'Chữ "báo giá" ở đầu câu là lời mở đầu, không phải tên sản phẩm. Ví dụ "Báo giá tủ bếp dưới 3,25 md, mặt đá 3,25 md, 1 máy hút mùi, giảm 5%" có 3 sản phẩm: tủ bếp dưới (3.25), mặt đá (3.25), máy hút mùi (1), discountPct 5 cho từng sản phẩm.',
     'Chỉ trả về một JSON duy nhất dạng:',
     '{"customer": "<tên khách hoặc null>", "phone": "<SĐT hoặc null>", "items": [{"name": "<tên sản phẩm>", "quantity": <số>, "discountPct": <số hoặc null>}],',
     ' "discountVnd": <số đồng hoặc null>, "validDays": <số ngày hiệu lực hoặc null>, "note": "<ghi chú hoặc null>"}',
