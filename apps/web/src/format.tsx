@@ -49,7 +49,9 @@ export const ORDER_STATUS: Record<string, [string, string]> = {
 export const PAYMENT_STATUS: Record<string, [string, string]> = {
   unpaid: ['Chưa thu', 'default'], partial: ['Thu một phần', 'warning'], paid: ['Đã thu đủ', 'success'], overpaid: ['Thu thừa', 'magenta'],
 }
-export const ORDER_SOURCE: Record<string, string> = { manual: 'Nhân viên', chat: 'AI chat', lead: 'Từ lead', deal: 'Từ cơ hội', quote: 'Từ báo giá', api: 'API' }
+/** M12b: sàn TMĐT (nhãn, màu thẻ) */
+export const PLATFORM: Record<string, [string, string]> = { shopee: ['Shopee', 'orange'], tiktok_shop: ['TikTok Shop', 'magenta'] }
+export const ORDER_SOURCE: Record<string, string> = { manual: 'Nhân viên', chat: 'AI chat', lead: 'Từ lead', deal: 'Từ cơ hội', quote: 'Từ báo giá', api: 'API', shopee: 'Shopee', tiktok_shop: 'TikTok Shop' }
 export const QUOTE_STATUS: Record<string, [string, string]> = {
   draft: ['Nháp', 'default'], sent: ['Đã gửi', 'processing'], accepted: ['Khách đồng ý', 'success'], rejected: ['Khách từ chối', 'error'],
   expired: ['Hết hạn', 'warning'], superseded: ['Đã thay bản mới', 'default'],

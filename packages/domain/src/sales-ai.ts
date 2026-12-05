@@ -36,6 +36,8 @@ export async function collectionReminders(tx: Tx, tenantId: string, now = new Da
     .where('orders.payment_status', 'in', ['unpaid', 'partial'])
     .where('orders.confirmed_at', '<=', debtCutoff)
     .where((eb) => eb.or([eb('orders.cod', '=', false), eb('orders.status', '=', 'completed')]))
+    // Đơn sàn TMĐT: sàn thu hộ, không nhắc nợ khách (M12b)
+    .where('orders.source', 'not in', ['shopee', 'tiktok_shop'])
     .where((eb) => eb.not(eb.exists(eb.selectFrom('tasks').select('tasks.id').where('tasks.kind', '=', DEBT_REMINDER).whereRef('tasks.ref_id', '=', 'orders.id'))))
     .orderBy('orders.confirmed_at').limit(500).execute();
   for (const o of orders) {

@@ -195,6 +195,22 @@ export interface TicketsTable extends TenantScoped {
 export interface TicketEventsTable extends TenantScoped {
   ticket_id: string; kind: string; body?: string | null; data: Generated<Json>; actor_type: string; actor_id?: string | null; created_at: Generated<Date>;
 }
+/** M12b sàn TMĐT (migration 037) */
+export interface MarketplaceShopsTable extends TenantScoped {
+  platform: string; adapter: string; external_shop_id: string; name: string; branch_id: string | null; owner_id: string | null; push_stock: Generated<boolean>;
+  status: Generated<string>; last_synced_at: TsOpt; last_error: string | null; error_count: Generated<number>; secret_enc: string | null; token_expires_at: TsOpt;
+  created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface MarketplaceProductsTable extends TenantScoped {
+  shop_id: string; external_item_id: string; external_sku: string | null; name: string; product_id: string | null; matched_by: string | null; updated_at: Generated<Date>;
+}
+export interface MarketplaceOrdersTable extends TenantScoped {
+  shop_id: string; external_order_id: string; status: string; buyer: Generated<Json>; lines: Generated<Json>;
+  total_vnd: ColumnType<string, number | undefined, number>; shipping_fee_vnd: ColumnType<string, number | undefined, number>;
+  platform_fee_vnd: ColumnType<string | null, number | null | undefined, number | null>; subsidy_vnd: ColumnType<string | null, number | null | undefined, number | null>;
+  ship_address: string | null; order_id: string | null; contact_id: string | null; needs_matching: Generated<boolean>; note: string | null; returned_at: TsOpt; placed_at: TsOpt;
+  created_at: Generated<Date>; updated_at: Generated<Date>;
+}
 export interface CustomerNotificationsTable extends TenantScoped {
   contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
   external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
@@ -354,6 +370,9 @@ export interface Database {
   survey_responses: SurveyResponsesTable;
   tickets: TicketsTable;
   ticket_events: TicketEventsTable;
+  marketplace_shops: MarketplaceShopsTable;
+  marketplace_products: MarketplaceProductsTable;
+  marketplace_orders: MarketplaceOrdersTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;

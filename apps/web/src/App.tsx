@@ -35,6 +35,7 @@ const Pipeline = lazy(() => import('./pages/Pipeline'))
 const SalesReports = lazy(() => import('./pages/sales/Reports'))
 const Orders = lazy(() => import('./pages/Orders'))
 const Quotes = lazy(() => import('./pages/orders/Quotes'))
+const Marketplaces = lazy(() => import('./pages/Marketplaces'))
 const Payments = lazy(() => import('./pages/payments/Payments'))
 const OrderPrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ default: m.OrderPrint })))
 const QuotePrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ default: m.QuotePrint })))
@@ -192,6 +193,7 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
     ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
       { key: '/orders', label: labels.orders ?? 'Đơn hàng' },
       { key: '/sales/quotes', label: 'Báo giá' },
+      { key: '/marketplaces', label: 'Sàn TMĐT' },
       { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
       ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
     ] }] : []),
@@ -367,6 +369,7 @@ export default function App() {
               <Route path="/sales/reports" element={<SalesReports />} />
               <Route path="/orders" element={<Orders />} />
               <Route path="/sales/quotes" element={<Quotes />} />
+              <Route path="/marketplaces" element={<Marketplaces />} />
               <Route path="/payments" element={<Payments />} />
               <Route path="/products" element={<Products />} />
               <Route path="/tickets" element={<Tickets />} />
