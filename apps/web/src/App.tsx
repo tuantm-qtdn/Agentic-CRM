@@ -30,6 +30,9 @@ const Leads = lazy(() => import('./pages/Leads'))
 const Pipeline = lazy(() => import('./pages/Pipeline'))
 const SalesReports = lazy(() => import('./pages/sales/Reports'))
 const Orders = lazy(() => import('./pages/Orders'))
+const Quotes = lazy(() => import('./pages/orders/Quotes'))
+const OrderPrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ default: m.OrderPrint })))
+const QuotePrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ default: m.QuotePrint })))
 const Products = lazy(() => import('./pages/Products'))
 const Tasks = lazy(() => import('./pages/Tasks'))
 const Agents = lazy(() => import('./pages/ai/Agents'))
@@ -157,6 +160,7 @@ function buildMenu(me: any): MenuNode[] {
     ] }] : []),
     ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
       { key: '/orders', label: 'Đơn hàng' },
+      { key: '/sales/quotes', label: 'Báo giá' },
       { key: '/products', label: 'Sản phẩm & tồn kho' },
     ] }] : []),
     ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }] : []),
@@ -203,6 +207,13 @@ export default function App() {
   }, [panel])
   useEffect(() => { setPanel(null) }, [loc.pathname])
   if (!me) return <Routes><Route path="/auth/callback" element={<Suspense fallback={null}><OidcCallback /></Suspense>} /><Route path="*" element={<Login />} /></Routes>
+  // Trang in (phiếu đơn, báo giá) hiện riêng, không kèm menu
+  if (/^\/(orders|quotes)\/[^/]+\/print$/.test(loc.pathname)) return (
+    <Suspense fallback={null}><Routes>
+      <Route path="/orders/:id/print" element={<OrderPrint />} />
+      <Route path="/quotes/:id/print" element={<QuotePrint />} />
+    </Routes></Suspense>
+  )
   const items = buildMenu(me)
   const flat: any[] = flatten(items)
   // Mục menu khớp dài nhất với đường dẫn hiện tại: /contacts/abc → "Khách hàng"
@@ -308,6 +319,7 @@ export default function App() {
               <Route path="/sales/pipeline" element={<Pipeline />} />
               <Route path="/sales/reports" element={<SalesReports />} />
               <Route path="/orders" element={<Orders />} />
+              <Route path="/sales/quotes" element={<Quotes />} />
               <Route path="/products" element={<Products />} />
               <Route path="/tasks" element={<Tasks />} />
               <Route path="/ai" element={<Navigate replace to="/ai/agents" />} />

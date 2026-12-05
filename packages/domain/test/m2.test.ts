@@ -15,7 +15,9 @@ describe.skipIf(!url)('M2: khách hàng 360, công ty, gộp trùng, phân khúc
   let owner: Actor;
   const run = <T>(fn: Parameters<typeof withTenant<T>>[2]) => withTenant(db, tenantId, fn);
   const order = (contactId: string, status: string, total: number, daysAgo = 0) => run((tx) => tx.insertInto('orders').values({
-    tenant_id: tenantId, id: newId(), code: `DH${Math.random().toString(36).slice(2, 9)}`, contact_id: contactId, status, total_vnd: total,
+    tenant_id: tenantId, id: newId(), code: `DH${Math.random().toString(36).slice(2, 9)}`, contact_id: contactId, total_vnd: total,
+    // Trạng thái 'paid' cũ nay là đơn đã xác nhận và thu đủ tiền
+    ...(status === 'paid' ? { status: 'confirmed', payment_status: 'paid', paid_vnd: total } : { status }),
     created_at: new Date(Date.now() - daysAgo * 86_400_000),
   }).execute());
 

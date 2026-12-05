@@ -26,8 +26,15 @@ export const LeadRow = z.object({
 });
 
 export const OrderRow = z.object({
-  id: uuid, code: z.string(), status: z.string(), total_vnd: z.string(), created_by_type: z.string(),
-  created_at: ts, full_name: z.string(), contact_id: uuid,
+  id: uuid, code: z.string(), status: z.enum(['draft', 'confirmed', 'shipping', 'completed', 'cancelled']), payment_status: z.enum(['unpaid', 'partial', 'paid', 'overpaid']),
+  total_vnd: z.string(), paid_vnd: z.string(), source: z.string(), cod: z.boolean(), created_by_type: z.string(), created_at: ts, confirmed_at: ts.nullable(),
+  full_name: z.string(), phone: z.string().nullable(), contact_id: uuid, owner_name: z.string().nullable(), branch_name: z.string().nullable(), item_count: z.number(),
+});
+
+export const QuoteRow = z.object({
+  id: uuid, code: z.string(), version: z.number(), status: z.string(), display_status: z.enum(['draft', 'sent', 'accepted', 'rejected', 'superseded', 'expired']),
+  valid_until: z.string(), total_vnd: z.string(), created_at: ts, sent_at: ts.nullable(), contact_id: uuid, full_name: z.string(), phone: z.string().nullable(),
+  owner_name: z.string().nullable(), order_id: uuid.nullable(), order_code: z.string().nullable(),
 });
 
 export const ProductRow = z.object({

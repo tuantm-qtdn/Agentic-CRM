@@ -71,16 +71,17 @@ export async function findOrCreateByIdentity(tx: Tx, tenantId: string, kind: str
   return { contactId: c.id, created: true };
 }
 
-/** Đơn được tính là đã mua (loại nháp và đã hủy). Tổng chi tiêu chỉ tính đơn đã thanh toán trở đi (luật L13). */
-export const COUNTED_ORDER = ['confirmed', 'paid', 'shipping', 'completed'];
-export const SPENT_ORDER = ['paid', 'shipping', 'completed'];
+/** Đơn được tính là đã mua (loại nháp và đã hủy). */
+export const COUNTED_ORDER = ['confirmed', 'shipping', 'completed'];
+/** Tổng chi tiêu (luật L13): đơn đã giao trở đi, hoặc đã xác nhận và thu đủ tiền. */
+export const SPENT_ORDER_COND = "(status in ('shipping','completed') or (status = 'confirmed' and payment_status in ('paid','overpaid')))";
 
 /** Số liệu đầu trang hồ sơ: số đơn, tổng chi tiêu, đơn gần nhất. Luôn tính từ bảng orders, không nhập tay. */
 export async function contactStats(tx: Tx, id: string) {
   const r = await tx.selectFrom('orders').where('contact_id', '=', id).select([
-    sql<string>`count(*) filter (where status in ('confirmed','paid','shipping','completed'))`.as('order_count'),
-    sql<string>`coalesce(sum(total_vnd) filter (where status in ('paid','shipping','completed')), 0)`.as('total_spent'),
-    sql<Date | null>`max(created_at) filter (where status in ('confirmed','paid','shipping','completed'))`.as('last_order_at'),
+    sql<string>`count(*) filter (where status in ('confirmed','shipping','completed'))`.as('order_count'),
+    sql<string>`coalesce(sum(total_vnd) filter (where ${sql.raw(SPENT_ORDER_COND)}), 0)`.as('total_spent'),
+    sql<Date | null>`max(created_at) filter (where status in ('confirmed','shipping','completed'))`.as('last_order_at'),
   ]).executeTakeFirst();
   return { orderCount: Number(r?.order_count ?? 0), totalSpentVnd: Number(r?.total_spent ?? 0), lastOrderAt: r?.last_order_at ?? null };
 }

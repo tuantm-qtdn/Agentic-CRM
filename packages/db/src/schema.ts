@@ -54,7 +54,7 @@ export interface LeadsTable extends TenantScoped {
   disqualify_reason_id: Generated<string | null>; disqualify_note: Generated<string | null>; converted_deal_id: Generated<string | null>; converted_order_id: Generated<string | null>;
   closed_at: TsOpt; updated_at: Generated<Date>;
 }
-export interface SalesReasonsTable extends TenantScoped { kind: 'lead_disqualified' | 'deal_lost'; label: string; needs_note: Generated<boolean>; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
+export interface SalesReasonsTable extends TenantScoped { kind: 'lead_disqualified' | 'deal_lost' | 'order_cancelled'; label: string; needs_note: Generated<boolean>; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
 export interface LeadAssignmentRulesTable extends TenantScoped {
   name: string; position: Generated<number>; active: Generated<boolean>; sources: Generated<string[]>; branch_id: Generated<string | null>; min_score: Generated<number | null>;
   mode: 'round_robin' | 'least_loaded' | 'user'; team_id: Generated<string | null>; user_id: Generated<string | null>; last_user_id: Generated<string | null>; created_at: Generated<Date>; updated_at: Generated<Date>;
@@ -80,8 +80,28 @@ export interface StockMovementsTable extends TenantScoped {
   on_hand_delta: Generated<number>; reserved_delta: Generated<number>; on_hand_after: number; unit_cost_vnd?: string | number | null; reason?: string | null; order_id?: string | null;
   actor_type: Generated<string>; actor_id?: string | null; created_at: Generated<Date>;
 }
-export interface OrdersTable extends TenantScoped { code: string; contact_id: string; branch_id?: string | null; status: Generated<string>; total_vnd: Generated<string | number>; created_by_type: Generated<string>; created_at: Generated<Date> }
-export interface OrderItemsTable extends TenantScoped { order_id: string; product_id: string; quantity: number; unit_price_vnd: string | number }
+export interface OrdersTable extends TenantScoped {
+  code: string; contact_id: string; branch_id?: string | null; status: Generated<string>; total_vnd: Generated<string | number>; created_by_type: Generated<string>; created_at: Generated<Date>;
+  payment_status: Generated<string>; paid_vnd: Generated<string | number>; subtotal_vnd: Generated<string | number>; discount_vnd: Generated<string | number>;
+  shipping_fee_vnd: Generated<string | number>; vat_vnd: Generated<string | number>; prices_include_vat: Generated<boolean>;
+  recipient_name?: string | null; recipient_phone?: string | null; ship_address?: string | null; note?: string | null; cod: Generated<boolean>;
+  owner_id?: string | null; source: Generated<string>; deal_id?: string | null; lead_id?: string | null; quote_id?: string | null;
+  cancel_reason_id?: string | null; cancel_note?: string | null; confirmed_at: TsOpt; shipped_at: TsOpt; completed_at: TsOpt; cancelled_at: TsOpt; updated_at: Generated<Date>;
+}
+export interface OrderItemsTable extends TenantScoped {
+  order_id: string; product_id: string; product_name?: string | null; sku?: string | null; unit?: string | null; quantity: number; unit_price_vnd: string | number;
+  discount_pct: Generated<string | number>; discount_vnd: Generated<string | number>; vat_rate: Generated<number>; vat_vnd: Generated<string | number>;
+  line_total_vnd: Generated<string | number>; track_stock: Generated<boolean>; position: Generated<number>;
+}
+export interface OrderStatusHistoryTable extends TenantScoped { order_id: string; from_status: string | null; to_status: string; note?: string | null; actor_type: Generated<string>; actor_id?: string | null; changed_at: Generated<Date> }
+export interface QuotesTable extends TenantScoped {
+  code: string; version: Generated<number>; contact_id: string; company_id?: string | null; deal_id?: string | null; owner_id?: string | null; branch_id?: string | null;
+  status: Generated<string>; valid_until: ColumnType<string, string, string>; subtotal_vnd: Generated<string | number>; discount_vnd: Generated<string | number>;
+  shipping_fee_vnd: Generated<string | number>; vat_vnd: Generated<string | number>; total_vnd: Generated<string | number>; prices_include_vat: Generated<boolean>;
+  terms?: string | null; note?: string | null; sent_at: TsOpt; accepted_at: TsOpt; rejected_at: TsOpt; reject_note?: string | null; order_id?: string | null;
+  created_by_type: Generated<string>; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface QuoteItemsTable extends TenantScoped { quote_id: string; product_id: string; product_name: string; sku: string; unit: string; quantity: number; unit_price_vnd: string | number; discount_pct: Generated<string | number>; discount_vnd: Generated<string | number>; vat_rate: Generated<number>; vat_vnd: Generated<string | number>; line_total_vnd: Generated<string | number>; track_stock: Generated<boolean>; position: Generated<number> }
 export interface PaymentsTable extends TenantScoped { order_id: string; provider: string; provider_txn_id: string | null; amount_vnd: string | number; status: Generated<string>; pay_url: string | null; created_at: Generated<Date> }
 export interface TasksTable extends TenantScoped { title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date> }
 export interface ChannelAccountsTable extends TenantScoped { channel: string; adapter: string; external_id: string; name: string }
@@ -169,6 +189,9 @@ export interface Database {
   stock_levels: StockLevelsTable;
   stock_movements: StockMovementsTable;
   orders: OrdersTable;
+  order_status_history: OrderStatusHistoryTable;
+  quotes: QuotesTable;
+  quote_items: QuoteItemsTable;
   order_items: OrderItemsTable;
   payments: PaymentsTable;
   tasks: TasksTable;

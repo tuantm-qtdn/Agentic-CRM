@@ -35,7 +35,7 @@ export function buildSalesTools(db: Db, integrations: IntegrationRegistry, scope
       description: 'Tạo đơn nháp cho khách đang chat. Giá lấy từ danh mục, không truyền giá.',
       parameters: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { productId: { type: 'string' }, quantity: { type: 'integer', minimum: 1 } }, required: ['productId', 'quantity'] } } }, required: ['items'] },
       execute: (a, ctx) => withTenant(db, ctx.tenantId, async (tx) => {
-        const o = await createOrder(tx, ctx.tenantId, { contactId: scope.contactId, items: a.items }, actor);
+        const o = await createOrder(tx, ctx.tenantId, { contactId: scope.contactId, items: a.items }, actor, { source: 'chat' });
         return { orderCode: o.code, totalVnd: o.totalVnd };
       }),
     })
@@ -46,9 +46,11 @@ export function buildSalesTools(db: Db, integrations: IntegrationRegistry, scope
       execute: (a, ctx) => withTenant(db, ctx.tenantId, async (tx) => {
         const order = await tx.selectFrom('orders').selectAll().where('code', '=', a.orderCode).where('contact_id', '=', scope.contactId).executeTakeFirst();
         if (!order) return { error: 'Không tìm thấy đơn của khách này' };
+        const due = Number(order.total_vnd) - Number(order.paid_vnd);
+        if (order.status === 'cancelled' || due <= 0) return { error: 'Đơn không còn khoản cần thu' };
         const { adapter, ctx: actx } = await resolveAdapter<PaymentProvider>(tx, integrations, ctx.tenantId, 'payment');
-        const p = await adapter.createPayment(actx, { orderCode: order.code, amountVnd: Number(order.total_vnd), description: `Thanh toan ${order.code}` });
-        return { orderCode: order.code, amountVnd: Number(order.total_vnd), ...p };
+        const p = await adapter.createPayment(actx, { orderCode: order.code, amountVnd: due, description: `Thanh toan ${order.code}` });
+        return { orderCode: order.code, amountVnd: due, ...p };
       }),
     })
     .register<{ reason: string }, unknown>({

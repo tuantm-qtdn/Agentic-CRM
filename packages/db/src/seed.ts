@@ -18,6 +18,8 @@ export async function seedDemo(db: Db): Promise<string> {
       ['deal_lost', 'Không liên lạc được', false], ['deal_lost', 'Chưa có nhu cầu', false], ['deal_lost', 'Khác', true],
       ['lead_disqualified', 'Không liên lạc được', false], ['lead_disqualified', 'Chưa có nhu cầu', false], ['lead_disqualified', 'Sai thông tin hoặc spam', false],
       ['lead_disqualified', 'Ngoài khu vực phục vụ', false], ['lead_disqualified', 'Khác', true],
+      ['order_cancelled', 'Khách đổi ý', false], ['order_cancelled', 'Hết hàng', false], ['order_cancelled', 'Không liên lạc được', false],
+      ['order_cancelled', 'Sai đơn', false], ['order_cancelled', 'Khách không nhận hàng', false], ['order_cancelled', 'Khác', true],
     ];
     const pos: Record<string, number> = {};
     await tx.insertInto('sales_reasons').values(rows.map(([kind, label, needs_note]) => ({

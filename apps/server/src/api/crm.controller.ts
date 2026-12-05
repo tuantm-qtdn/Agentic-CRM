@@ -22,7 +22,7 @@ export class CrmController extends TenantController {
         if (where) q = q.where(where[0] as never, '=', where[1] as never);
         return Number((await q.executeTakeFirstOrThrow()).n);
       };
-      const revenue = await tx.selectFrom('orders').select((eb) => eb.fn.sum<string>('total_vnd').as('v')).where('status', '=', 'paid').executeTakeFirstOrThrow();
+      const revenue = await tx.selectFrom('orders').select((eb) => eb.fn.sum<string>('paid_vnd').as('v')).where('status', '!=', 'cancelled').executeTakeFirstOrThrow();
       return {
         contacts: await count('contacts'), leads: await count('leads'), openDeals: await count('deals'),
         orders: await count('orders'), paidRevenueVnd: Number(revenue.v ?? 0),

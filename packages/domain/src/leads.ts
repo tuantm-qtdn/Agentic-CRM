@@ -4,7 +4,7 @@ import { enqueue } from '@crm/kafka';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { audit } from './audit';
-import { createOrder, CreateOrderInput } from './commerce';
+import { createOrder, CreateOrderInput } from './orders';
 import { addTimeline, contactSearch, createContact } from './contacts';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
@@ -487,7 +487,7 @@ export async function quickOrderFromLead(tx: Tx, tenantId: string, id: string, i
   if (!s.features.quickOrder) throw invalid('Cửa hàng đang tắt tạo đơn ngay từ lead');
   const l = await scopedLead(tx, id, opts.access, true);
   if (!OPEN.includes(l.status as any)) throw invalid('Lead đã đóng');
-  const order = await createOrder(tx, tenantId, { contactId: l.contact_id, items: input.items }, actor, { branchId: opts.branchId ?? l.branch_id });
+  const order = await createOrder(tx, tenantId, { contactId: l.contact_id, items: input.items }, actor, { branchId: opts.branchId ?? l.branch_id, source: 'lead', leadId: l.id, access: opts.access });
   await closeAsConverted(tx, tenantId, l, { converted_order_id: order.id }, actor, `Tạo đơn ${order.code} từ lead`);
   return { lead: await getLead(tx, id, opts.access), order };
 }
@@ -543,14 +543,16 @@ export async function sweepLeadSla(tx: Tx, tenantId: string, now = new Date()) {
 
 // ---------- Danh mục lý do (Q6) ----------
 
+export const REASON_KINDS = ['lead_disqualified', 'deal_lost', 'order_cancelled'] as const;
+export type ReasonKind = (typeof REASON_KINDS)[number];
 export const ReasonInput = z.object({
-  kind: z.enum(['lead_disqualified', 'deal_lost']),
+  kind: z.enum(REASON_KINDS),
   label: z.string().trim().min(2).max(100),
   needsNote: z.boolean().default(false),
   active: z.boolean().default(true),
   position: z.number().int().min(0).max(1000).optional(),
 });
-export async function listReasons(tx: Tx, kind?: 'lead_disqualified' | 'deal_lost', includeInactive = false) {
+export async function listReasons(tx: Tx, kind?: ReasonKind, includeInactive = false) {
   let q = tx.selectFrom('sales_reasons').select(['id', 'kind', 'label', 'needs_note', 'position', 'active']).orderBy('kind').orderBy('position').orderBy('created_at');
   if (kind) q = q.where('kind', '=', kind);
   if (!includeInactive) q = q.where('active', '=', true);
@@ -578,6 +580,9 @@ export async function seedSalesReasons(tx: Tx, tenantId: string) {
     ['deal_lost', 'Không liên lạc được', false], ['deal_lost', 'Chưa có nhu cầu', false], ['deal_lost', 'Khác', true],
     ['lead_disqualified', 'Không liên lạc được', false], ['lead_disqualified', 'Chưa có nhu cầu', false], ['lead_disqualified', 'Sai thông tin hoặc spam', false],
     ['lead_disqualified', 'Ngoài khu vực phục vụ', false], ['lead_disqualified', 'Khác', true],
+    // Hủy đơn (M5, Q7)
+    ['order_cancelled', 'Khách đổi ý', false], ['order_cancelled', 'Hết hàng', false], ['order_cancelled', 'Không liên lạc được', false],
+    ['order_cancelled', 'Sai đơn', false], ['order_cancelled', 'Khách không nhận hàng', false], ['order_cancelled', 'Khác', true],
   ];
   const pos: Record<string, number> = {};
   await tx.insertInto('sales_reasons').values(rows.map(([kind, label, needs_note]) => ({

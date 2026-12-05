@@ -18,6 +18,10 @@ export const Topics = {
   /** Cơ hội thắng, thua hoặc mở lại (data.status = 'won' | 'lost' | 'open') */
   DealClosed: 'sales.deal.closed.v1',
   OrderCreated: 'commerce.order.created.v1',
+  /** Đơn đổi trạng thái (data.from, data.to) */
+  OrderStatusChanged: 'commerce.order.status_changed.v1',
+  /** Báo giá gửi, chấp nhận hoặc từ chối (data.status) */
+  QuoteUpdated: 'commerce.quote.updated.v1',
   PaymentSucceeded: 'payment.txn.succeeded.v1',
   PaymentFailed: 'payment.txn.failed.v1',
   VoiceCallStarted: 'voice.call.started.v1',

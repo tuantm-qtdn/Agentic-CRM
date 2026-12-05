@@ -81,7 +81,7 @@ const side = (alias: 'a' | 'b') => sql<Record<string, unknown>>`(select json_bui
   'address', c.address, 'birthday', c.birthday, 'gender', c.gender, 'source', c.source, 'company_id', c.company_id, 'owner_id', c.owner_id, 'branch_id', c.branch_id,
   'tags', c.tags, 'created_at', c.created_at, 'company_name', (select name from companies where id = c.company_id),
   'owner_name', (select full_name from users where id = c.owner_id),
-  'order_count', (select count(*) from orders o where o.contact_id = c.id and o.status in ('confirmed','paid','shipping','completed')),
+  'order_count', (select count(*) from orders o where o.contact_id = c.id and o.status in ('confirmed','shipping','completed')),
   'conversation_count', (select count(*) from conversations v where v.contact_id = c.id))
   from contacts c where c.id = duplicate_candidates.${sql.ref(`contact_${alias}`)})`;
 

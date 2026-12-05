@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
-import { contactSearch } from './contacts';
+import { contactSearch, SPENT_ORDER_COND } from './contacts';
 
 const intParam = (max: number) => z.coerce.number().int().min(0).max(max).optional();
 const csv = z.preprocess((v) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : v), z.array(z.string().max(60)).max(20).optional());
@@ -36,8 +36,7 @@ export const SegmentFilter = z.object({
 });
 export type SegmentFilter = z.infer<typeof SegmentFilter>;
 
-const ORDER_COUNTED = sql`('confirmed','paid','shipping','completed')`;
-const ORDER_SPENT = sql`('paid','shipping','completed')`;
+const ORDER_COUNTED = sql`('confirmed','shipping','completed')`;
 
 /** Điều kiện SQL của bộ lọc trên bảng contacts. Mọi số liệu đơn lấy từ bảng orders (không lưu sẵn). */
 export function segmentWhere(f: SegmentFilter) {
@@ -51,7 +50,7 @@ export function segmentWhere(f: SegmentFilter) {
     if (f.source) c.push(eb('contacts.source', '=', f.source));
     if (f.gender) c.push(eb('contacts.gender', '=', f.gender));
     if (f.minOrders) c.push(sql<boolean>`(select count(*) from orders o where o.contact_id = contacts.id and o.status in ${ORDER_COUNTED}) >= ${f.minOrders}`);
-    if (f.minSpentVnd) c.push(sql<boolean>`(select coalesce(sum(o.total_vnd), 0) from orders o where o.contact_id = contacts.id and o.status in ${ORDER_SPENT}) >= ${f.minSpentVnd}`);
+    if (f.minSpentVnd) c.push(sql<boolean>`(select coalesce(sum(o.total_vnd), 0) from orders o where o.contact_id = contacts.id and ${sql.raw(SPENT_ORDER_COND)}) >= ${f.minSpentVnd}`);
     if (f.noOrderDays) c.push(sql<boolean>`(select max(o.created_at) from orders o where o.contact_id = contacts.id and o.status in ${ORDER_COUNTED}) < now() - make_interval(days => ${f.noOrderDays})`);
     if (f.createdDays) c.push(sql<boolean>`contacts.created_at >= now() - make_interval(days => ${f.createdDays})`);
     if (f.birthMonth) c.push(sql<boolean>`extract(month from contacts.birthday) = ${f.birthMonth}`);

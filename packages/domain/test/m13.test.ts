@@ -81,7 +81,7 @@ describe.skipIf(!url)('M13: đồng ý, yêu cầu của khách, ẩn danh, nh�
     const inbound = await run((tx) => recordInbound(tx, tenantId, { channel: 'zalo', externalUserId: zaloId, externalMessageId: `ma${suffix}`, text: 'Địa chỉ em ở 12 Lý Thường Kiệt', displayName: 'Trần Văn Ẩn' }));
     const id = inbound.contactId;
     await run((tx) => updateContact(tx, tenantId, id, { phone: '0944555666', email: `an.${suffix}@x.vn` }, owner));
-    await run((tx) => tx.insertInto('orders').values({ tenant_id: tenantId, id: newId(), code: `DHA${suffix}`, contact_id: id, status: 'paid', total_vnd: 250_000 }).execute());
+    await run((tx) => tx.insertInto('orders').values({ tenant_id: tenantId, id: newId(), code: `DHA${suffix}`, contact_id: id, status: 'completed', payment_status: 'paid', paid_vnd: 250_000, total_vnd: 250_000 }).execute());
     const data = await run((tx) => exportContactData(tx, id));
     expect(data.profile).toMatchObject({ full_name: 'Trần Văn Ẩn', phone: '0944555666' });
     expect(data.orders.length).toBe(1);

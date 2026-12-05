@@ -14,6 +14,9 @@ export const ACTION_LABEL: Record<string, string> = {
   'sales.rule_create': 'Thêm quy tắc giao lead', 'sales.rule_update': 'Sửa quy tắc giao lead', 'sales.rule_delete': 'Xóa quy tắc giao lead',
   'product.create': 'Thêm sản phẩm', 'product.update': 'Sửa sản phẩm', 'stock.receive': 'Nhập kho', 'stock.adjust': 'Kiểm kho, điều chỉnh tồn',
   'product_category.create': 'Thêm danh mục sản phẩm', 'product_category.update': 'Sửa danh mục sản phẩm', 'product_category.delete': 'Xóa danh mục sản phẩm', 'commerce.settings': 'Sửa cấu hình kho, VAT',
+  'order.create': 'Tạo đơn', 'order.update': 'Sửa đơn', 'order.draft': 'Đưa đơn về nháp', 'order.confirmed': 'Xác nhận đơn', 'order.shipping': 'Giao đơn',
+  'order.completed': 'Hoàn thành đơn', 'order.cancelled': 'Hủy đơn',
+  'quote.create': 'Tạo báo giá', 'quote.update': 'Sửa báo giá', 'quote.revise': 'Tạo bản mới báo giá', 'quote.send': 'Gửi báo giá', 'quote.accept': 'Khách đồng ý báo giá', 'quote.reject': 'Khách từ chối báo giá',
   'workflow.create': 'Tạo workflow', 'workflow.update': 'Sửa nháp workflow', 'workflow.publish': 'Bật workflow', 'workflow.pause': 'Tạm dừng workflow',
   'workflow.resume': 'Bật lại workflow', 'workflow.archive': 'Lưu trữ workflow', 'workflow.restore': 'Khôi phục phiên bản workflow', 'workflow.import': 'Nhập workflow',
   'workflow.run_retry': 'Chạy lại workflow', 'workflow.run_cancel': 'Dừng lần chạy workflow',
@@ -29,7 +32,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   contacts: 'Khách hàng', contact: 'Khách hàng', companies: 'Công ty', segments: 'Phân khúc', users: 'Người dùng', roles: 'Vai trò', branches: 'Chi nhánh',
   custom_field_defs: 'Trường tùy biến', agent_configs: 'Cấu hình agent', workflows: 'Workflow', workflow_runs: 'Lần chạy workflow', approval_requests: 'Yêu cầu duyệt', data_subject_requests: 'Phiếu yêu cầu dữ liệu',
   leads: 'Lead', deals: 'Cơ hội', pipelines: 'Pipeline', tenants: 'Cửa hàng', sales_reasons: 'Lý do bán hàng', lead_assignment_rules: 'Quy tắc giao lead',
-  lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', product: 'Sản phẩm', product_category: 'Danh mục sản phẩm', tenant: 'Cửa hàng', task: 'Công việc', company: 'Công ty',
+  lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', quote: 'Báo giá', product: 'Sản phẩm', product_category: 'Danh mục sản phẩm', tenant: 'Cửa hàng', task: 'Công việc', company: 'Công ty',
 }
 
 const FIELD_LABEL: Record<string, string> = {
