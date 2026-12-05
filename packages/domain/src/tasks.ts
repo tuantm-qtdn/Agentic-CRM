@@ -336,7 +336,13 @@ export async function myTasks(tx: Tx, userId: string, now = new Date()) {
   const mine = rows.filter((t) => t.assignee_id === userId);
   const doneToday = await tx.selectFrom('tasks').select((eb) => eb.fn.countAll<string>().as('n'))
     .where('assignee_id', '=', userId).where('status', '=', 'done').where('completed_at', '>=', start).executeTakeFirst();
+  // K4: lịch hẹn hôm nay của mình (chỉ xem; bấm vào mở trang Lịch hẹn)
+  const appointments = await tx.selectFrom('appointments as a').leftJoin('contacts as c', 'c.id', 'a.contact_id').leftJoin('task_types as tt', 'tt.id', 'a.type_id')
+    .select(['a.id', 'a.title', 'a.starts_at', 'a.ends_at', 'a.status', 'a.contact_id', 'c.full_name as contact_name', 'tt.name as type_name', 'tt.color as type_color'])
+    .where('a.staff_id', '=', userId).where('a.starts_at', '>=', start).where('a.starts_at', '<', end).where('a.status', '!=', 'cancelled')
+    .orderBy('a.starts_at').limit(100).execute();
   return {
+    appointments,
     overdue: mine.filter((t) => { const d = due(t); return d && d < now; }).sort(sort),
     today: mine.filter((t) => { const d = due(t); return d && d >= now && d < end; }).sort(sort),
     upcoming: mine.filter((t) => { const d = due(t); return !d || d >= end; }).sort(sort),
