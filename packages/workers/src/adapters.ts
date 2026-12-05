@@ -1,5 +1,5 @@
 import type { Tx } from '@crm/db';
-import { openSecrets, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
+import { openSecrets, sealSecrets, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 
 /**
  * Chọn adapter của tenant theo integration_configs; chưa cấu hình thì dùng adapter giả lập (dev/demo).
@@ -32,4 +32,31 @@ function readSecrets(ref: string | null): Record<string, string> {
   const raw = process.env[ref];
   if (!raw) return {};
   try { return JSON.parse(raw) as Record<string, string>; } catch { return { value: raw }; }
+}
+
+/** Token của tài khoản kênh (OA, Fanpage) được mã hóa với AAD riêng từng tài khoản: không chép được sang tài khoản khác. */
+export const channelSecretAad = (tenantId: string, accountId: string) => `${tenantId}/channel/${accountId}`;
+
+/**
+ * Adapter + ngữ cảnh để gửi tin trên một tài khoản kênh: cấu hình ứng dụng (App ID, App Secret ở integration_configs)
+ * cộng token của chính OA/Fanpage. Zalo: access token gần hết hạn (còn dưới 10 phút) thì làm mới và lưu cặp token mới.
+ */
+export async function channelAdapter(tx: Tx, reg: IntegrationRegistry, tenantId: string, accountId: string, now = new Date()): Promise<{ adapter: MessagingProvider; ctx: AdapterContext; account: { id: string; name: string } }> {
+  const acc = await tx.selectFrom('channel_accounts').selectAll().where('id', '=', accountId).executeTakeFirst();
+  if (!acc) throw new Error('Không tìm thấy tài khoản kênh');
+  if (acc.status === 'disconnected') throw new Error(`Kênh ${acc.name} đã ngắt kết nối`);
+  const adapter = reg.get<MessagingProvider>('messaging', acc.adapter);
+  const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', acc.adapter).executeTakeFirst();
+  const base = cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
+  let own = acc.secret_enc ? openSecrets(acc.secret_enc, channelSecretAad(tenantId, acc.id)) : {};
+  const ctx: AdapterContext = { ...base, secrets: { ...base.secrets, ...own } };
+  const exp = acc.token_expires_at ? new Date(acc.token_expires_at).getTime() : null;
+  if (exp !== null && exp - now.getTime() < 10 * 60_000 && adapter.oauth?.refresh) {
+    const r = await adapter.oauth.refresh(ctx, own);
+    own = { ...own, ...r.secrets };
+    await tx.updateTable('channel_accounts').set({ secret_enc: sealSecrets(own, channelSecretAad(tenantId, acc.id)), token_expires_at: r.expiresAt ?? null, status: 'connected', last_error: null, updated_at: new Date() })
+      .where('id', '=', acc.id).execute();
+    ctx.secrets = { ...base.secrets, ...own };
+  }
+  return { adapter, ctx, account: { id: acc.id, name: acc.name } };
 }

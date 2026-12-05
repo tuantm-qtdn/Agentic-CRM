@@ -29,6 +29,8 @@ export const MessageSendRequestedSchema = z.object({
   to: z.string(),
   text: z.string(),
   requestedBy: z.enum(['user', 'agent']),
+  /** Messenger: nhân viên trả lời ngoài 24 giờ bằng thẻ HUMAN_AGENT */
+  humanAgent: z.boolean().optional(),
 });
 export type MessageSendRequested = z.infer<typeof MessageSendRequestedSchema>;
 
