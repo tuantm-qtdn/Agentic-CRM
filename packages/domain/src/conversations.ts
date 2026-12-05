@@ -8,6 +8,7 @@ import { invalid, notFound } from './errors';
 import { json } from './json';
 import { CHANNEL_NAME, channelSettings, sendWindow } from './channels';
 import { z } from 'zod';
+import { createTask } from './tasks';
 import { autoAssignConversation, onHumanReply, reopenableConversation, startResponseClock } from './inbox';
 import { outOfHoursReply } from './inbox-ai';
 import { CONSENT_CHANNELS, isOptOutText, withdrawMarketing, type ConsentChannel } from './consent';
@@ -233,7 +234,11 @@ export async function handoffToHuman(tx: Tx, tenantId: string, conversationId: s
   await tx.updateTable('conversations').set({ status: 'pending', mode: 'human', handoff_reason: reason.slice(0, 500), handed_off_at: new Date(), summary: null, summary_at: null }).where('id', '=', conversationId).execute();
   await startResponseClock(tx, { ...conv, response_due_at: null });
   await tx.insertInto('messages').values({ tenant_id: tenantId, id: newId(), conversation_id: conversationId, direction: 'out', sender_type: 'system', sender_id: actor.id, text: `AI chuyển nhân viên: ${reason}`.slice(0, 1000), external_id: null, status: 'internal', kind: 'system' }).execute();
-  await tx.insertInto('tasks').values({ tenant_id: tenantId, id: newId(), title: `Hỗ trợ khách: ${reason}`.slice(0, 200), contact_id: conv.contact_id, assignee_id: conv.assignee_id, due_at: new Date(Date.now() + 15 * 60_000), created_by_type: actor.type }).execute();
+  // Một hội thoại chỉ một việc hỗ trợ đang mở (T05); chưa ai phụ trách thì vào hàng chờ của nhóm
+  await createTask(tx, tenantId, {
+    title: `Hỗ trợ khách: ${reason}`.slice(0, 200), ref: { type: 'conversation', id: conversationId }, priority: 'high',
+    assigneeId: conv.assignee_id, teamId: conv.assignee_id ? null : conv.team_id ?? null, dueAt: new Date(Date.now() + 15 * 60_000),
+  }, actor, { dedupKey: `handoff:${conversationId}`, defaultAssignee: null });
   await addTimeline(tx, tenantId, conv.contact_id, 'conversation.handoff', `Chuyển nhân viên: ${reason}`, actor, conversationId);
   // Worker tóm tắt hội thoại cho người nhận (US18)
   await enqueue(tx, Topics.ConversationUpdated, createEvent({

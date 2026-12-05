@@ -11,6 +11,7 @@ import { captureLead, convertLeadToDeal, setLeadStatus } from './leads';
 import { cancelOrder, completeOrder, confirmOrder, createOrder, shipOrder } from './orders';
 import { recordPayment } from './payments';
 import { createProduct, receiveStock } from './products';
+import { ensureTaskTypes } from './tasks';
 import { createQuote, rejectQuote } from './quotes';
 import { removeVietnameseTones } from './phone';
 import { holdUnit } from './unit-holds';
@@ -318,11 +319,16 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
 
   // Việc, lịch hẹn (trước khi có M7, lịch hẹn là việc có hạn đúng giờ hẹn)
   const taskTypes = new Map(pack.taskTypes.map((tt) => [tt.key, tt.name]));
-  const addTask = async (p: { title: string; kind?: string; contact?: string | null; assignee?: string | null; due: Date; done?: boolean; ref?: { type: string; id: string } }) => {
+  await ensureTaskTypes(tx, tenantId);
+  const typeIds = new Map((await tx.selectFrom('task_types').select(['id', 'code']).where('tenant_id', '=', tenantId).execute()).map((t) => [t.code, t.id]));
+  const addTask = async (p: { title: string; kind?: string; type?: string; contact?: string | null; assignee?: string | null; due: Date; done?: boolean; ref?: { type: string; id: string } }) => {
     const id = rec('tasks', newId());
+    // Mã loại trong gói ngành trùng mã loại việc; lịch hẹn cũ (kind appointment) gắn loại hẹn đầu tiên của ngành
+    const code = p.type ?? (p.kind === 'appointment' ? pack.taskTypes.find((tt) => tt.appointment)?.key : p.kind);
     await tx.insertInto('tasks').values({
       tenant_id: tenantId, id, title: p.title.slice(0, 200), contact_id: p.contact ?? null, assignee_id: p.assignee ?? null, due_at: p.due,
-      status: p.done ? 'done' : 'open', created_by_type: 'system', kind: p.kind ?? null, ref_type: p.ref?.type ?? null, ref_id: p.ref?.id ?? null,
+      status: p.done ? 'done' : 'open', created_by_type: 'system', source: 'system', kind: p.kind ?? null, ref_type: p.ref?.type ?? null, ref_id: p.ref?.id ?? null,
+      type_id: (code && typeIds.get(code)) ?? null, completed_at: p.done ? p.due : null,
     }).execute();
   };
   for (const tk of s.tasks ?? []) {
@@ -334,7 +340,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
   for (const a of s.appointments ?? []) {
     const cid = a.contact ? contact[a.contact] : a.fromLead ? leadContact[a.fromLead] : undefined;
     const name = cid ? await contactName(cid) : 'khách';
-    await addTask({ title: `${taskTypes.get(a.type) ?? 'Lịch hẹn'}: ${name}${a.note ? ` (${a.note})` : ''}`, kind: 'appointment', contact: cid ?? null, assignee: uid(a.staff) ?? null,
+    await addTask({ title: `${taskTypes.get(a.type) ?? 'Lịch hẹn'}: ${name}${a.note ? ` (${a.note})` : ''}`, kind: 'appointment', type: a.type, contact: cid ?? null, assignee: uid(a.staff) ?? null,
       due: at(a.day, a.time), done: a.status === 'done' || a.status === 'completed' });
   }
   if (s.generatedAppointments && generated.length) {
@@ -346,7 +352,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     for (let i = 0; i < g.count && staff.length; i++) {
       const day = r.int(g.daysRange[0], g.daysRange[1]);
       const cid = r.pick(generated);
-      await addTask({ title: `${appointmentType?.name ?? 'Lịch hẹn'}: ${await contactName(cid)}`, kind: 'appointment', contact: cid, assignee: r.pick(staff),
+      await addTask({ title: `${appointmentType?.name ?? 'Lịch hẹn'}: ${await contactName(cid)}`, kind: 'appointment', type: appointmentType?.key, contact: cid, assignee: r.pick(staff),
         due: at(day, `${String(r.int(h0!, h1! - 1)).padStart(2, '0')}:${r.next() < 0.5 ? '00' : '30'}`), done: day < 0 && r.next() > g.noShowShare });
     }
   }

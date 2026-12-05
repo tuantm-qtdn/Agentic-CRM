@@ -57,6 +57,7 @@ const AdminRoles = lazy(() => import('./pages/admin/Roles'))
 const AdminBranches = lazy(() => import('./pages/admin/Branches'))
 const AdminAuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
 const AdminCustomFields = lazy(() => import('./pages/admin/CustomFields'))
+const AdminTaskTypes = lazy(() => import('./pages/admin/TaskTypes'))
 const AdminStore = lazy(() => import('./pages/admin/StoreSettings'))
 const AdminSales = lazy(() => import('./pages/admin/SalesSettings'))
 const AdminAccessLogs = lazy(() => import('./pages/admin/AccessLogs'))
@@ -193,7 +194,7 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
     ] }] : []),
     ...(has('user:manage') || has('integration:configure') || has('audit:read') || has('settings:manage') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
       ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh và nhóm' }] : []),
-      ...(has('settings:manage') ? [{ key: '/admin/store', label: 'Thông tin cửa hàng' }, { key: '/admin/sales', label: 'Cài đặt bán hàng' }, { key: '/admin/custom-fields', label: 'Trường tùy biến' }] : []),
+      ...(has('settings:manage') ? [{ key: '/admin/store', label: 'Thông tin cửa hàng' }, { key: '/admin/sales', label: 'Cài đặt bán hàng' }, { key: '/admin/custom-fields', label: 'Trường tùy biến' }, { key: '/admin/task-types', label: 'Loại việc' }] : []),
       ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
       ...(has('audit:read') ? [{ key: '/admin/audit-logs', label: 'Nhật ký thao tác' }, { key: '/admin/access-logs', label: 'Nhật ký truy cập dữ liệu' }] : []),
     ] }] : []),
@@ -370,6 +371,7 @@ export default function App() {
               <Route path="/admin/store" element={<AdminStore />} />
               <Route path="/admin/sales" element={<AdminSales />} />
               <Route path="/admin/custom-fields" element={<AdminCustomFields />} />
+              <Route path="/admin/task-types" element={<AdminTaskTypes />} />
               <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
               <Route path="/admin/access-logs" element={<AdminAccessLogs />} />
               <Route path="/login" element={<Navigate to={home} />} />

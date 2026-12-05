@@ -59,7 +59,10 @@ export const LEAD_STATUS: Record<string, [string, string]> = {
   disqualified: ['Không phù hợp', 'default'], converted: ['Đã chuyển', 'green'],
 }
 export const TASK_STATUS: Record<string, [string, string]> = {
-  open: ['Đang mở', 'processing'], done: ['Xong', 'success'], cancelled: ['Đã hủy', 'default'],
+  open: ['Chưa làm', 'default'], in_progress: ['Đang làm', 'processing'], done: ['Xong', 'success'], cancelled: ['Đã hủy', 'default'],
+}
+export const TASK_PRIORITY: Record<string, [string, string]> = {
+  urgent: ['Gấp', 'red'], high: ['Cao', 'orange'], normal: ['Thường', 'default'], low: ['Thấp', 'default'],
 }
 export const CONV_STATUS: Record<string, [string, string]> = {
   open: ['Đang mở', 'processing'], pending: ['Chờ nhân viên', 'warning'], closed: ['Đã đóng', 'default'],

@@ -1,16 +1,13 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
-import { newId } from '@crm/db';
 import {
   ContactFilter, createContact, CreateContactInput, listContacts, ListQuery, updateContact, UpdateContactInput, getContact,
-  contactInScope, notFound, recordConsent, searchContacts, taskScope, logAccess, RecordConsentInput, consentHistory,
+  contactInScope, notFound, recordConsent, searchContacts, logAccess, RecordConsentInput, consentHistory,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
 import { TenantController } from './base.js';
 import { ContactLookupRow, ContactRow, listQueryWith, Ok } from './schemas.js';
-
-const CreateTaskBody = z.object({ title: z.string().min(1), contactId: z.string().uuid().optional(), assigneeId: z.string().uuid().optional(), dueAt: z.string().optional() });
 
 @Controller()
 export class CrmController extends TenantController {
@@ -28,7 +25,7 @@ export class CrmController extends TenantController {
         orders: await count('orders'), paidRevenueVnd: Number(revenue.v ?? 0),
         pendingConversations: await count('conversations', ['status', 'pending']),
         pendingApprovals: await count('approval_requests', ['status', 'pending']),
-        openTasks: await count('tasks', ['status', 'open']),
+        openTasks: Number((await tx.selectFrom('tasks').select((eb) => eb.fn.countAll<string>().as('n')).where('status', 'in', ['open', 'in_progress']).executeTakeFirstOrThrow()).n),
       };
     });
   }
@@ -93,23 +90,5 @@ export class CrmController extends TenantController {
       if (!(await contactInScope(tx, id, accessOf(p)))) throw notFound('khách hàng');
       return consentHistory(tx, id);
     });
-  }
-
-  // ---- Công việc ----
-  @Get('tasks') @RequirePermission('task:read')
-  tasks(@Auth() p: Principal, @Query('status') status = 'open') {
-    return this.tx(p, (tx) => tx.selectFrom('tasks').selectAll().where('status', '=', status).where(taskScope(accessOf(p))).orderBy('due_at', 'asc').limit(200).execute());
-  }
-
-  @Post('tasks') @RequirePermission('task:write')
-  @ApiDoc({ summary: 'Tạo công việc', body: CreateTaskBody })
-  createTask(@Auth() p: Principal, @Body() body: unknown) {
-    const b = CreateTaskBody.parse(body);
-    return this.tx(p, (tx) => tx.insertInto('tasks').values({ tenant_id: p.tenantId, id: newId(), title: b.title, contact_id: b.contactId ?? null, assignee_id: b.assigneeId ?? p.userId, due_at: b.dueAt ?? null, created_by_type: 'user' }).returningAll().executeTakeFirstOrThrow());
-  }
-
-  @Post('tasks/:id/done') @RequirePermission('task:write')
-  doneTask(@Auth() p: Principal, @Param('id') id: string) {
-    return this.tx(p, (tx) => tx.updateTable('tasks').set({ status: 'done' }).where('id', '=', id).execute()).then(() => ({ ok: true }));
   }
 }
