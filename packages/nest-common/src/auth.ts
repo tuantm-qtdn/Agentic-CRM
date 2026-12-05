@@ -27,7 +27,7 @@ export const actorOf = (p: Principal): Actor => ({ type: p.kind === 'agent' ? 'a
 
 /** Phạm vi dữ liệu của người gọi; agent và dịch vụ nội bộ không bị giới hạn (ngoài RLS theo tenant). */
 export const accessOf = (p: Principal): DataAccess | undefined =>
-  p.kind === 'user' ? { scope: p.dataScope ?? 'all', userId: p.userId, branchId: p.branchId, teamId: p.teamId } : undefined;
+  p.kind === 'user' ? { scope: p.dataScope ?? 'all', userId: p.userId, branchId: p.branchId, teamId: p.teamId, sensitive: (p.permissions ?? []).includes('contact:sensitive') } : undefined;
 
 /** Người đang quản trị nhân viên (luật phân cấp khi mời/sửa/cho nghỉ việc). */
 export const managerOf = (p: Principal): Manager | undefined =>

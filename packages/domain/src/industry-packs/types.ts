@@ -1,0 +1,55 @@
+import { z } from 'zod';
+import { CustomEntities, CustomFieldTypes } from '../custom-fields';
+
+/** Mã ngành trong danh mục cố định (khớp CHECK của tenants.industry, migration 020). */
+export const INDUSTRY_KEYS = ['retail', 'spa', 'real_estate', 'furniture', 'clinic'] as const;
+export const IndustryKey = z.enum(INDUSTRY_KEYS);
+export type IndustryKey = z.infer<typeof IndustryKey>;
+
+const Stage = z.object({ name: z.string().min(1).max(60), probability: z.number().int().min(0).max(100), kind: z.enum(['open', 'won', 'lost']), rotDays: z.number().int().positive().optional() });
+
+/**
+ * Định dạng một gói ngành (tệp khai báo, không phải code). Mục nào module chưa có bảng (loại việc M7, báo cáo M9)
+ * thì giữ trong gói để module đó dùng khi làm xong; khi áp chỉ ghi những mục đã có bảng.
+ */
+export const IndustryPack = z.object({
+  key: IndustryKey,
+  name: z.string().min(1).max(60),
+  version: z.number().int().positive(),
+  description: z.string().max(300),
+  /** Đổi tên gọi trên giao diện, ví dụ products -> "Căn, lô" */
+  labels: z.partialRecord(z.enum(['products', 'deals', 'orders', 'contacts', 'leads']), z.string().min(1).max(40)),
+  ui: z.object({ home: z.enum(['inbox', 'calendar', 'pipeline', 'tasks']), calendarColumns: z.enum(['staff']).optional() }),
+  pipeline: z.object({ name: z.string().min(1).max(60), stages: z.array(Stage).min(2) })
+    .refine((p) => p.stages.filter((s) => s.kind === 'won').length === 1 && p.stages.filter((s) => s.kind === 'lost').length === 1, 'Pipeline cần đúng một bước thắng và một bước thua'),
+  salesReasons: z.object({
+    deal_lost: z.array(z.string().min(1).max(100)).min(1),
+    lead_disqualified: z.array(z.string().min(1).max(100)).min(1),
+    order_cancelled: z.array(z.string().min(1).max(100)).min(1),
+  }),
+  leadSources: z.array(z.object({ code: z.string().regex(/^[a-z][a-z0-9_]{0,29}$/), label: z.string().min(1).max(60) })),
+  productCategories: z.array(z.string().min(1).max(100)),
+  productKind: z.string(),
+  customFields: z.array(z.object({
+    entity: z.enum(CustomEntities), key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), label: z.string().min(1).max(100), type: z.enum(CustomFieldTypes),
+    options: z.array(z.string().min(1).max(100)).optional(), required: z.boolean().optional(), sensitive: z.boolean().optional(),
+  })),
+  taskTypes: z.array(z.object({
+    key: z.string().min(1).max(40), name: z.string().min(1).max(60), appointment: z.boolean(), durationMin: z.number().int().positive().optional(),
+    outcomes: z.array(z.string().min(1)), remindBeforeMin: z.array(z.number().int().nonnegative()),
+  })),
+  conversationLabels: z.array(z.string().min(1).max(40)),
+  cannedResponses: z.array(z.object({ shortcut: z.string().regex(/^[\p{L}\p{N}_-]{1,30}$/u), title: z.string().min(1).max(100), content: z.string().min(1).max(4000) })),
+  knowledgeDocs: z.array(z.object({ title: z.string().min(1).max(200), content: z.string().min(1) })),
+  workflowTemplates: z.array(z.string()),
+  reports: z.array(z.string()),
+  /** Ghi chú riêng tư và quy tắc cho AI (phòng khám: không chẩn đoán, không khuyên thuốc) */
+  privacy: z.object({ note: z.string(), aiRule: z.string() }).optional(),
+  /** Bất động sản: giữ chỗ căn, lô có hạn (Q2), dùng ở bước gói bất động sản */
+  /** Bất động sản: khách đã có sale phụ trách trong N ngày thì lead trùng giao thẳng cho sale đó */
+  leadOwnershipProtection: z.object({ enabled: z.boolean(), days: z.number().int().positive(), note: z.string() }).optional(),
+  unitHold: z.object({ defaultHoldHours: z.number().int().positive(), maxHoldsPerSales: z.number().int().positive(), autoReleaseOnExpire: z.boolean() }).optional(),
+});
+export type IndustryPack = z.infer<typeof IndustryPack>;
+/** Kiểu cho tệp gói viết tay (kiểm chặt bằng `IndustryPack.parse` khi nạp). */
+export type IndustryPackFile = z.input<typeof IndustryPack>;

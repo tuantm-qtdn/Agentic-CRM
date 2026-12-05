@@ -7,8 +7,7 @@ import { audit } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { removeVietnameseTones } from './phone';
-import { seedDefaultPipeline } from './deals';
-import { seedSalesReasons } from './leads';
+import { applyIndustryPack, toIndustryKey } from './industry';
 
 /** Số ngày dùng thử của cửa hàng mới. */
 export const TRIAL_DAYS = 14;
@@ -20,6 +19,7 @@ export const SignupTenantInput = z.object({
   ownerEmail: z.string().trim().toLowerCase().email('Email không hợp lệ'),
   ownerName: z.string().trim().min(1).max(120),
   phone: z.string().trim().max(20).nullish(),
+  /** Mã ngành (spa, real_estate, retail, furniture, clinic). Chữ khác hoặc bỏ trống dùng gói bán lẻ. Chọn một lần, không đổi được sau (Q3). */
   industry: z.string().trim().max(80).nullish(),
   /** Mã tham chiếu của hệ thống gọi API: gọi lại cùng mã trả về cửa hàng đã tạo (idempotent). */
   externalRef: z.string().trim().min(1).max(120).nullish(),
@@ -46,7 +46,7 @@ export async function signupTenant(tx: Tx, input: SignupTenantInput, actor: Acto
   const slug = `${slugify(input.name)}-${randomBytes(3).toString('hex')}`;
   const tenant = await tx.insertInto('tenants').values({
     id: tenantId, slug, name: input.name, plan: input.plan ?? 'trial', external_ref: input.externalRef ?? null,
-    industry: input.industry ?? null, phone: input.phone ?? null, trial_ends_at: new Date(Date.now() + TRIAL_DAYS * 86400_000),
+    industry: toIndustryKey(input.industry), phone: input.phone ?? null, trial_ends_at: new Date(Date.now() + TRIAL_DAYS * 86400_000),
   }).returning(['id', 'slug', 'name']).executeTakeFirstOrThrow();
   const branchId = newId();
   await tx.insertInto('branches').values({ tenant_id: tenantId, id: branchId, name: 'Cửa hàng chính' }).execute();
@@ -56,6 +56,7 @@ export async function signupTenant(tx: Tx, input: SignupTenantInput, actor: Acto
     external_id: null, account_id: accountId, status: 'invited', invited_at: new Date(), phone: input.phone ?? null,
   }).returning(['id', 'email']).executeTakeFirstOrThrow();
   await seedTenantDefaults(tx, tenantId);
+  await applyIndustryPack(tx, tenantId, actor);
   await audit(tx, tenantId, actor, 'tenant.create', 'tenants', tenantId, null, { ...tenant, owner: owner.email });
   await enqueue(tx, Topics.TenantCreated, createEvent({
     type: Topics.TenantCreated, tenantId, actor,
@@ -64,10 +65,8 @@ export async function signupTenant(tx: Tx, input: SignupTenantInput, actor: Acto
   return { tenant, owner, created: true };
 }
 
-/** Dữ liệu mặc định để cửa hàng mới dùng được ngay: pipeline bán hàng 5 giai đoạn và các agent (tắt sẵn). */
+/** Các agent (tắt sẵn). Pipeline, lý do, trường, mẫu... đến từ gói ngành (applyIndustryPack). */
 async function seedTenantDefaults(tx: Tx, tenantId: string) {
-  await seedDefaultPipeline(tx, tenantId);
-  await seedSalesReasons(tx, tenantId);
   await tx.insertInto('agent_configs').values(
     ['sales_chat', 'lead_nurture', 'collections', 'copilot'].map((agent_key) => ({ tenant_id: tenantId, id: newId(), agent_key, autonomy: 'off' })),
   ).execute();
@@ -84,7 +83,6 @@ export const BusinessHours = z.object({
 
 export const UpdateTenantInput = z.object({
   name: z.string().trim().min(2).max(80).optional(),
-  industry: z.string().trim().max(80).nullish(),
   phone: z.string().trim().max(20).nullish(),
   address: z.string().trim().max(300).nullish(),
   timezone: z.string().trim().refine((tz) => { try { new Intl.DateTimeFormat('vi', { timeZone: tz }); return true; } catch { return false; } }, 'Múi giờ không hợp lệ').optional(),
@@ -106,7 +104,6 @@ export async function updateTenantSettings(tx: Tx, tenantId: string, input: z.in
   const before = await getTenantSettings(tx);
   const set: Record<string, unknown> = { updated_at: new Date() };
   if (input.name !== undefined) set.name = input.name;
-  if (input.industry !== undefined) set.industry = input.industry ?? null;
   if (input.phone !== undefined) set.phone = input.phone ?? null;
   if (input.address !== undefined) set.address = input.address ?? null;
   if (input.timezone !== undefined) set.timezone = input.timezone;

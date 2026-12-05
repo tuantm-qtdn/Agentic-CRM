@@ -8,7 +8,8 @@ type Where = (eb: ExpressionBuilder<any, any>) => Expression<SqlBool>;
  * `undefined` = không giới hạn (agent, dịch vụ nội bộ). RLS vẫn luôn chặn theo tenant.
  * Chưa có chi nhánh/nhóm thì phạm vi branch/team thu về own.
  */
-export interface DataAccess { scope: 'all' | 'branch' | 'team' | 'own'; userId: string; branchId?: string | null; teamId?: string | null }
+/** `sensitive`: được xem trường tùy chỉnh nhạy cảm (quyền contact:sensitive). Không truyền (agent, hệ thống) thì luôn ẩn. */
+export interface DataAccess { scope: 'all' | 'branch' | 'team' | 'own'; userId: string; branchId?: string | null; teamId?: string | null; sensitive?: boolean }
 
 const limited = (a?: DataAccess): a is DataAccess => !!a && a.scope !== 'all';
 

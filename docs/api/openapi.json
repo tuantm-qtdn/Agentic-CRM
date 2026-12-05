@@ -483,6 +483,10 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 1000
+                  },
+                  "sensitive": {
+                    "default": false,
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -1705,6 +1709,62 @@
         }
       }
     },
+    "/api/v1/auth/industries": {
+      "get": {
+        "operationId": "auth_industries",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Danh mục ngành để chọn khi đăng ký",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "name",
+                      "description",
+                      "version"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "operationId": "auth_me",
@@ -1916,21 +1976,21 @@
                       }
                     ]
                   },
-                  "industry": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 80
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "ownerName": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120
+                  },
+                  "industry": {
+                    "default": "retail",
+                    "type": "string",
+                    "enum": [
+                      "retail",
+                      "spa",
+                      "real_estate",
+                      "furniture",
+                      "clinic"
+                    ]
                   }
                 },
                 "required": [
@@ -1942,6 +2002,31 @@
         },
         "responses": {
           "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/signup-enabled": {
+      "get": {
+        "operationId": "auth_signupEnabled",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "signupEnabled",
+        "security": [],
+        "responses": {
+          "200": {
             "description": "Thành công"
           },
           "default": {
@@ -14139,6 +14224,179 @@
         }
       }
     },
+    "/api/v1/settings/industry": {
+      "get": {
+        "operationId": "settings_industry",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Gói ngành của cửa hàng (tên gọi, màn chính, phiên bản)",
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "industry": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "number"
+                    },
+                    "appliedVersion": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "appliedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "updateAvailable": {
+                      "type": "boolean"
+                    },
+                    "labels": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "ui": {
+                      "type": "object",
+                      "properties": {
+                        "home": {
+                          "type": "string"
+                        },
+                        "calendarColumns": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "home"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "leadSources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "taskTypes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "appointment": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name",
+                          "appointment"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "reports": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "industry",
+                    "name",
+                    "description",
+                    "version",
+                    "appliedVersion",
+                    "appliedAt",
+                    "updateAvailable",
+                    "labels",
+                    "ui",
+                    "leadSources",
+                    "taskTypes",
+                    "reports"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/industry/upgrade": {
+      "post": {
+        "operationId": "settings_upgrade",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Áp bổ sung phiên bản mới của gói ngành",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/tenant": {
       "get": {
         "operationId": "settings_tenant",
@@ -14172,10 +14430,7 @@
                       "type": "string"
                     },
                     "industry": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": "string"
                     },
                     "phone": {
                       "type": [
@@ -14350,7 +14605,7 @@
         "tags": [
           "Settings"
         ],
-        "summary": "Sửa thông tin cửa hàng: tên, ngành, liên hệ, múi giờ, giờ làm việc",
+        "summary": "Sửa thông tin cửa hàng: tên, liên hệ, múi giờ, giờ làm việc (ngành cố định từ lúc đăng ký)",
         "description": "Quyền cần có: `settings:manage`",
         "x-permission": "settings:manage",
         "requestBody": {
@@ -14364,17 +14619,6 @@
                     "type": "string",
                     "minLength": 2,
                     "maxLength": 80
-                  },
-                  "industry": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 80
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   },
                   "phone": {
                     "anyOf": [
@@ -14552,10 +14796,7 @@
                       "type": "string"
                     },
                     "industry": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": "string"
                     },
                     "phone": {
                       "type": [

@@ -79,6 +79,9 @@ test('cài đặt sản phẩm và kho: thêm danh mục, đổi ngưỡng sắp
     await api.post('/products', { sku: `LOW-${u}`, name: `Vợt cầu lông ${u}`, priceVnd: 300_000, openingStock: 8 });
     await page.goto('/products');
     await page.getByRole('button', { name: /Sắp hết \(≤ 9\)/ }).click();
+    // Tìm đúng sản phẩm vừa tạo: DB dùng lại qua nhiều lượt chạy có thể có nhiều trang hàng sắp hết
+    await page.getByPlaceholder(/Tên \(gõ không dấu/).fill(`Vợt cầu lông ${u}`);
+    await page.getByPlaceholder(/Tên \(gõ không dấu/).press('Enter');
     await expect(page.locator('.ant-table-row', { hasText: `Vợt cầu lông ${u}` })).toBeVisible();
     await expect(page.locator('.ant-table-row', { hasText: `Vợt cầu lông ${u}` })).toContainText('Sắp hết · 8');
   } finally {

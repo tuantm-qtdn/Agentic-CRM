@@ -7,7 +7,7 @@ import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
 import { invalid, notFound } from './errors';
 import { audit, auditable } from './audit';
-import { resolveCustom } from './custom-fields';
+import { redactCustom, resolveCustom, sensitiveKeys } from './custom-fields';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
 import { getSegment, SegmentFilter, segmentWhere } from './segments';
 
@@ -105,7 +105,11 @@ export async function getContact(tx: Tx, id: string, access?: DataAccess) {
   const identities = await tx.selectFrom('contact_identities').select(['kind', 'value']).where('contact_id', '=', id).execute();
   const company = c.company_id ? await tx.selectFrom('companies').select(['id', 'name', 'tax_code']).where('id', '=', c.company_id).executeTakeFirst() ?? null : null;
   const owner = c.owner_id ? await tx.selectFrom('users').select(['id', 'full_name']).where('id', '=', c.owner_id).executeTakeFirst() ?? null : null;
-  return { ...c, identities, timeline, company, owner, stats: await contactStats(tx, id), consents: await consentStatus(tx, id) };
+  // Trường nhạy cảm: ẩn khi không có quyền; có quyền thì trả danh sách trường đang hiện để ghi nhật ký truy cập
+  const keys = await sensitiveKeys(tx);
+  const shown = access?.sensitive ? keys.filter((k) => (c.custom as Record<string, unknown> | null)?.[k] !== undefined) : [];
+  const safe = access?.sensitive ? c : redactCustom(c, keys);
+  return { ...safe, identities, timeline, company, owner, stats: await contactStats(tx, id), consents: await consentStatus(tx, id), sensitive_shown: shown };
 }
 
 /** Thoát ký tự đại diện của LIKE trong chuỗi người dùng gõ. */
@@ -127,7 +131,10 @@ export async function searchContacts(tx: Tx, q: { query?: string; limit?: number
   let qb = tx.selectFrom('contacts').selectAll().where('deleted_at', 'is', null).where(contactScope(access));
   if (q.query) qb = qb.where(contactSearch(q.query));
   if (q.cursor) qb = qb.where('id', '<', q.cursor);
-  return qb.orderBy('id', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();
+  const rows = await qb.orderBy('id', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();
+  if (access?.sensitive) return rows;
+  const keys = await sensitiveKeys(tx);
+  return rows.map((r) => redactCustom(r, keys));
 }
 
 export const ContactFilter = SegmentFilter.extend({
@@ -150,7 +157,10 @@ export async function listContacts(tx: Tx, query: ListQuery, filter: z.infer<typ
   }
   // q đã áp ở trên (ô tìm kiếm của danh sách)
   qb = qb.where(segmentWhere({ ...filter, q: undefined }));
-  return paginate(qb, query, { full_name: 'contacts.full_name', created_at: 'contacts.created_at', updated_at: 'contacts.updated_at' }, { defaultSort: 'created_at:desc', tiebreak: 'contacts.id' });
+  const page: Page<Record<string, unknown>> = await paginate(qb, query, { full_name: 'contacts.full_name', created_at: 'contacts.created_at', updated_at: 'contacts.updated_at' }, { defaultSort: 'created_at:desc', tiebreak: 'contacts.id' });
+  if (access?.sensitive) return page;
+  const keys = await sensitiveKeys(tx);
+  return { ...page, items: page.items.map((r) => redactCustom(r, keys)) };
 }
 
 export const UpdateContactInput = z.object({
@@ -181,7 +191,12 @@ export async function updateContact(tx: Tx, tenantId: string, id: string, input:
     if (input.ownerId && !(await tx.selectFrom('users').select('id').where('id', '=', input.ownerId).executeTakeFirst())) throw invalid('Người phụ trách không tồn tại');
     set.owner_id = input.ownerId ?? null;
   }
-  if (input.custom !== undefined) set.custom = json(await resolveCustom(tx, 'contact', input.custom, (before.custom ?? {}) as Record<string, unknown>));
+  if (input.custom !== undefined) {
+    // Không có quyền xem trường nhạy cảm thì cũng không sửa được: bỏ các khóa đó khỏi đầu vào, giữ giá trị cũ
+    const incoming = { ...input.custom };
+    if (!access?.sensitive) for (const k of await sensitiveKeys(tx)) delete incoming[k];
+    set.custom = json(await resolveCustom(tx, 'contact', incoming, (before.custom ?? {}) as Record<string, unknown>));
+  }
   if (input.address !== undefined) set.address = input.address || null;
   if (input.birthday !== undefined) set.birthday = input.birthday ?? null;
   if (input.gender !== undefined) set.gender = input.gender ?? null;

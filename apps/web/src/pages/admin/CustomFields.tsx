@@ -37,6 +37,7 @@ export default function CustomFields() {
           { key: 'type', title: 'Kiểu', dataIndex: 'type', width: 120, render: (t: CustomFieldDef['type']) => FIELD_TYPE_LABEL[t] },
           { key: 'options', title: 'Lựa chọn', dataIndex: 'options', render: (o: string[]) => o.map((x) => <Tag key={x}>{x}</Tag>) },
           { key: 'required', title: 'Bắt buộc', dataIndex: 'required', width: 90, render: (v) => (v ? 'Có' : '') },
+          ...(entity === 'contact' ? [{ key: 'sensitive', title: 'Nhạy cảm', dataIndex: 'sensitive', width: 100, render: (v: boolean) => (v ? <Tag color="red">Nhạy cảm</Tag> : '') }] : []),
           { key: 'position', title: 'Thứ tự', dataIndex: 'position', width: 80, align: 'right' },
           { key: 'act', width: 100, render: (_, r: CustomFieldDef) => <Space>
             <Button size="small" icon={<EditOutlined />} onClick={() => setEdit(r)} />
@@ -47,7 +48,7 @@ export default function CustomFields() {
           </Space> },
         ]} />
       <FormDrawer form={form} open={!!edit} title={isNew ? 'Thêm trường' : 'Sửa trường'} onClose={() => setEdit(null)}
-        initialValues={edit && edit !== 'new' ? edit : { type: 'text', options: [], required: false, position: (data?.length ?? 0) + 1 }}
+        initialValues={edit && edit !== 'new' ? edit : { type: 'text', options: [], required: false, sensitive: false, position: (data?.length ?? 0) + 1 }}
         onSubmit={async (v: any) => { await api.put('/admin/custom-fields', { ...v, entity, options: v.options ?? [] }); void reload() }}>
         <Form.Item name="label" label="Tên trường" rules={[{ required: true, message: 'Nhập tên trường' }]}>
           <Input autoFocus onChange={(e) => { if (isNew) form.setFieldValue('key', toKey(e.target.value)) }} />
@@ -64,6 +65,10 @@ export default function CustomFields() {
           </Form.Item>
         )}
         <Form.Item name="required" label="Bắt buộc khi nhân viên tạo mới" valuePropName="checked"><Switch /></Form.Item>
+        {entity === 'contact' && <Form.Item name="sensitive" label="Nhạy cảm (sức khỏe, dị ứng)" valuePropName="checked"
+          extra="Chỉ vai trò có quyền xem trường nhạy cảm mới thấy; mỗi lần xem được ghi nhật ký; không xuất Excel và không gửi cho AI.">
+          <Switch />
+        </Form.Item>}
         <Form.Item name="position" label="Thứ tự hiển thị"><InputNumber min={0} max={1000} /></Form.Item>
       </FormDrawer>
     </>

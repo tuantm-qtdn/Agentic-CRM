@@ -12,6 +12,8 @@ export type CustomEntity = (typeof CustomEntities)[number];
 export interface CustomFieldDef {
   id: string; entity: CustomEntity; key: string; label: string; type: (typeof CustomFieldTypes)[number];
   options: string[]; required: boolean; position: number;
+  /** Nhạy cảm (sức khỏe, dị ứng): chỉ vai trò có quyền contact:sensitive mới xem, không đưa vào LLM (Q4) */
+  sensitive: boolean;
 }
 
 export const SaveCustomFieldInput = z.object({
@@ -22,11 +24,12 @@ export const SaveCustomFieldInput = z.object({
   options: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
   required: z.boolean().default(false),
   position: z.number().int().min(0).max(1000).default(0),
-});
+  sensitive: z.boolean().default(false),
+}).refine((v) => !v.sensitive || v.entity === 'contact', { message: 'Chỉ trường của khách hàng mới đánh dấu nhạy cảm', path: ['sensitive'] });
 
 const toDef = (r: Record<string, unknown>): CustomFieldDef => ({
   id: r.id as string, entity: r.entity as CustomEntity, key: r.key as string, label: r.label as string, type: r.type as CustomFieldDef['type'],
-  options: (r.options as string[]) ?? [], required: Boolean(r.required), position: Number(r.position ?? 0),
+  options: (r.options as string[]) ?? [], required: Boolean(r.required), position: Number(r.position ?? 0), sensitive: Boolean(r.sensitive),
 });
 
 export async function listCustomFields(tx: Tx, entity?: CustomEntity): Promise<CustomFieldDef[]> {
@@ -41,12 +44,25 @@ export async function saveCustomField(tx: Tx, tenantId: string, input: z.input<t
   if ((v.type === 'select' || v.type === 'multiselect') && !v.options.length) throw invalid('Trường dạng lựa chọn cần ít nhất một lựa chọn');
   const before = await tx.selectFrom('custom_field_defs').selectAll().where('entity', '=', v.entity).where('key', '=', v.key).executeTakeFirst();
   if (before && before.type !== v.type) throw invalid('Không đổi kiểu của trường đã tạo; hãy tạo trường mới');
-  const values = { label: v.label, type: v.type, options: json(v.type === 'select' || v.type === 'multiselect' ? [...new Set(v.options)] : []), required: v.required, position: v.position, updated_at: new Date() };
+  const values = { label: v.label, type: v.type, options: json(v.type === 'select' || v.type === 'multiselect' ? [...new Set(v.options)] : []), required: v.required, position: v.position, sensitive: v.sensitive, updated_at: new Date() };
   const row = before
     ? await tx.updateTable('custom_field_defs').set(values).where('id', '=', before.id).returningAll().executeTakeFirstOrThrow()
     : await tx.insertInto('custom_field_defs').values({ tenant_id: tenantId, id: newId(), entity: v.entity, key: v.key, ...values }).returningAll().executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, before ? 'custom_field.update' : 'custom_field.create', 'custom_field_defs', row.id, before ? toDef(before) : null, toDef(row));
   return toDef(row);
+}
+
+/** Mã các trường nhạy cảm của khách. */
+export async function sensitiveKeys(tx: Tx): Promise<string[]> {
+  return (await tx.selectFrom('custom_field_defs').select('key').where('entity', '=', 'contact').where('sensitive', '=', true).execute()).map((r) => r.key);
+}
+
+/** Bỏ các trường nhạy cảm khỏi `custom` (người không có quyền, agent, hệ thống). */
+export function redactCustom<T extends { custom?: unknown }>(row: T, keys: string[]): T {
+  if (!keys.length || !row.custom || typeof row.custom !== 'object') return row;
+  const custom = { ...(row.custom as Record<string, unknown>) };
+  for (const k of keys) delete custom[k];
+  return { ...row, custom };
 }
 
 /** Xóa định nghĩa trường. Dữ liệu đã nhập vẫn nằm trong cột custom nhưng không còn hiển thị. */

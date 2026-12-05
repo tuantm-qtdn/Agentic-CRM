@@ -1,12 +1,12 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { permissionsOf, signDevToken, type Principal } from '@crm/auth';
 import { withSystem, withTenant, type Db } from '@crm/db';
-import { getRole, getUserProfile, listMemberships, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
+import { getRole, getUserProfile, industryCatalog, IndustryKey, listMemberships, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
 import { ApiDoc, Auth, CONFIG, DB, NoTenant, Public, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
 
 const Membership = z.object({ tenantId: z.string().uuid(), tenantName: z.string(), tenantSlug: z.string(), userId: z.string().uuid(), role: z.string(), status: z.string() });
-const SelfSignup = SignupTenantInput.pick({ name: true, phone: true, industry: true }).extend({ ownerName: z.string().trim().min(1).max(120).optional() });
+const SelfSignup = SignupTenantInput.pick({ name: true, phone: true }).extend({ ownerName: z.string().trim().min(1).max(120).optional(), industry: IndustryKey.default('retail') });
 
 const DevLogin = z.object({ tenantSlug: z.string().default('shop-demo'), email: z.string().email().default('chu@shop-demo.vn') });
 
@@ -26,6 +26,19 @@ export class AuthController {
     if (user.status === 'locked' || !user.active) throw new UnauthorizedException('Tài khoản đã bị khóa');
     const principal: Principal = { tenantId: tenant.id, userId: user.id, role: user.role, kind: 'user', email: user.email };
     return { token: await signDevToken(principal, this.cfg.AUTH_DEV_SECRET), user: { id: user.id, name: user.full_name, role: user.role }, tenant };
+  }
+
+  /** Danh mục ngành cho màn đăng ký cửa hàng (thẻ chọn ngành). */
+  @Public() @Get('industries')
+  @ApiDoc({ summary: 'Danh mục ngành để chọn khi đăng ký', response: z.array(z.object({ key: z.string(), name: z.string(), description: z.string(), version: z.number() })) })
+  industries() {
+    return industryCatalog();
+  }
+
+  /** Bật tự đăng ký cửa hàng hay chưa (màn đăng nhập hiện nút "Tạo cửa hàng mới"). */
+  @Public() @Get('signup-enabled')
+  signupEnabled() {
+    return { enabled: this.cfg.SELF_SIGNUP === 'true' };
   }
 
   /** Các cửa hàng của tài khoản đang đăng nhập (để chọn hoặc chuyển cửa hàng, gửi kèm header X-Tenant-Id). */

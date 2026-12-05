@@ -61,7 +61,8 @@ export class CrmController extends TenantController {
     return this.tx(p, async (tx) => {
       const c = await getContact(tx, id, accessOf(p));
       // Nhật ký truy cập dữ liệu cá nhân (L11): mỗi lần nhân viên mở hồ sơ
-      if (p.kind === 'user' && !('mergedInto' in c)) await logAccess(tx, p.tenantId, p.userId, 'view', id);
+      // Có hiện trường nhạy cảm thì ghi rõ trường nào (Q4)
+      if (p.kind === 'user' && !('mergedInto' in c)) await logAccess(tx, p.tenantId, p.userId, 'view', id, c.sensitive_shown.length ? { sensitive: c.sensitive_shown } : {});
       return c;
     });
   }

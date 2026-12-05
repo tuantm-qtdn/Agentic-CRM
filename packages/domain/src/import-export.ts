@@ -50,7 +50,8 @@ async function toBuffer(wb: ExcelJS.Workbook) { return Buffer.from(await wb.xlsx
 
 /** Xuất khách hàng theo đúng bộ lọc/tìm kiếm/sắp xếp đang xem, trong phạm vi dữ liệu của người xuất. */
 export async function exportContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess, userId?: string) {
-  const defs = await listCustomFields(tx, 'contact');
+  // Trường nhạy cảm (Q4) không bao giờ ra file Excel, kể cả người có quyền xem
+  const defs = (await listCustomFields(tx, 'contact')).filter((d) => !d.sensitive);
   const cols = [...BASE_COLS, ...customCols(defs), { header: 'Ngày tạo', key: 'createdAt', width: 18, get: (r: any) => new Date(r.created_at) }];
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Agentic CRM';
