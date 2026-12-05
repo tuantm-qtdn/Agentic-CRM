@@ -38,6 +38,8 @@ export const Topics = {
   /** Tin SMS đã vào hàng gửi (worker gọi adapter SMS) */
   SmsSendRequested: 'sms.message.send_requested.v1',
   EmailEvent: 'email.message.event.v1',
+  /** Email đã vào hàng gửi (worker gọi adapter email) */
+  EmailSendRequested: 'email.message.send_requested.v1',
   AgentRunRequested: 'agent.run.requested.v1',
   AgentStepCompleted: 'agent.step.completed.v1',
   AgentApprovalRequested: 'agent.approval.requested.v1',

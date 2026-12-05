@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withTenant, type Db, type Tx } from '@crm/db';
-import { applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, recordCallEvent, recordInbound, type MessageAttachment } from '@crm/domain';
+import { applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, recordCallEvent, recordInbound, type MessageAttachment } from '@crm/domain';
 import type { AdapterContext, AnyProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { DB, Public } from '@crm/nest-common';
@@ -43,7 +43,7 @@ export class IngestController {
         case 'payment': return this.payment(tx, tenantId, adapter, c, raw);
         case 'voice': return this.voice(tx, tenantId, adapter, c, raw);
         case 'sms': return this.sms(tx, tenantId, adapter, c, raw);
-        case 'email': return this.statusEvents(tx, tenantId, Topics.EmailEvent, (adapter as EmailProvider).parseWebhook(raw));
+        case 'email': return this.email(tx, tenantId, adapter, c, raw);
       }
     });
   }
@@ -106,6 +106,16 @@ export class IngestController {
     let optedOut = 0;
     for (const m of a.parseInbound?.(raw) ?? []) optedOut += await handleInboundSms(tx, tenantId, { from: m.from, text: m.text, provider: a.id });
     return { received: events.length, updated, optedOut };
+  }
+
+  /** Email (M17): đã đến hộp thư, mở, click, bị trả lại, hủy đăng ký theo mã email của dịch vụ gửi. */
+  private async email(tx: Tx, tenantId: string, a: EmailProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+    if (a.verifyWebhook && !a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook email');
+    const events = a.parseWebhook(raw);
+    let updated = 0;
+    for (const e of events) if (await applyEmailEvent(tx, tenantId, a.id, e)) updated++;
+    if (events.length) await this.statusEvents(tx, tenantId, Topics.EmailEvent, events);
+    return { received: events.length, updated };
   }
 
   private async statusEvents(tx: Tx, tenantId: string, topic: string, events: object[]) {

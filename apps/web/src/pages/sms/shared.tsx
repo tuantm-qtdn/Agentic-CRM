@@ -75,8 +75,8 @@ export function SendSmsDrawer({ open, contactId, phone, onClose, onDone }: { ope
       <Segmented block value={mode} onChange={(v) => setMode(v as 'template' | 'free')} style={{ marginBottom: 12 }}
         options={[{ value: 'template', label: 'Theo mẫu' }, { value: 'free', label: 'Tự soạn' }]} />
       {mode === 'template' ? <Form layout="vertical">
-        <Form.Item label="Mẫu tin"><Select aria-label="Mẫu tin" value={tplId} onChange={(v) => { setTplId(v); setParams({}) }} placeholder="Chọn mẫu"
-          options={(templates ?? []).map((t) => ({ value: t.id, label: <Space>{t.name}<Tag color={SMS_PURPOSE[t.purpose]?.[1]}>{SMS_PURPOSE[t.purpose]?.[0]}</Tag></Space> }))} /></Form.Item>
+        <Form.Item label="Mẫu tin"><Select aria-label="Mẫu tin" showSearch optionFilterProp="title" value={tplId} onChange={(v) => { setTplId(v); setParams({}) }} placeholder="Chọn mẫu"
+          options={(templates ?? []).map((t) => ({ value: t.id, title: t.name, label: <Space>{t.name}<Tag color={SMS_PURPOSE[t.purpose]?.[1]}>{SMS_PURPOSE[t.purpose]?.[0]}</Tag></Space> }))} /></Form.Item>
         {tpl && tpl.purpose !== 'transactional' && <Alert type="info" showIcon style={{ marginBottom: 12 }} title="Tin chăm sóc, quảng cáo chỉ gửi khi khách đã đồng ý nhận SMS và trong khung 8h đến 21h." />}
         {fields.map((k) => <Form.Item key={k} label={k}><Input aria-label={k} value={params[k] ?? ''} onChange={(e) => setParams((p) => ({ ...p, [k]: e.target.value }))} /></Form.Item>)}
       </Form> : <>

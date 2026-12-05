@@ -152,6 +152,15 @@ export interface SmsMessagesTable extends TenantScoped {
   provider?: string | null; external_id?: string | null; error?: string | null; ref_type?: string | null; ref_id?: string | null; source: Generated<string>;
   created_by?: string | null; created_at: Generated<Date>; sent_at?: TsOpt; delivered_at?: TsOpt;
 }
+export interface EmailTemplatesTable extends TenantScoped {
+  code: string; name: string; subject: string; body: string; purpose: Generated<string>; active: Generated<boolean>; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface EmailMessagesTable extends TenantScoped {
+  contact_id?: string | null; to_email: string; template_id?: string | null; subject: string; html: string; text?: string | null; purpose: string; status: Generated<string>;
+  provider?: string | null; external_id?: string | null; error?: string | null; track_token: string; links: Generated<Json>; open_count: Generated<number>; click_count: Generated<number>;
+  opened_at?: TsOpt; clicked_at?: TsOpt; ref_type?: string | null; ref_id?: string | null; source: Generated<string>; created_by?: string | null;
+  created_at: Generated<Date>; sent_at?: TsOpt; delivered_at?: TsOpt;
+}
 export interface CustomerNotificationsTable extends TenantScoped {
   contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
   external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
@@ -293,6 +302,8 @@ export interface Database {
   calls: CallsTable;
   sms_templates: SmsTemplatesTable;
   sms_messages: SmsMessagesTable;
+  email_templates: EmailTemplatesTable;
+  email_messages: EmailMessagesTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;

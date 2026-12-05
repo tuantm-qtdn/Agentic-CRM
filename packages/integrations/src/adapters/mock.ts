@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AdapterContext, Attachment, ChatChannel, MessageKind, SeenEvent, SendInput, EmailMessage, EmailProvider, InboundMessage, MessagingProvider, PaymentProvider,
+  AdapterContext, Attachment, ChatChannel, MessageKind, SeenEvent, SendInput, EmailEvent, EmailMessage, EmailProvider, InboundMessage, MessagingProvider, PaymentProvider,
   RawWebhookInput, SmsProvider, SmsStatusEvent, InboundSms, VoiceProvider, CreatePaymentInput, PaymentResult, VoiceEvent,
 } from '../types';
 
@@ -82,11 +82,16 @@ export class MockEmail implements EmailProvider {
   readonly id = 'mock';
   readonly displayName = 'Email giả lập';
   readonly sent: EmailMessage[] = [];
+  failWith: string | null = null;
   async send(_ctx: AdapterContext, msg: EmailMessage) {
+    if (this.failWith) throw new Error(this.failWith);
     this.sent.push(msg);
-    return { messageId: randomUUID() };
+    return { messageId: `mock-${randomUUID()}` };
   }
-  parseWebhook() { return []; }
+  parseWebhook(req: RawWebhookInput): EmailEvent[] {
+    const list = (Array.isArray(req.body) ? req.body : [req.body]) as Partial<EmailEvent>[];
+    return list.filter((b) => b?.messageId && b.type).map((b) => ({ messageId: b.messageId!, type: b.type!, error: b.error, at: b.at ?? new Date().toISOString() }));
+  }
 }
 
 export class MockPayment implements PaymentProvider {

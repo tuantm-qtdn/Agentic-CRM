@@ -410,3 +410,8 @@ h3.page-title.ant-typography { font-size: 22px; font-weight: 700; letter-spacing
 .sms-preview { margin-top: 12px; }
 .sms-bubble { background: var(--p50, #eef4ff); border-radius: 12px; padding: 10px 12px; white-space: pre-wrap; margin-bottom: 4px; }
 .sms-preview small { color: var(--muted); }
+
+/* M17: email */
+.email-preview { margin-top: 12px; }
+.dns-row { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.dns-row code { word-break: break-all; }
