@@ -2882,6 +2882,48 @@
         }
       }
     },
+    "/api/v1/auth/me/name": {
+      "put": {
+        "operationId": "auth_myName",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Đặt tên hiển thị của chính mình",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fullName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fullName"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/me/ui-prefs": {
       "put": {
         "operationId": "auth_uiPrefs",
@@ -23877,7 +23919,7 @@
         "tags": [
           "Appointments"
         ],
-        "summary": "Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng",
+        "summary": "Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa (để vẽ khung lịch)",
         "description": "Quyền cần có: `task:read`",
         "x-permission": "task:read",
         "responses": {
@@ -23982,12 +24024,33 @@
                         "hour"
                       ],
                       "additionalProperties": false
+                    },
+                    "businessHours": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
                     }
                   },
                   "required": [
                     "appointments",
                     "customerReminders",
-                    "morningSummary"
+                    "morningSummary",
+                    "businessHours"
                   ],
                   "additionalProperties": false
                 }

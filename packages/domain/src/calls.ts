@@ -326,14 +326,18 @@ export async function callerCard(tx: Tx, phone: string, access?: DataAccess) {
   const contact = await tx.selectFrom('contacts').leftJoin('users as o', 'o.id', 'contacts.owner_id')
     .select(['contacts.id', 'contacts.full_name', 'contacts.phone', 'contacts.email', 'contacts.tags', 'contacts.summary', 'o.full_name as owner_name'])
     .where('contacts.id', '=', contactId).executeTakeFirstOrThrow();
-  const [deals, orders, tasks, lastCalls, debt] = await Promise.all([
+  const [deals, orders, tasks, lastCalls, debt, appointments] = await Promise.all([
     tx.selectFrom('deals').select(['id', 'title', 'amount_vnd', 'stage_id']).where('contact_id', '=', contactId).where('status', '=', 'open').orderBy('created_at', 'desc').limit(3).execute(),
     tx.selectFrom('orders').select(['id', 'code', 'total_vnd', 'status', 'created_at']).where('contact_id', '=', contactId).orderBy('created_at', 'desc').limit(3).execute(),
     tx.selectFrom('tasks').select(['id', 'title', 'due_at']).where('contact_id', '=', contactId).where('status', 'in', ['open', 'in_progress']).orderBy('due_at').limit(3).execute(),
     callBase(tx).where('calls.contact_id', '=', contactId).where('calls.status', 'in', ['ended', 'missed']).orderBy('calls.started_at', 'desc').limit(3).execute(),
     sql<{ due: string | null }>`select sum(total_vnd - paid_vnd)::text as due from orders where contact_id = ${contactId} and status not in ('cancelled', 'draft') and total_vnd > paid_vnd`.execute(tx),
+    // K4: lịch hẹn sắp tới của khách để nhân viên nhắc ngay khi nghe máy
+    tx.selectFrom('appointments as a').leftJoin('users as s', 's.id', 'a.staff_id').select(['a.id', 'a.title', 'a.starts_at', 'a.status', 's.full_name as staff_name'])
+      .where('a.contact_id', '=', contactId).where('a.starts_at', '>=', new Date(Date.now() - 3_600_000)).where('a.status', 'in', ['booked', 'confirmed', 'checked_in'])
+      .orderBy('a.starts_at').limit(3).execute(),
   ]);
-  return { phone: p, contact, deals, orders, tasks, lastCalls, debtVnd: Number(debt.rows[0]?.due ?? 0) };
+  return { phone: p, contact, deals, orders, tasks, lastCalls, appointments, debtVnd: Number(debt.rows[0]?.due ?? 0) };
 }
 
 /** Thống kê cuộc gọi theo nhân viên trong khoảng thời gian (cho trang lịch sử) */

@@ -798,6 +798,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/me/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Đặt tên hiển thị của chính mình */
+        put: operations["auth_myName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me/ui-prefs": {
         parameters: {
             query?: never;
@@ -5776,7 +5793,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng
+         * Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa (để vẽ khung lịch)
          * @description Quyền cần có: `task:read`
          */
         get: operations["appointments_settings"];
@@ -7816,6 +7833,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    auth_myName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fullName: string;
+                };
+            };
+        };
         responses: {
             /** @description Thành công */
             200: {
@@ -18729,6 +18779,12 @@ export interface operations {
                             enabled: boolean;
                             /** @default 7 */
                             hour: number;
+                        };
+                        businessHours: {
+                            [key: string]: [
+                                string,
+                                string
+                            ];
                         };
                     };
                 };

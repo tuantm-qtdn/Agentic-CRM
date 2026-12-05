@@ -14,6 +14,8 @@ import Login from './pages/Login'
 import { ThemeToggle } from './appearance'
 import { CrumbCtx } from './crumb'
 import { useRealtime } from './realtime'
+import { RequirePerm } from './components/NoAccess'
+import { NamePrompt } from './components/NamePrompt'
 import { SampleBanner } from './sample'
 
 const AppearanceModal = lazy(() => import('./appearanceModal'))
@@ -344,6 +346,7 @@ export default function App() {
       <CrumbCtx.Provider value={setCrumbTail}>
         <main className="main">
           <SampleBanner />
+          <NamePrompt />
           {cur && cur.key !== '/' && (
             <div className="crumb"><a onClick={() => nav(home)}><HomeOutlined /> Trang chủ</a><RightOutlined style={{ fontSize: 9 }} />
               {cur.path.map((g: any) => <span key={g.key} style={{ display: 'contents' }}><span>{g.label}</span><RightOutlined style={{ fontSize: 9 }} /></span>)}
@@ -354,54 +357,54 @@ export default function App() {
           <Suspense fallback={<div style={{ padding: 60, textAlign: 'center' }}><Spin /></div>}>
             <Routes>
               <Route path="/" element={can(me, 'report:read') ? <Overview /> : <Navigate replace to={home === '/' ? '/inbox' : home} />} />
-              <Route path="/inbox" element={<Inbox />} />
-              <Route path="/inbox/settings" element={<InboxSettings />} />
-              <Route path="/inbox/report" element={<InboxReport />} />
+              <Route path="/inbox" element={<RequirePerm any={['conversation:read']}><Inbox /></RequirePerm>} />
+              <Route path="/inbox/settings" element={<RequirePerm any={['conversation:read']}><InboxSettings /></RequirePerm>} />
+              <Route path="/inbox/report" element={<RequirePerm any={['conversation:read']}><InboxReport /></RequirePerm>} />
               <Route path="/new-store" element={<NewStore />} />
-              <Route path="/contacts" element={<Contacts />} />
-              <Route path="/contacts/:id" element={<ContactDetail />} />
-              <Route path="/companies" element={<Companies />} />
-              <Route path="/companies/:id" element={<CompanyDetail />} />
-              <Route path="/duplicates" element={<Duplicates />} />
-              <Route path="/privacy" element={<Privacy />} />
-              <Route path="/sales/leads" element={<Leads />} />
-              <Route path="/sales/pipeline" element={<Pipeline />} />
-              <Route path="/sales/reports" element={<SalesReports />} />
-              <Route path="/orders" element={<Orders />} />
-              <Route path="/sales/quotes" element={<Quotes />} />
-              <Route path="/payments" element={<Payments />} />
-              <Route path="/invoices" element={<Invoices />} />
-              <Route path="/products" element={<Products />} />
-              <Route path="/tickets" element={<Tickets />} />
-              <Route path="/ask" element={<Ask />} />
-              <Route path="/tasks" element={<Tasks />} />
-              <Route path="/tasks/report" element={<TaskReport />} />
-              <Route path="/calendar" element={<CalendarPage />} />
-              <Route path="/calls" element={<CallsPage />} />
-              <Route path="/sms" element={<SmsPage />} />
-              <Route path="/email" element={<EmailPage />} />
+              <Route path="/contacts" element={<RequirePerm any={['contact:read']}><Contacts /></RequirePerm>} />
+              <Route path="/contacts/:id" element={<RequirePerm any={['contact:read']}><ContactDetail /></RequirePerm>} />
+              <Route path="/companies" element={<RequirePerm any={['contact:read']}><Companies /></RequirePerm>} />
+              <Route path="/companies/:id" element={<RequirePerm any={['contact:read']}><CompanyDetail /></RequirePerm>} />
+              <Route path="/duplicates" element={<RequirePerm any={['contact:merge']}><Duplicates /></RequirePerm>} />
+              <Route path="/privacy" element={<RequirePerm any={['privacy:handle']}><Privacy /></RequirePerm>} />
+              <Route path="/sales/leads" element={<RequirePerm any={['lead:read']}><Leads /></RequirePerm>} />
+              <Route path="/sales/pipeline" element={<RequirePerm any={['deal:read']}><Pipeline /></RequirePerm>} />
+              <Route path="/sales/reports" element={<RequirePerm any={['report:read']}><SalesReports /></RequirePerm>} />
+              <Route path="/orders" element={<RequirePerm any={['order:read']}><Orders /></RequirePerm>} />
+              <Route path="/sales/quotes" element={<RequirePerm any={['order:read']}><Quotes /></RequirePerm>} />
+              <Route path="/payments" element={<RequirePerm any={['payment:read']}><Payments /></RequirePerm>} />
+              <Route path="/invoices" element={<RequirePerm any={['invoice:view']}><Invoices /></RequirePerm>} />
+              <Route path="/products" element={<RequirePerm any={['order:read']}><Products /></RequirePerm>} />
+              <Route path="/tickets" element={<RequirePerm any={['ticket:read']}><Tickets /></RequirePerm>} />
+              <Route path="/ask" element={<RequirePerm any={['report:read']}><Ask /></RequirePerm>} />
+              <Route path="/tasks" element={<RequirePerm any={['task:read']}><Tasks /></RequirePerm>} />
+              <Route path="/tasks/report" element={<RequirePerm any={['task:read']}><TaskReport /></RequirePerm>} />
+              <Route path="/calendar" element={<RequirePerm any={['task:read']}><CalendarPage /></RequirePerm>} />
+              <Route path="/calls" element={<RequirePerm any={['conversation:read']}><CallsPage /></RequirePerm>} />
+              <Route path="/sms" element={<RequirePerm any={['conversation:read']}><SmsPage /></RequirePerm>} />
+              <Route path="/email" element={<RequirePerm any={['conversation:read']}><EmailPage /></RequirePerm>} />
               <Route path="/ai" element={<Navigate replace to="/ai/agents" />} />
-              <Route path="/ai/agents" element={<Agents />} />
-              <Route path="/ai/approvals" element={<Approvals />} />
-              <Route path="/ai/knowledge" element={<Knowledge />} />
-              <Route path="/campaigns" element={<Campaigns />} />
-              <Route path="/surveys" element={<Surveys />} />
-              <Route path="/ai/runs" element={<Runs />} />
-              <Route path="/integrations" element={<Integrations />} />
-              <Route path="/automation" element={<Workflows />} />
-              <Route path="/automation/runs" element={<WorkflowRuns />} />
-              <Route path="/automation/runs/:id" element={<WorkflowRunDetail />} />
-              <Route path="/automation/:id" element={<WorkflowBuilder />} />
+              <Route path="/ai/agents" element={<RequirePerm any={['agent:read_logs']}><Agents /></RequirePerm>} />
+              <Route path="/ai/approvals" element={<RequirePerm any={['agent:approve']}><Approvals /></RequirePerm>} />
+              <Route path="/ai/knowledge" element={<RequirePerm any={['agent:read_logs']}><Knowledge /></RequirePerm>} />
+              <Route path="/campaigns" element={<RequirePerm any={['campaign:manage']}><Campaigns /></RequirePerm>} />
+              <Route path="/surveys" element={<RequirePerm any={['report:read']}><Surveys /></RequirePerm>} />
+              <Route path="/ai/runs" element={<RequirePerm any={['agent:read_logs']}><Runs /></RequirePerm>} />
+              <Route path="/integrations" element={<RequirePerm any={['integration:configure']}><Integrations /></RequirePerm>} />
+              <Route path="/automation" element={<RequirePerm any={['workflow:read']}><Workflows /></RequirePerm>} />
+              <Route path="/automation/runs" element={<RequirePerm any={['workflow:read']}><WorkflowRuns /></RequirePerm>} />
+              <Route path="/automation/runs/:id" element={<RequirePerm any={['workflow:read']}><WorkflowRunDetail /></RequirePerm>} />
+              <Route path="/automation/:id" element={<RequirePerm any={['workflow:read']}><WorkflowBuilder /></RequirePerm>} />
               <Route path="/admin" element={<Navigate replace to="/admin/users" />} />
-              <Route path="/admin/users" element={<AdminUsers />} />
-              <Route path="/admin/roles" element={<AdminRoles />} />
-              <Route path="/admin/branches" element={<AdminBranches />} />
-              <Route path="/admin/store" element={<AdminStore />} />
-              <Route path="/admin/sales" element={<AdminSales />} />
-              <Route path="/admin/custom-fields" element={<AdminCustomFields />} />
-              <Route path="/admin/task-types" element={<AdminTaskTypes />} />
-              <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
-              <Route path="/admin/access-logs" element={<AdminAccessLogs />} />
+              <Route path="/admin/users" element={<RequirePerm any={['user:manage']}><AdminUsers /></RequirePerm>} />
+              <Route path="/admin/roles" element={<RequirePerm any={['user:manage']}><AdminRoles /></RequirePerm>} />
+              <Route path="/admin/branches" element={<RequirePerm any={['user:manage']}><AdminBranches /></RequirePerm>} />
+              <Route path="/admin/store" element={<RequirePerm any={['settings:manage']}><AdminStore /></RequirePerm>} />
+              <Route path="/admin/sales" element={<RequirePerm any={['settings:manage']}><AdminSales /></RequirePerm>} />
+              <Route path="/admin/custom-fields" element={<RequirePerm any={['settings:manage']}><AdminCustomFields /></RequirePerm>} />
+              <Route path="/admin/task-types" element={<RequirePerm any={['settings:manage']}><AdminTaskTypes /></RequirePerm>} />
+              <Route path="/admin/audit-logs" element={<RequirePerm any={['audit:read']}><AdminAuditLogs /></RequirePerm>} />
+              <Route path="/admin/access-logs" element={<RequirePerm any={['audit:read']}><AdminAccessLogs /></RequirePerm>} />
               <Route path="/login" element={<Navigate to={home} />} />
               <Route path="*" element={<Navigate to={home} />} />
             </Routes>
