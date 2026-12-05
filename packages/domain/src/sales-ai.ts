@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { contactSearch } from './contacts';
 import { invalid } from './errors';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
-import { getCommerceSettings, pickProducts } from './products';
+import { getCommerceSettings, pickProducts, quantityDecimalsFor } from './products';
 import { addDays, createQuote, vnToday } from './quotes';
 import { contactScope, type DataAccess } from './scope';
 
@@ -82,7 +82,9 @@ export const QuoteDraft = z.object({
   phone: z.string().trim().max(30).nullish(),
   items: z.array(z.object({
     name: z.string().trim().min(1).max(200),
-    quantity: num(1, 1_000_000).transform((v) => Math.max(1, Math.round(v ?? 1))),
+    // Số lượng có thể lẻ (3,2 md); làm tròn theo đơn vị của sản phẩm khi khớp danh mục
+    quantity: z.preprocess((v) => (v === null || v === '' ? undefined : typeof v === 'string' ? Number(v.replace(/[^\d.,]/g, '').replace(',', '.')) : v),
+      z.number().min(0).max(1_000_000).optional()).transform((v) => (v && v > 0 ? Math.round(v * 1000) / 1000 : 1)),
     discountPct: num(0, 100),
   })).min(1).max(50),
   discountVnd: num(0, 10_000_000_000).transform((v) => (v === undefined ? undefined : Math.round(v))),
@@ -147,12 +149,15 @@ export async function quoteFromDraft(tx: Tx, tenantId: string, d: QuoteDraft, ac
   }
   const matched: { asked: string; productId: string; name: string; quantity: number; discountPct?: number; alternatives: number }[] = [];
   const unmatched: string[] = [];
+  const settings = await getCommerceSettings(tx);
   for (const it of d.items) {
     const m = await matchProduct(tx, it.name);
     if (!m) { unmatched.push(it.name); continue; }
+    const dec = m.product.trackStock ? 0 : quantityDecimalsFor(settings, m.product.unit);
+    const quantity = Math.max(1 / 10 ** dec, Math.round(it.quantity * 10 ** dec) / 10 ** dec);
     const same = matched.find((x) => x.productId === m.product.id);
-    if (same) { same.quantity += it.quantity; continue; }
-    matched.push({ asked: it.name, productId: m.product.id, name: m.product.name, quantity: it.quantity, discountPct: it.discountPct, alternatives: m.alternatives });
+    if (same) { same.quantity = Math.round((same.quantity + quantity) * 10 ** dec) / 10 ** dec; continue; }
+    matched.push({ asked: it.name, productId: m.product.id, name: m.product.name, quantity, discountPct: it.discountPct, alternatives: m.alternatives });
   }
   if (matched.length === 0) throw invalid(`Không tìm thấy sản phẩm nào trong danh mục: ${unmatched.join(', ')}`);
   const validUntil = d.validDays ? addDays(vnToday(), d.validDays) : undefined;

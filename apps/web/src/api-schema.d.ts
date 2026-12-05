@@ -5576,6 +5576,9 @@ export interface operations {
                     storeAddress?: string;
                     storePhone?: string;
                     taxCode?: string;
+                    quantityDecimals?: {
+                        [key: string]: number;
+                    };
                 };
             };
         };

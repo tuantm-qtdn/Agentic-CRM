@@ -7,6 +7,7 @@ import { createOrder } from './orders';
 import { addTimeline } from './contacts';
 import { DomainError, invalid, notFound } from './errors';
 import { getSalesSettings } from './leads';
+import { checkQuantity, getCommerceSettings } from './products';
 import { contactScope, type DataAccess } from './scope';
 
 // ---------- M3 bước 2: pipeline và cơ hội (LP-07 đến LP-09, L01, L03, L04, L06) ----------
@@ -215,7 +216,7 @@ export async function updateDeal(tx: Tx, tenantId: string, id: string, input: z.
 export const DealItemsInput = z.object({
   items: z.array(z.object({
     productId: uuid,
-    quantity: z.number().int().positive().max(1_000_000),
+    quantity: z.number().positive().max(1_000_000),
     discountPct: z.number().min(0).max(100).default(0),
   })).max(50),
 });
@@ -227,15 +228,17 @@ export async function setDealItems(tx: Tx, tenantId: string, id: string, raw: z.
   const s = await getSalesSettings(tx);
   const ids = [...new Set(input.items.map((i) => i.productId))];
   if (ids.length !== input.items.length) throw invalid('Mỗi sản phẩm chỉ một dòng');
-  const products = ids.length ? await tx.selectFrom('products').select(['id', 'name', 'price_vnd', 'active']).where('id', 'in', ids).execute() : [];
+  const products = ids.length ? await tx.selectFrom('products').select(['id', 'name', 'unit', 'track_stock', 'price_vnd', 'active']).where('id', 'in', ids).execute() : [];
+  const cs = await getCommerceSettings(tx);
   let total = 0;
   const rows = input.items.map((i) => {
     const p = products.find((x) => x.id === i.productId);
     if (!p || !p.active) throw notFound(`sản phẩm ${i.productId}`);
     if (!opts.unlimitedDiscount && i.discountPct > s.deals.maxDiscountPct) throw invalid(`Chiết khấu tối đa ${s.deals.maxDiscountPct}% (${p.name})`);
     const price = Number(p.price_vnd);
-    total += Math.round(price * i.quantity * (1 - i.discountPct / 100));
-    return { tenant_id: tenantId, id: newId(), deal_id: id, product_id: p.id, quantity: i.quantity, unit_price_vnd: price, discount_pct: i.discountPct };
+    const quantity = checkQuantity(cs, p, i.quantity);
+    total += Math.round(price * quantity * (1 - i.discountPct / 100));
+    return { tenant_id: tenantId, id: newId(), deal_id: id, product_id: p.id, quantity, unit_price_vnd: price, discount_pct: i.discountPct };
   });
   const before = await tx.selectFrom('deal_items').select(['product_id', 'quantity', 'unit_price_vnd', 'discount_pct']).where('deal_id', '=', id).execute();
   await tx.deleteFrom('deal_items').where('deal_id', '=', id).execute();

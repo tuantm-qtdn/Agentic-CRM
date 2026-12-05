@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
-import { d as day, dt, numInputProps, stockText, vnd } from '../../format'
+import { d as day, dt, num, numInputProps, stockText, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
+import { qtyStep, useQuantityDecimals } from '../../quantity'
 import type { SalesPickers } from './LeadDrawer'
 
 export const DEAL_STATUS: Record<string, [string, string]> = { open: ['Đang mở', 'processing'], won: ['Thắng', 'success'], lost: ['Thua', 'default'] }
@@ -52,6 +53,7 @@ export function DealDrawer({ id, pickers, onClose, onChanged }: { id: string | n
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
   const [qty, setQty] = useState<Record<string, { quantity: number; discountPct: number }>>({})
+  const decimalsFor = useQuantityDecimals()
   const products = useLoad<any[]>(mode === 'items' ? '/products/picker?limit=200' : null)
   const write = can(me, 'deal:write')
   const isOpen = d?.status === 'open'
@@ -117,7 +119,7 @@ export function DealDrawer({ id, pickers, onClose, onChanged }: { id: string | n
           <Table size="small" rowKey="id" pagination={false} dataSource={d.items} className="deal-items"
             columns={[
               { title: 'Sản phẩm', dataIndex: 'name', render: (v, r: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.sku}</div></> },
-              { title: 'SL', dataIndex: 'quantity', width: 60, align: 'right' },
+              { title: 'SL', dataIndex: 'quantity', width: 60, align: 'right', render: (v) => num(v, 3) },
               { title: 'Đơn giá', dataIndex: 'unit_price_vnd', width: 120, align: 'right', render: vnd },
               { title: 'CK', dataIndex: 'discount_pct', width: 60, align: 'right', render: (v) => Number(v) ? `${Number(v)}%` : '—' },
               { title: 'Thành tiền', dataIndex: 'line_total_vnd', width: 130, align: 'right', render: vnd },
@@ -156,7 +158,8 @@ export function DealDrawer({ id, pickers, onClose, onChanged }: { id: string | n
           columns={[
             { title: 'Sản phẩm', dataIndex: 'name', render: (v, p: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.sku} · {stockText(p.stock)}</div></> },
             { title: 'Đơn giá', dataIndex: 'priceVnd', align: 'right', width: 120, render: vnd },
-            { title: 'Số lượng', width: 100, render: (_, p: any) => <InputNumber size="small" min={0} value={qty[p.id]?.quantity ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: { quantity: Number(v ?? 0), discountPct: qty[p.id]?.discountPct ?? 0 } })} /> },
+            { title: 'Số lượng', width: 100, render: (_, p: any) => <InputNumber size="small" min={0} step={qtyStep(decimalsFor(p.unit, p.trackStock))} precision={decimalsFor(p.unit, p.trackStock)} {...numInputProps(decimalsFor(p.unit, p.trackStock))}
+              value={qty[p.id]?.quantity ?? 0} onChange={(v) => setQty({ ...qty, [p.id]: { quantity: Number(v ?? 0), discountPct: qty[p.id]?.discountPct ?? 0 } })} /> },
             { title: 'CK (%)', width: 90, render: (_, p: any) => <InputNumber size="small" min={0} max={unlimited ? 100 : d?.max_discount_pct} value={qty[p.id]?.discountPct ?? 0} disabled={!qty[p.id]?.quantity}
               onChange={(v) => setQty({ ...qty, [p.id]: { quantity: qty[p.id]?.quantity ?? 0, discountPct: Number(v ?? 0) } })} /> },
           ]} />

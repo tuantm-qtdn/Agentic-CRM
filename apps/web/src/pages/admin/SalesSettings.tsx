@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Form, Input, InputNumber, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd'
-import { ArrowDownOutlined, ArrowUpOutlined, PlusOutlined } from '@ant-design/icons'
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { api, API_URL, call } from '../../api'
 import { useAuth } from '../../auth'
 import { PageTitle } from '../../components/common'
 import { numInputProps } from '../../format'
 import { useLoad } from '../../useLoad'
+import { resetUnitDecimals } from '../../quantity'
 import { FormDrawer } from '../../templates'
 import { LEAD_SOURCES, sourceLabel, type SalesPickers } from '../sales/LeadDrawer'
 
@@ -297,7 +298,7 @@ function ReasonsTab() {
   )
 }
 
-type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number; quoteValidDays: number; debtReminderDays: number; quoteFollowUpDays: number; quoteTerms: string; storeAddress: string; storePhone: string; taxCode: string }
+type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number; quoteValidDays: number; debtReminderDays: number; quoteFollowUpDays: number; quoteTerms: string; storeAddress: string; storePhone: string; taxCode: string; quantityDecimals: Record<string, number> }
 type Category = { id: string; name: string; position: number; active: boolean; product_count: number }
 
 /** M5: cấu hình kho, VAT (Q2, Q4) và danh mục sản phẩm. */
@@ -307,11 +308,17 @@ function CommerceTab() {
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
   const [edit, setEdit] = useState<Partial<Category> | null>(null)
-  useEffect(() => { if (settings.data) form.setFieldsValue(settings.data) }, [settings.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (settings.data) form.setFieldsValue({ ...settings.data, unitDecimals: Object.entries(settings.data.quantityDecimals ?? {}).map(([unit, digits]) => ({ unit, digits })) })
+  }, [settings.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
-    const v = await form.validateFields()
+    const { unitDecimals, ...v } = await form.validateFields()
+    const quantityDecimals = Object.fromEntries(((unitDecimals ?? []) as { unit?: string; digits?: number }[])
+      .filter((r) => r.unit?.trim()).map((r) => [r.unit!.trim(), r.digits ?? 0]))
     setSaving(true)
-    try { if (await call(api.patch('/commerce/settings', v), 'Đã lưu cấu hình')) void settings.reload() } finally { setSaving(false) }
+    try {
+      if (await call(api.patch('/commerce/settings', { ...v, quantityDecimals }), 'Đã lưu cấu hình')) { resetUnitDecimals(); void settings.reload() }
+    } finally { setSaving(false) }
   }
   const move = async (c: Category, dir: -1 | 1) => {
     const list = cats.data ?? []
@@ -335,6 +342,20 @@ function CommerceTab() {
           <Form.Item name="lowStockThreshold" label="Báo sắp hết khi tồn có thể bán còn" style={{ maxWidth: 260 }}>
             <InputNumber min={0} max={100000} style={{ width: '100%' }} {...num0} />
           </Form.Item>
+          <Typography.Title level={5} style={{ marginTop: 8 }}>Số lượng lẻ theo đơn vị tính</Typography.Title>
+          <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+            Mặc định số lượng là số nguyên. Thêm đơn vị bán theo số lẻ (ví dụ md, m², kg) và số chữ số sau dấu phẩy. Hàng theo dõi tồn kho luôn là số nguyên.
+          </Typography.Paragraph>
+          <Form.List name="unitDecimals">
+            {(fields, { add, remove }) => <div className="unit-decimals" style={{ maxWidth: 420, marginBottom: 16 }}>
+              {fields.map((f) => <Space key={f.key} align="baseline" style={{ display: 'flex' }}>
+                <Form.Item name={[f.name, 'unit']} rules={[{ required: true, message: 'Nhập đơn vị' }]} style={{ marginBottom: 8 }}><Input placeholder="Đơn vị (md)" maxLength={30} style={{ width: 160 }} /></Form.Item>
+                <Form.Item name={[f.name, 'digits']} initialValue={2} style={{ marginBottom: 8 }}><Select style={{ width: 150 }} options={[0, 1, 2, 3].map((n) => ({ value: n, label: n ? `${n} chữ số lẻ` : 'Số nguyên' }))} /></Form.Item>
+                <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Xóa đơn vị" onClick={() => remove(f.name)} />
+              </Space>)}
+              <Button size="small" icon={<PlusOutlined />} className="add-unit-decimals" onClick={() => add({ unit: '', digits: 2 })}>Thêm đơn vị</Button>
+            </div>}
+          </Form.List>
           <Typography.Title level={5} style={{ marginTop: 8 }}>Báo giá và phiếu in</Typography.Title>
           <Form.Item name="quoteValidDays" label="Hiệu lực báo giá mặc định (ngày)" style={{ maxWidth: 260 }}>
             <InputNumber min={1} max={365} style={{ width: '100%' }} {...num0} />

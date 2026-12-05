@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, migrate, withSystem, withTenant, type Db } from '@crm/db';
 import type { Actor } from '@crm/contracts';
 import {
-  clearSampleData, createOrder, INDUSTRY_KEYS, isSampleContact, loadSampleData, previewClearSample, sampleStatus, SAMPLES, signupTenant,
+  clearSampleData, createOrder, getCommerceSettings, INDUSTRY_KEYS, priceLines, setDealItems, updateCommerceSettings, isSampleContact, loadSampleData, previewClearSample, sampleStatus, SAMPLES, signupTenant,
 } from '../src';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -63,6 +63,33 @@ describe.skipIf(!url)('Dữ liệu mẫu theo ngành (cần TEST_DATABASE_URL)',
       expect((await run((tx) => sampleStatus(tx, t))).canLoad).toBe(true);
     }, 60_000);
   }
+
+  it('nội thất: số lượng lẻ theo đơn vị (md, m² 2 chữ số), đơn vị khác và hàng tồn kho phải nguyên', async () => {
+    const { t, owner, run } = await setup('furniture');
+    const cs = await run((tx) => getCommerceSettings(tx));
+    expect(cs.quantityDecimals).toMatchObject({ md: 2, 'm²': 2 });
+    await run((tx) => loadSampleData(tx, t, owner));
+    // Dữ liệu mẫu có dòng lẻ (3,2 md) trong đơn và báo giá
+    const odd = await run((tx) => tx.selectFrom('order_items').select(['quantity', 'unit']).execute());
+    const qodd = await run((tx) => tx.selectFrom('quote_items').select(['quantity', 'unit']).execute());
+    expect([...odd, ...qodd].some((i) => !Number.isInteger(i.quantity) && ['md', 'm²'].includes(i.unit ?? ''))).toBe(true);
+
+    const md = await run((tx) => tx.selectFrom('products').select(['id', 'price_vnd']).where('unit', '=', 'md').where('track_stock', '=', false).executeTakeFirstOrThrow());
+    const r = await run((tx) => priceLines(tx, [{ productId: md.id, quantity: 3.2 }], { pricesIncludeVat: true }));
+    expect(r.lines[0]!.quantity).toBe(3.2);
+    expect(r.totals.subtotal).toBe(Math.round(Number(md.price_vnd) * 3.2));
+    await expect(run((tx) => priceLines(tx, [{ productId: md.id, quantity: 3.215 }], { pricesIncludeVat: true }))).rejects.toThrow(/tối đa 2 chữ số/);
+    const other = await run((tx) => tx.selectFrom('products').select('id').where('unit', 'not in', ['md', 'm²']).executeTakeFirstOrThrow());
+    await expect(run((tx) => priceLines(tx, [{ productId: other.id, quantity: 1.5 }], { pricesIncludeVat: true }))).rejects.toThrow(/số nguyên/);
+
+    // Cơ hội cũng nhận số lẻ; chủ cửa hàng đổi cấu hình thì áp ngay
+    const deal = await run((tx) => tx.selectFrom('deals').select('id').where('status', '=', 'open').executeTakeFirstOrThrow());
+    const dd = await run((tx) => setDealItems(tx, t, deal.id, { items: [{ productId: md.id, quantity: 2.5 }] }, owner, { unlimitedDiscount: true }));
+    expect(dd.items[0]!.quantity).toBe(2.5);
+    await run((tx) => updateCommerceSettings(tx, t, { quantityDecimals: { MD: 1 } }, owner));
+    expect((await run((tx) => getCommerceSettings(tx))).quantityDecimals).toEqual({ md: 1 });
+    await expect(run((tx) => priceLines(tx, [{ productId: md.id, quantity: 3.25 }], { pricesIncludeVat: true }))).rejects.toThrow(/tối đa 1 chữ số/);
+  }, 60_000);
 
   it('cửa hàng đã có hơn 50 khách thật thì không nạp mẫu (S06); dữ liệu mẫu không lọt sang cửa hàng khác', async () => {
     const a = await setup('retail');

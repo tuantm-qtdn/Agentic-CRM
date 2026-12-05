@@ -70,7 +70,7 @@ function Doc({ title, sub, store, party, meta, items, doc, footer }: { title: st
           <thead><tr><th>STT</th><th>Sản phẩm</th><th>ĐVT</th><th className="r">SL</th><th className="r">Đơn giá</th><th className="r">CK</th><th className="r">VAT</th><th className="r">Thành tiền</th></tr></thead>
           <tbody>{items.map((i, k) => (
             <tr key={i.id}><td className="r">{k + 1}</td><td>{i.product_name}<div style={{ color: '#666', fontSize: 11 }}>{i.sku}</div></td><td>{i.unit}</td>
-              <td className="r">{num(i.quantity)}</td><td className="r">{num(i.unit_price_vnd)}</td><td className="r">{i.discount_pct ? `${num(i.discount_pct, 2)}%` : ''}</td>
+              <td className="r">{num(i.quantity, 3)}</td><td className="r">{num(i.unit_price_vnd)}</td><td className="r">{i.discount_pct ? `${num(i.discount_pct, 2)}%` : ''}</td>
               <td className="r">{i.vat_rate}%</td><td className="r">{num(i.line_total_vnd)}</td></tr>
           ))}</tbody>
         </table>

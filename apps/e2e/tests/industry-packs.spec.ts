@@ -42,6 +42,12 @@ test('dữ liệu mẫu: tạo cửa hàng nội thất kèm mẫu, thấy nhãn
   await expect(page.locator('.brand-text')).toContainText(`Nội thất ${tag}`);
   await expect(page.locator('.sample-banner')).toBeVisible();
 
+  // Gói nội thất bật số lượng lẻ cho md, m² (2 chữ số)
+  await page.goto('/admin/sales');
+  await page.getByRole('tab', { name: 'Sản phẩm & kho' }).click();
+  await expect(page.locator('.unit-decimals input[placeholder="Đơn vị (md)"]').first()).toHaveValue('md');
+  await expect(page.locator('.unit-decimals')).toContainText('2 chữ số lẻ');
+
   await page.goto('/contacts');
   await expect(page.locator('.sample-tag').first()).toBeVisible();
 

@@ -8,14 +8,14 @@ import { DomainError, invalid, notFound } from './errors';
 import { getSalesSettings } from './leads';
 import { paginate, type ListQuery, type Page } from './list';
 import { normalizeVnPhone } from './phone';
-import { defaultBranchId, getCommerceSettings, stockForOrder } from './products';
+import { checkQuantity, defaultBranchId, getCommerceSettings, stockForOrder } from './products';
 import { contactScope, type DataAccess } from './scope';
 
 // ===================== Tính tiền (L01, L02) =====================
 
 export const LineInput = z.object({
   productId: z.string().uuid(),
-  quantity: z.number().int().min(1, 'Số lượng từ 1').max(1_000_000),
+  quantity: z.number().positive('Số lượng phải lớn hơn 0').max(1_000_000),
   discountPct: z.number().min(0).max(100).optional(),
 });
 export type LineInput = z.infer<typeof LineInput>;
@@ -39,20 +39,22 @@ export async function priceLines(tx: Tx, items: LineInput[], opts: {
   if (!items.length) throw invalid('Đơn cần ít nhất một sản phẩm');
   const ids = [...new Set(items.map((i) => i.productId))];
   const products = await tx.selectFrom('products').select(['id', 'name', 'sku', 'unit', 'price_vnd', 'vat_rate', 'track_stock', 'active']).where('id', 'in', ids).execute();
+  const settings = await getCommerceSettings(tx);
   const lines: PricedLine[] = items.map((i) => {
     const p = products.find((x) => x.id === i.productId);
     if (!p) throw notFound(`sản phẩm ${i.productId}`);
     if (opts.requireActive !== false && !p.active && !opts.fixedPrices?.has(p.id)) throw invalid(`"${p.name}" đã ngừng bán`);
     const unitPrice = opts.fixedPrices?.get(p.id) ?? Number(p.price_vnd);
     const discountPct = Math.round((i.discountPct ?? 0) * 100) / 100;
-    const gross = unitPrice * i.quantity;
+    const quantity = checkQuantity(settings, p, i.quantity);
+    const gross = Math.round(unitPrice * quantity);
     const discountVnd = Math.round(gross * discountPct / 100);
-    return { productId: p.id, name: p.name, sku: p.sku, unit: p.unit, quantity: i.quantity, unitPrice, discountPct, discountVnd, vatRate: p.vat_rate, vatVnd: 0, lineTotal: gross - discountVnd, trackStock: p.track_stock };
+    return { productId: p.id, name: p.name, sku: p.sku, unit: p.unit, quantity, unitPrice, discountPct, discountVnd, vatRate: p.vat_rate, vatVnd: 0, lineTotal: gross - discountVnd, trackStock: p.track_stock };
   });
   const subtotal = lines.reduce((a, l) => a + l.lineTotal, 0);
   const discount = Math.round(opts.orderDiscountVnd ?? 0);
   if (discount < 0 || discount > subtotal) throw invalid('Chiết khấu đơn không được lớn hơn tiền hàng');
-  const gross = lines.reduce((a, l) => a + l.unitPrice * l.quantity, 0);
+  const gross = lines.reduce((a, l) => a + Math.round(l.unitPrice * l.quantity), 0);
   if (opts.maxDiscountPct != null && gross > 0) {
     const pct = (lines.reduce((a, l) => a + l.discountVnd, 0) + discount) / gross * 100;
     if (pct > opts.maxDiscountPct + 1e-9) throw new DomainError('forbidden', `Tổng chiết khấu ${Math.round(pct * 100) / 100}% vượt hạn mức ${opts.maxDiscountPct}% của bạn`);

@@ -316,19 +316,19 @@ export const furnitureSample: SampleFile = {
       "items": [
         {
           "sku": "TB-MDF",
-          "quantity": 3
+          "quantity": 3.2
         },
         {
           "sku": "TB-ACR",
-          "quantity": 3
+          "quantity": 3.2
         },
         {
           "sku": "TB-DA",
-          "quantity": 3
+          "quantity": 3.2
         },
         {
           "sku": "TA-CANLUA",
-          "quantity": 7
+          "quantity": 6.5
         },
         {
           "sku": "PK-RAY",
@@ -351,15 +351,15 @@ export const furnitureSample: SampleFile = {
       "items": [
         {
           "sku": "TB-MDF",
-          "quantity": 6
+          "quantity": 6.4
         },
         {
           "sku": "TB-DA",
-          "quantity": 3
+          "quantity": 3.2
         },
         {
           "sku": "TA-CANLUA",
-          "quantity": 7
+          "quantity": 6.5
         },
         {
           "sku": "PK-RAY",
@@ -377,7 +377,7 @@ export const furnitureSample: SampleFile = {
       "note": "Bản sửa lần 2, demo so sánh phiên bản báo giá"
     }
   ],
-  "quantityNote": "Hiện order_items.quantity và quote_items.quantity là int, nên mẫu làm tròn theo mét dài, m² nguyên. Nội thất thực tế cần số lẻ (3,2 md): em ghi vào báo cáo đánh giá như một khoảng trống cần quyết định.",
+  "quantityNote": "Số lượng lẻ dùng cấu hình quantityDecimals; cần đổi order_items.quantity, quote_items.quantity, deal_items.quantity từ int sang numeric.",
   "orders": [
     {
       "ref": "o1",

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Descriptions, InputNumber, Select, Space, Table, Typography } from 'antd'
 import { DeleteOutlined } from '@ant-design/icons'
 import { api, errorText } from '../../api'
-import { numInputProps, stockText, vnd } from '../../format'
+import { num, numInputProps, stockText, vnd } from '../../format'
+import { qtyStep, useQuantityDecimals } from '../../quantity'
 
 export type Line = { productId: string; quantity: number; discountPct?: number }
 export type LinesValue = { items: Line[]; discountVnd?: number; shippingFeeVnd?: number }
-type Product = { id: string; sku: string; name: string; unit: string; priceVnd: number; stock: number | null; canSell?: boolean }
+type Product = { id: string; sku: string; name: string; unit: string; priceVnd: number; stock: number | null; canSell?: boolean; trackStock?: boolean }
 type Preview = {
   lines: { productId: string; unitPrice: number; discountVnd: number; vatRate: number; vatVnd: number; lineTotal: number }[]
   totals: { subtotal: number; discount: number; shippingFee: number; vat: number; total: number; pricesIncludeVat: boolean }
@@ -16,7 +17,7 @@ type Preview = {
 export function linesFrom(doc: any): { value: LinesValue; known: Product[] } {
   return {
     value: { items: doc.items.map((i: any) => ({ productId: i.product_id, quantity: i.quantity, discountPct: Number(i.discount_pct) || undefined })), discountVnd: Number(doc.discount_vnd) || undefined, shippingFeeVnd: Number(doc.shipping_fee_vnd) || undefined },
-    known: doc.items.map((i: any) => ({ id: i.product_id, sku: i.sku, name: i.product_name, unit: i.unit, priceVnd: i.unit_price_vnd, stock: null })),
+    known: doc.items.map((i: any) => ({ id: i.product_id, sku: i.sku, name: i.product_name, unit: i.unit, priceVnd: i.unit_price_vnd, stock: null, trackStock: i.track_stock })),
   }
 }
 
@@ -37,6 +38,7 @@ export function LinesEditor({ value, onChange, known = [], showShipping = true, 
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const seq = useRef(0)
   const priceSeq = useRef(0)
+  const decimalsFor = useQuantityDecimals()
 
   const search = (q: string) => {
     clearTimeout(timer.current)
@@ -89,7 +91,15 @@ export function LinesEditor({ value, onChange, known = [], showShipping = true, 
         locale={{ emptyText: 'Chưa có sản phẩm' }}
         columns={[
           { title: 'Sản phẩm', render: (_, l) => { const p = products[l.productId]; return <>{p?.name ?? '…'}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p?.sku}{p && p.stock !== null && p.stock !== undefined ? ` · ${stockText(p.stock)}` : ''}</div></> } },
-          { title: 'SL', width: 90, render: (_, l, idx) => <InputNumber size="small" min={1} max={1_000_000} value={l.quantity} onChange={(v) => patch(idx, { quantity: Number(v || 1) })} {...numInputProps(0)} /> },
+          { title: 'SL', width: 110, render: (_, l, idx) => {
+            const p = products[l.productId]
+            const dg = decimalsFor(p?.unit, p?.trackStock)
+            return <Space size={4}>
+              <InputNumber size="small" className="line-qty" min={qtyStep(dg)} max={1_000_000} step={qtyStep(dg)} precision={dg} value={l.quantity} style={{ width: dg ? 80 : 64 }}
+                onChange={(v) => patch(idx, { quantity: Number(v || qtyStep(dg)) })} {...numInputProps(dg)} />
+              {p?.unit && <span style={{ fontSize: 12, color: 'var(--muted)' }} title={dg ? `Số lượng lẻ tối đa ${num(dg)} chữ số` : undefined}>{p.unit}</span>}
+            </Space>
+          } },
           { title: 'Đơn giá', width: 120, align: 'right', render: (_, l, idx) => vnd(priced(idx)?.unitPrice ?? products[l.productId]?.priceVnd) },
           { title: 'CK %', width: 90, render: (_, l, idx) => <InputNumber size="small" min={0} max={100} value={l.discountPct} placeholder="0" onChange={(v) => patch(idx, { discountPct: v === null ? undefined : Number(v) })} {...numInputProps(2)} /> },
           { title: 'VAT', width: 60, align: 'right', render: (_, l, idx) => priced(idx) ? `${priced(idx)!.vatRate}%` : '' },

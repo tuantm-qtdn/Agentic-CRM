@@ -4,7 +4,7 @@ import { PrinterOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
-import { dt, numInputProps, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, StatusTag, vnd } from '../../format'
+import { dt, num, numInputProps, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, StatusTag, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { LinesEditor, linesFrom, TotalsBlock, totalsOf, type LinesValue } from './LinesEditor'
 import { METHOD_LABEL, PaymentQrModal, RecordPaymentModal, RefundModal } from '../payments/PaymentModals'
@@ -106,7 +106,7 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
         <Table size="small" rowKey="id" pagination={false} dataSource={o.items} style={{ marginTop: 16 }} className="order-items"
           columns={[
             { title: 'Sản phẩm', dataIndex: 'product_name', render: (v, i: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.sku}</div></> },
-            { title: 'SL', dataIndex: 'quantity', width: 70, align: 'right', render: (v, i: any) => `${v} ${i.unit}` },
+            { title: 'SL', dataIndex: 'quantity', width: 70, align: 'right', render: (v, i: any) => `${num(v, 3)} ${i.unit}` },
             { title: 'Đơn giá', dataIndex: 'unit_price_vnd', width: 120, align: 'right', render: (v) => vnd(v) },
             { title: 'CK', dataIndex: 'discount_pct', width: 70, align: 'right', render: (v) => (v ? `${v}%` : '') },
             { title: 'VAT', dataIndex: 'vat_rate', width: 60, align: 'right', render: (v) => `${v}%` },
