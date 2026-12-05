@@ -14,7 +14,7 @@ export interface TenantsTable {
   timezone: Generated<string>; business_hours: Generated<Json>; trial_ends_at: TsOpt; updated_at: Generated<Date>;
   auto_merge_duplicates: Generated<boolean>;
   workflow_max_active: Generated<number | null>; pipeline_max: Generated<number | null>; workflow_max_runs_month: Generated<number | null>;
-  sales_settings: Generated<Json>;
+  sales_settings: Generated<Json>; work_settings?: Generated<Json>;
   commerce_settings: Generated<Json>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
@@ -27,6 +27,7 @@ export interface UsersTable extends TenantScoped {
   email: string; full_name: string; role: string; branch_id: string | null; external_id: string | null; active: Generated<boolean>; phone: Generated<string | null>; status: Generated<string>; invited_at: TsOpt; last_login_at: TsOpt; ui_prefs: Generated<Json>; grid_prefs: Generated<Json>; created_at: Generated<Date>;
   account_id: Generated<string | null>; team_id: Generated<string | null>; invited_by: Generated<string | null>; invite_expires_at: TsOpt;
   left_at: TsOpt; handover_to: Generated<string | null>;
+  notification_prefs?: Generated<Json>; ical_token?: string | null; morning_digest_on?: ColumnType<string | null, string | null | undefined, string | null>;
 }
 export interface RolesTable { tenant_id: string; key: string; name: string; description: string | null; permissions: string[]; data_scope: Generated<string>; is_system: Generated<boolean>; updated_at: Generated<Date> }
 export interface CompaniesTable extends TenantScoped {
@@ -128,6 +129,15 @@ export interface TaskTypesTable extends TenantScoped {
 }
 export interface TaskRecurrencesTable extends TenantScoped {
   rule: string; every_n: Generated<number>; template: Json; ends_at: TsOpt; active: Generated<boolean>; occurrences: Generated<number>; created_by: string | null; created_at: Generated<Date>;
+}
+export interface AppointmentsTable extends TenantScoped {
+  type_id: string | null; contact_id: string; staff_id: string | null; branch_id: string | null; title: string; starts_at: Ts; ends_at: Ts; status: Generated<string>;
+  note: string | null; source: Generated<string>; ref_type: string | null; ref_id: string | null; outcome: string | null; cancel_reason: string | null;
+  checked_in_at: TsOpt; completed_at: TsOpt; staff_reminded_at: TsOpt; customer_reminders: Generated<Json>; created_by: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface CustomerNotificationsTable extends TenantScoped {
+  contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
+  external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
 }
 export interface ChannelAccountsTable extends TenantScoped {
   channel: string; adapter: string; external_id: string; name: string; branch_id?: string | null; status: Generated<string>; settings: Generated<Json>;
@@ -261,6 +271,8 @@ export interface Database {
   tasks: TasksTable;
   task_types: TaskTypesTable;
   task_recurrences: TaskRecurrencesTable;
+  appointments: AppointmentsTable;
+  customer_notifications: CustomerNotificationsTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;

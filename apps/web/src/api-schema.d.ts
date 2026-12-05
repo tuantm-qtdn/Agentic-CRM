@@ -408,6 +408,74 @@ export interface paths {
         patch: operations["agents_update"];
         trace?: never;
     };
+    "/api/v1/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lịch hẹn trong khoảng thời gian (tối đa 62 ngày), lọc theo nhân viên, chi nhánh, khách
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["appointments_list"];
+        put?: never;
+        /**
+         * Đặt lịch hẹn (kiểm trùng giờ của nhân viên)
+         * @description Quyền cần có: `task:write`
+         */
+        post: operations["appointments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết lịch hẹn và các tin nhắc khách đã gửi
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["appointments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Dời giờ, đổi nhân viên, sửa ghi chú
+         * @description Quyền cần có: `task:write`
+         */
+        patch: operations["appointments_update"];
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Khách xác nhận, khách đến, xong, không đến, hủy (ghi lý do)
+         * @description Quyền cần có: `task:write`
+         */
+        post: operations["appointments_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals": {
         parameters: {
             query?: never;
@@ -896,6 +964,26 @@ export interface paths {
          * @description Quyền cần có: `contact:write`
          */
         patch: operations["crm_updateContact"];
+        trace?: never;
+    };
+    "/api/v1/contacts/{id}/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lịch hẹn của một khách
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["appointments_byContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/contacts/{id}/consents": {
@@ -2131,6 +2219,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/ical": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo link lịch iCal riêng (link cũ hết hiệu lực)
+         * @description Quyền cần có: `task:read`
+         */
+        post: operations["appointments_ical"];
+        /**
+         * Tắt link lịch iCal
+         * @description Quyền cần có: `task:read`
+         */
+        delete: operations["appointments_noIcal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notification-prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cài đặt nhắc của tôi
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["appointments_prefs"];
+        /**
+         * Lưu cài đặt nhắc của tôi
+         * @description Quyền cần có: `task:read`
+         */
+        put: operations["appointments_savePrefs"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/merges": {
         parameters: {
             query?: never;
@@ -3149,6 +3285,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/ical/{tenantId}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** feed */
+        get: operations["ical_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/unsubscribe": {
         parameters: {
             query?: never;
@@ -4055,6 +4208,30 @@ export interface paths {
         /** widget */
         get: operations["webchat_widget"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["appointments_settings"];
+        /**
+         * Lưu cài đặt lịch hẹn, nhắc khách
+         * @description Quyền cần có: `settings:manage`
+         */
+        put: operations["appointments_saveSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5251,6 +5428,191 @@ export interface operations {
             };
         };
     };
+    appointments_list: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                staffId?: string;
+                branchId?: string;
+                contactId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    contactId: string;
+                    typeId?: string | null;
+                    staffId?: string | null;
+                    startsAt: unknown;
+                    durationMinutes?: number;
+                    title?: string;
+                    note?: string | null;
+                    ref?: {
+                        /** @enum {string} */
+                        type: "lead" | "deal" | "order" | "conversation";
+                        /** Format: uuid */
+                        id: string;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    startsAt?: unknown;
+                    durationMinutes?: number;
+                    staffId?: string | null;
+                    typeId?: string | null;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "booked" | "confirmed" | "checked_in" | "done" | "no_show" | "cancelled";
+                    outcome?: string | null;
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     agents_approvals: {
         parameters: {
             query?: never;
@@ -6415,6 +6777,35 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_byContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Thành công */
             200: {
@@ -8852,6 +9243,130 @@ export interface operations {
             };
         };
     };
+    appointments_ical: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_noIcal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_prefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_savePrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default true */
+                    morningSummary?: boolean;
+                    /** @default 15 */
+                    taskReminderMinutes?: number;
+                    /** @default 30 */
+                    appointmentReminderMinutes?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     customers_merge: {
         parameters: {
             query?: never;
@@ -11002,6 +11517,36 @@ export interface operations {
         responses: {
             /** @description Thành công */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ical_feed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13281,6 +13826,139 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        appointments: {
+                            /** @default false */
+                            allowOverlap: boolean;
+                            /** @default 30 */
+                            slotMinutes: number;
+                            /** @default 08:00 */
+                            dayStart: string;
+                            /** @default 20:00 */
+                            dayEnd: string;
+                        };
+                        customerReminders: {
+                            /** @default true */
+                            enabled: boolean;
+                            /**
+                             * @default zns
+                             * @enum {string}
+                             */
+                            channel: "zns" | "sms";
+                            /** @default appointment_reminder */
+                            template: string;
+                            /**
+                             * @default [
+                             *       1440,
+                             *       120
+                             *     ]
+                             */
+                            beforeMinutes: number[];
+                        };
+                        morningSummary: {
+                            /** @default true */
+                            enabled: boolean;
+                            /** @default 7 */
+                            hour: number;
+                        };
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appointments_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default {} */
+                    appointments?: {
+                        /** @default false */
+                        allowOverlap?: boolean;
+                        /** @default 30 */
+                        slotMinutes?: number;
+                        /** @default 08:00 */
+                        dayStart?: string;
+                        /** @default 20:00 */
+                        dayEnd?: string;
+                    };
+                    /** @default {} */
+                    customerReminders?: {
+                        /** @default true */
+                        enabled?: boolean;
+                        /**
+                         * @default zns
+                         * @enum {string}
+                         */
+                        channel?: "zns" | "sms";
+                        /** @default appointment_reminder */
+                        template?: string;
+                        /**
+                         * @default [
+                         *       1440,
+                         *       120
+                         *     ]
+                         */
+                        beforeMinutes?: number[];
+                    };
+                    /** @default {} */
+                    morningSummary?: {
+                        /** @default true */
+                        enabled?: boolean;
+                        /** @default 7 */
+                        hour?: number;
+                    };
+                };
+            };
+        };
         responses: {
             /** @description Thành công */
             200: {

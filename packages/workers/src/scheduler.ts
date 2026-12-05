@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sweepInbox, sweepLeadSla } from '@crm/domain';
+import { autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepWorkReminders, tenantsNeedingWorkSweep } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -13,6 +13,7 @@ import { fireDueSchedules } from './workflow';
  * - lead quá hạn liên hệ đầu: nhắc rồi giao lại theo cấu hình của cửa hàng (M3);
  * - hộp thư: nhắc hạn phản hồi, tự trả lại AI, tự đóng hội thoại im lặng (M4);
  * - giữ chỗ căn hết hạn thì trả căn (gói bất động sản, Q2);
+ * - công việc, lịch hẹn (M7): nhắc trước hạn, báo trễ cho trưởng nhóm, nhắc khách qua ZNS/SMS, tóm tắt buổi sáng;
  * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2);
  * - 8 giờ sáng: A3 tạo việc nhắc thu tiền, gọi lại báo giá sắp hết hạn.
  */
@@ -53,6 +54,11 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
     await db.transaction().execute(async (tx) => {
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424248) as ok`.execute(tx);
       if (lock.rows[0]?.ok) await sweepAllUnitHolds(db, log);
+    });
+    // Công việc, lịch hẹn (M7): khóa riêng
+    await db.transaction().execute(async (tx) => {
+      const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424249) as ok`.execute(tx);
+      if (lock.rows[0]?.ok) await sweepAllWork(db, log);
     });
     const now = vnNow();
     // A3 nhắc việc: một lần mỗi ngày từ 8 giờ (quét lại cũng không tạo trùng việc)
@@ -121,4 +127,24 @@ export async function sweepAllUnitHolds(db: Db, log: Logger, now = new Date()) {
   }
   if (expired) log.info({ expired }, 'trả căn hết hạn giữ chỗ');
   return { expired };
+}
+
+/** Nhắc việc, báo trễ, nhắc lịch và tóm tắt buổi sáng cho từng cửa hàng, mỗi cửa hàng một transaction có RLS. */
+export async function sweepAllWork(db: Db, log: Logger, now = new Date()) {
+  const busy = new Set(await withSystem(db, (tx) => tenantsNeedingWorkSweep(tx, now)));
+  const active = await withSystem(db, (tx) => tx.selectFrom('tenants').select('id').where('status', '=', 'active').execute());
+  const total = { taskReminded: 0, escalated: 0, staffReminded: 0, customerQueued: 0, morning: 0 };
+  for (const t of active) {
+    try {
+      await withTenant(db, t.id, async (tx) => {
+        if (busy.has(t.id)) {
+          const r = await sweepWorkReminders(tx, t.id, now);
+          total.taskReminded += r.taskReminded; total.escalated += r.escalated; total.staffReminded += r.staffReminded; total.customerQueued += r.customerQueued;
+        }
+        total.morning += await sendMorningSummaries(tx, t.id, now);
+      });
+    } catch (err) { log.error({ err, tenantId: t.id }, 'quét nhắc việc lỗi'); }
+  }
+  if (Object.values(total).some(Boolean)) log.info(total, 'nhắc việc, lịch hẹn');
+  return total;
 }

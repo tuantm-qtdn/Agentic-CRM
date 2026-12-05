@@ -12,3 +12,4 @@ export * from './workflow';
 export * from './lead-agent';
 export * from './collections-agent';
 export * from './inbox-assist';
+export * from './customer-notify';

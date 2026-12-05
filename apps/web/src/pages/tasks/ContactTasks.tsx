@@ -3,7 +3,9 @@ import { Button, Space, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { can, useAuth } from '../../auth'
 import { GridTable } from '../../components/GridTable'
-import { StatusTag, TASK_PRIORITY, TASK_STATUS } from '../../format'
+import { Link } from 'react-router-dom'
+import dayjs from 'dayjs'
+import { dt, StatusTag, TASK_PRIORITY, TASK_STATUS } from '../../format'
 import { useLoad } from '../../useLoad'
 import { DoneButton, DueText, isActive, SOURCE_LABEL, TaskCreateDrawer, TaskDetailDrawer, TypeTag, useTaskMeta, type Task } from './shared'
 
@@ -32,5 +34,23 @@ export function ContactTasks({ contactId }: { contactId: string }) {
       <TaskCreateDrawer open={creating} meta={meta} contactId={contactId} onClose={() => setCreating(false)} onDone={() => void reload()} />
       <TaskDetailDrawer id={open} meta={meta} onClose={() => setOpen(null)} onChanged={() => void reload()} />
     </>
+  )
+}
+
+const APPT_LABEL: Record<string, [string, string]> = {
+  booked: ['Đã đặt', 'blue'], confirmed: ['Khách xác nhận', 'cyan'], checked_in: ['Khách đã đến', 'gold'], done: ['Xong', 'green'], no_show: ['Không đến', 'red'], cancelled: ['Đã hủy', 'default'],
+}
+
+/** Tab Lịch hẹn trong hồ sơ khách: bấm để mở trên trang Lịch hẹn. */
+export function ContactAppointments({ contactId }: { contactId: string }) {
+  const { data, loading } = useLoad<any[]>(`/contacts/${contactId}/appointments`)
+  return (
+    <GridTable gridKey="contact-appointments" rowKey="id" size="small" loading={loading} dataSource={data} pagination={false}
+      columns={[
+        { key: 'starts_at', title: 'Giờ hẹn', dataIndex: 'starts_at', width: 150, render: (v, a: any) => <Link to={`/calendar?d=${dayjs(v).format('YYYY-MM-DD')}&open=${a.id}`}>{dt(v)}</Link> },
+        { key: 'type', title: 'Dịch vụ', render: (_, a: any) => a.type_name ?? a.title },
+        { key: 'staff', title: 'Nhân viên', dataIndex: 'staff_name', width: 160, render: (v) => v ?? '—' },
+        { key: 'status', title: 'Trạng thái', dataIndex: 'status', width: 160, render: (v, a: any) => <Space size={4}><StatusTag map={APPT_LABEL} value={v} />{a.outcome && <Tag color="green">{a.outcome}</Tag>}</Space> },
+      ]} />
   )
 }

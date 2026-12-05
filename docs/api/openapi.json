@@ -1403,6 +1403,402 @@
         }
       }
     },
+    "/api/v1/appointments": {
+      "get": {
+        "operationId": "appointments_list",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Lịch hẹn trong khoảng thời gian (tối đa 62 ngày), lọc theo nhân viên, chi nhánh, khách",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contactId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "appointments_create",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Đặt lịch hẹn (kiểm trùng giờ của nhân viên)",
+        "description": "Quyền cần có: `task:write`",
+        "x-permission": "task:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contactId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "typeId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "staffId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "startsAt": {},
+                  "durationMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 1440
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ref": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "lead",
+                              "deal",
+                              "order",
+                              "conversation"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "id"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "contactId",
+                  "startsAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/appointments/{id}": {
+      "get": {
+        "operationId": "appointments_get",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Chi tiết lịch hẹn và các tin nhắc khách đã gửi",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "appointments_update",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Dời giờ, đổi nhân viên, sửa ghi chú",
+        "description": "Quyền cần có: `task:write`",
+        "x-permission": "task:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "startsAt": {},
+                  "durationMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 1440
+                  },
+                  "staffId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "typeId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/appointments/{id}/status": {
+      "post": {
+        "operationId": "appointments_status",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Khách xác nhận, khách đến, xong, không đến, hủy (ghi lý do)",
+        "description": "Quyền cần có: `task:write`",
+        "x-permission": "task:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "booked",
+                      "confirmed",
+                      "checked_in",
+                      "done",
+                      "no_show",
+                      "cancelled"
+                    ]
+                  },
+                  "outcome": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/approvals": {
       "get": {
         "operationId": "agents_approvals",
@@ -3756,6 +4152,42 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contacts/{id}/appointments": {
+      "get": {
+        "operationId": "appointments_byContact",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Lịch hẹn của một khách",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Thành công"
@@ -8054,6 +8486,151 @@
         "summary": "Số lead đang mở, chưa giao, quá hạn liên hệ đầu, đã chuyển 30 ngày",
         "description": "Quyền cần có: `lead:read`",
         "x-permission": "lead:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/ical": {
+      "post": {
+        "operationId": "appointments_ical",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Tạo link lịch iCal riêng (link cũ hết hiệu lực)",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "appointments_noIcal",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Tắt link lịch iCal",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notification-prefs": {
+      "get": {
+        "operationId": "appointments_prefs",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Cài đặt nhắc của tôi",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "appointments_savePrefs",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Lưu cài đặt nhắc của tôi",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "morningSummary": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "taskReminderMinutes": {
+                    "default": 15,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  "appointmentReminderMinutes": {
+                    "default": 30,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Thành công"
@@ -12523,6 +13100,49 @@
         ],
         "responses": {
           "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/ical/{tenantId}/{file}": {
+      "get": {
+        "operationId": "ical_feed",
+        "tags": [
+          "Ical"
+        ],
+        "summary": "feed",
+        "security": [],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": "Thành công"
           },
           "default": {
@@ -17234,6 +17854,257 @@
         ],
         "summary": "widget",
         "security": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-settings": {
+      "get": {
+        "operationId": "appointments_settings",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "appointments": {
+                      "type": "object",
+                      "properties": {
+                        "allowOverlap": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "slotMinutes": {
+                          "default": 30,
+                          "type": "integer",
+                          "minimum": 5,
+                          "maximum": 120
+                        },
+                        "dayStart": {
+                          "default": "08:00",
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        },
+                        "dayEnd": {
+                          "default": "20:00",
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        }
+                      },
+                      "required": [
+                        "allowOverlap",
+                        "slotMinutes",
+                        "dayStart",
+                        "dayEnd"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "customerReminders": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "default": true,
+                          "type": "boolean"
+                        },
+                        "channel": {
+                          "default": "zns",
+                          "type": "string",
+                          "enum": [
+                            "zns",
+                            "sms"
+                          ]
+                        },
+                        "template": {
+                          "default": "appointment_reminder",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "beforeMinutes": {
+                          "default": [
+                            1440,
+                            120
+                          ],
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 5,
+                            "maximum": 10080
+                          }
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "channel",
+                        "template",
+                        "beforeMinutes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "morningSummary": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "default": true,
+                          "type": "boolean"
+                        },
+                        "hour": {
+                          "default": 7,
+                          "type": "integer",
+                          "minimum": 5,
+                          "maximum": 11
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "hour"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "appointments",
+                    "customerReminders",
+                    "morningSummary"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "appointments_saveSettings",
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Lưu cài đặt lịch hẹn, nhắc khách",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "appointments": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "allowOverlap": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "slotMinutes": {
+                        "default": 30,
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 120
+                      },
+                      "dayStart": {
+                        "default": "08:00",
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      "dayEnd": {
+                        "default": "20:00",
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      }
+                    }
+                  },
+                  "customerReminders": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "default": true,
+                        "type": "boolean"
+                      },
+                      "channel": {
+                        "default": "zns",
+                        "type": "string",
+                        "enum": [
+                          "zns",
+                          "sms"
+                        ]
+                      },
+                      "template": {
+                        "default": "appointment_reminder",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "beforeMinutes": {
+                        "default": [
+                          1440,
+                          120
+                        ],
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 5,
+                          "maximum": 10080
+                        }
+                      }
+                    }
+                  },
+                  "morningSummary": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "default": true,
+                        "type": "boolean"
+                      },
+                      "hour": {
+                        "default": 7,
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 11
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Thành công"
