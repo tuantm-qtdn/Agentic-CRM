@@ -3,6 +3,7 @@ import type { IndustryPackFile } from './types';
 // Nội dung gói "Bán lẻ chung" (tài liệu Gói ngành đã chốt 05/12). Dữ liệu mẫu nằm riêng, nạp ở bước sau.
 export const retail: IndustryPackFile = {
   "key": "retail",
+  "businessHours": { "mon": ["08:00", "21:00"], "tue": ["08:00", "21:00"], "wed": ["08:00", "21:00"], "thu": ["08:00", "21:00"], "fri": ["08:00", "21:00"], "sat": ["08:00", "21:00"], "sun": ["08:00", "21:00"] },
   "name": "Bán lẻ chung",
   "version": 1,
   "description": "Gói gốc cho shop bán lẻ online và tại cửa hàng. Ngành 'Khác' cũng dùng gói này.",

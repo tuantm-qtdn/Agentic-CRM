@@ -58,12 +58,31 @@ export function quoteDraftDemo(req: ChatRequest): Message {
   const vnd = text.match(/(?:giảm|giam|bớt|bot)\s*(\d+)\s*(k|nghìn|nghin|tr|triệu|trieu)\b/i);
   const days = text.match(/(?:hiệu lực|hieu luc|trong)\s*(\d{1,3})\s*(?:ngày|ngay)/i)?.[1];
   const customer = text.match(/(?:cho|khách|khach)\s+((?:anh|chị|chi|cô|co|chú|chu|em)?\s*[^\d,:;<]+?)(?=\s*(?:\d|<|,|:|;|$|sđt|sdt))/i)?.[1]?.trim() ?? null;
-  const body = text.includes(':') ? text.slice(text.indexOf(':') + 1) : text;
-  const items = [...body.matchAll(/(\d{1,4})\s+(?:x\s+)?([^\d,;.]+?)(?=\s*(?:,|;|\.|$)|\s+(?:và|va)\s)/gi)]
-    .map((m) => ({ name: m[2]!.trim(), quantity: Number(m[1]), discountPct: pct ? Number(pct.replace(',', '.')) : null }))
-    .filter((i) => i.name && !/^(ngày|ngay|%|k|tr|triệu|trieu|nghìn|nghin)(\s|$)/i.test(i.name) && !/(giảm|giam|hiệu lực|hieu luc)/i.test(i.name));
+  const colon = text.indexOf(':');
+  // Dấu phẩy giữa hai chữ số là dấu thập phân kiểu Việt ("3,25 md"); dấu phẩy có khoảng trắng mới là ngăn dòng
+  const body = (colon >= 0 ? text.slice(colon + 1) : text).replace(/(\d),(\d)/g, '$1.$2');
+  const items = body.split(/[;,\n]|\s+(?:và|va)\s+/i).map((seg) => parseQuoteLine(seg.trim(), colon >= 0))
+    .filter((i): i is { name: string; quantity: number } => !!i)
+    .map((i) => ({ ...i, discountPct: pct ? Number(pct.replace(',', '.')) : null }));
   const discountVnd = vnd ? Number(vnd[1]) * (/^(tr|triệu|trieu)$/i.test(vnd[2]!) ? 1_000_000 : 1_000) : null;
   return reply(JSON.stringify({ customer, phone, items, discountVnd, validDays: days ? Number(days) : null, note: null }));
+}
+
+/** Đơn vị tính hay gặp trong câu lệnh báo giá (bỏ khỏi tên sản phẩm khi tìm trong danh mục) */
+const UNIT = String.raw`(?:mét dài|met dai|mét vuông|met vuong|md|m2|m²|mét|met|m|cái|cai|chiếc|chiec|bộ|bo|hộp|hop|lọ|chai|tuýp|tuyp|gói|goi|lần|lan|cặp|cap|đôi|doi|tấm|tam|cuộn|cuon)`;
+const LEAD = new RegExp(String.raw`^(\d+(?:\.\d+)?)\s*(?:x\s*)?(?:${UNIT}\s+)?(.+)$`, 'i');
+const TRAIL = new RegExp(String.raw`^(.+?)\s+(?:x\s*)?(\d+(?:\.\d+)?)\s*(?:${UNIT})?$`, 'i');
+const NOT_ITEM = /(giảm|giam|bớt|bot|chiết khấu|chiet khau|\bck\b|hiệu lực|hieu luc|báo giá|bao gia|ngày|ngay|%)/i;
+
+/** Một dòng câu lệnh thành sản phẩm và số lượng: "2 kem chống nắng", "tủ bếp dưới 3.25 md", "1 bộ bàn ăn". Dòng không có số chỉ nhận khi sau dấu hai chấm (số lượng 1). */
+function parseQuoteLine(seg: string, afterColon: boolean): { name: string; quantity: number } | null {
+  if (!seg || NOT_ITEM.test(seg)) return null;
+  const lead = seg.match(LEAD);
+  // Số quá lớn (SĐT, mã) không phải số lượng
+  if (lead && /\p{L}/u.test(lead[2]!) && Number(lead[1]) <= 100_000) return { name: lead[2]!.trim(), quantity: Number(lead[1]) };
+  const trail = seg.match(TRAIL);
+  if (trail && Number(trail[2]) <= 100_000) return { name: trail[1]!.trim(), quantity: Number(trail[2]) };
+  return afterColon && /\p{L}{2}/u.test(seg) && !/\d/.test(seg) ? { name: seg, quantity: 1 } : null;
 }
 
 /**

@@ -3,6 +3,7 @@ import type { IndustryPackFile } from './types';
 // Nội dung gói "Spa và làm đẹp" (tài liệu Gói ngành đã chốt 05/12). Dữ liệu mẫu nằm riêng, nạp ở bước sau.
 export const spa: IndustryPackFile = {
   "key": "spa",
+  "businessHours": { "mon": ["09:00", "21:00"], "tue": ["09:00", "21:00"], "wed": ["09:00", "21:00"], "thu": ["09:00", "21:00"], "fri": ["09:00", "21:00"], "sat": ["09:00", "21:00"], "sun": ["09:00", "21:00"] },
   "name": "Spa và làm đẹp",
   "version": 1,
   "description": "Spa, thẩm mỹ không xâm lấn, nail, gội đầu dưỡng sinh: bán dịch vụ theo lịch hẹn và gói liệu trình.",

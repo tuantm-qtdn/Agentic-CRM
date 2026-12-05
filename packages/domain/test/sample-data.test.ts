@@ -36,6 +36,16 @@ describe.skipIf(!url)('Dữ liệu mẫu theo ngành (cần TEST_DATABASE_URL)',
       const staff = await run((tx) => tx.selectFrom('users').select(['email', 'account_id']).where('role', '!=', 'owner').where('role', 'not in', ['agent', 'workflow']).execute());
       expect(staff.every((u) => u.email.endsWith('@example.vn') && u.account_id === null)).toBe(true);
 
+      // L1: lịch hẹn mẫu nằm trong bảng lịch hẹn (hiện ở trang Lịch hẹn), có lịch hôm nay, lịch đã qua không còn "đã đặt"
+      const appts = await run((tx) => tx.selectFrom('appointments').select(['status', 'starts_at']).execute());
+      if (appts.length) {
+        const todayVn = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+        // Ngành có lịch sinh tự động (spa, phòng khám, bán lẻ) luôn có vài lịch hôm nay
+        if (SAMPLES[industry].generatedAppointments) expect(appts.some((a) => new Date(new Date(a.starts_at).getTime() + 7 * 3_600_000).toISOString().slice(0, 10) === todayVn), 'có lịch hôm nay').toBe(true);
+        expect(appts.filter((a) => new Date(a.starts_at).getTime() < Date.now() - 3 * 3_600_000).every((a) => a.status !== 'booked')).toBe(true);
+      }
+      expect(loaded.counts.appointments ?? 0).toBe(appts.length);
+
       // Nạp lần hai bị chặn (S04)
       await expect(run((tx) => loadSampleData(tx, t, owner))).rejects.toThrow(/đang có dữ liệu mẫu/);
       const st = await run((tx) => sampleStatus(tx, t));
@@ -53,7 +63,7 @@ describe.skipIf(!url)('Dữ liệu mẫu theo ngành (cần TEST_DATABASE_URL)',
       await expect(run((tx) => clearSampleData(tx, t, preview.total - 1, owner))).rejects.toThrow(/thay đổi/);
       await run((tx) => clearSampleData(tx, t, preview.total, owner));
 
-      for (const table of ['contacts', 'leads', 'deals', 'orders', 'order_items', 'payments', 'quotes', 'conversations', 'messages', 'tasks', 'products', 'stock_levels', 'timeline_events']) {
+      for (const table of ['contacts', 'leads', 'deals', 'orders', 'order_items', 'payments', 'quotes', 'conversations', 'messages', 'tasks', 'appointments', 'products', 'stock_levels', 'timeline_events']) {
         expect(await count(run, table), table).toBe(0);
       }
       expect(await count(run, 'users')).toBeLessThanOrEqual(3); // chủ cửa hàng (và agent, workflow nếu có)

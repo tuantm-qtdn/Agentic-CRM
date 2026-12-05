@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { permissionsOf, signDevToken, type Principal } from '@crm/auth';
 import { withSystem, withTenant, type Db } from '@crm/db';
-import { getRole, getUserProfile, industryCatalog, IndustryKey, listMemberships, loadSampleData, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
+import { enableTrialAgents, getRole, getUserProfile, industryCatalog, IndustryKey, listMemberships, loadSampleData, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
 import { ApiDoc, Auth, CONFIG, DB, NoTenant, Public, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
 
@@ -64,7 +64,11 @@ export class AuthController {
     const { withSample, ...rest } = input;
     const r = await withSystem(this.db, (tx) => signupTenant(tx, { ...rest, ownerEmail: p.email!, ownerName: input.ownerName ?? p.email! }, { type: 'user', id: p.accountId ?? p.userId }));
     // Nạp mẫu trong transaction riêng của cửa hàng mới (RLS), sau khi cửa hàng đã tạo xong
-    if (withSample && r.created && r.owner) await withTenant(this.db, r.tenant.id, (tx) => loadSampleData(tx, r.tenant.id, { type: 'user', id: r.owner!.id }));
+    // Kèm dữ liệu mẫu thì bật sẵn Trợ lý nhân viên (A4) và Hỏi đáp số liệu (A7) ở mức nháp để thử ngay
+    if (withSample && r.created && r.owner) {
+      const actor = { type: 'user' as const, id: r.owner.id };
+      await withTenant(this.db, r.tenant.id, async (tx) => { await loadSampleData(tx, r.tenant.id, actor); await enableTrialAgents(tx, r.tenant.id, actor); });
+    }
     return { tenant: r.tenant, owner: r.owner };
   }
 

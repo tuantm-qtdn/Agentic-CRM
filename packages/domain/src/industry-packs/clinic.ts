@@ -3,6 +3,7 @@ import type { IndustryPackFile } from './types';
 // Nội dung gói "Phòng khám" (tài liệu Gói ngành đã chốt 05/12). Dữ liệu mẫu nằm riêng, nạp ở bước sau.
 export const clinic: IndustryPackFile = {
   "key": "clinic",
+  "businessHours": { "mon": ["08:00", "20:00"], "tue": ["08:00", "20:00"], "wed": ["08:00", "20:00"], "thu": ["08:00", "20:00"], "fri": ["08:00", "20:00"], "sat": ["08:00", "20:00"], "sun": ["08:00", "20:00"] },
   "name": "Phòng khám",
   "version": 1,
   "description": "Phòng khám tư (nha khoa, da liễu, đa khoa nhỏ): đặt lịch khám, nhắc lịch, gói điều trị, tái khám. CRM không lưu bệnh án, chẩn đoán (Q4).",

@@ -12,6 +12,7 @@ const Stage = z.object({ name: z.string().min(1).max(60), probability: z.number(
  * Định dạng một gói ngành (tệp khai báo, không phải code). Mục nào module chưa có bảng (loại việc M7, báo cáo M9)
  * thì giữ trong gói để module đó dùng khi làm xong; khi áp chỉ ghi những mục đã có bảng.
  */
+const HoursDay = z.tuple([z.string().regex(/^\d{2}:\d{2}$/), z.string().regex(/^\d{2}:\d{2}$/)]).optional();
 export const IndustryPack = z.object({
   key: IndustryKey,
   name: z.string().min(1).max(60),
@@ -59,6 +60,8 @@ export const IndustryPack = z.object({
     byUnit: z.record(z.string().min(1).max(30), z.number().int().min(0).max(3)),
     note: z.string().optional(),
   }).optional(),
+  /** Giờ mở cửa mặc định của ngành (giờ VN), áp khi cửa hàng chưa tự cài; chủ sửa ở Thông tin cửa hàng */
+  businessHours: z.object({ mon: HoursDay, tue: HoursDay, wed: HoursDay, thu: HoursDay, fri: HoursDay, sat: HoursDay, sun: HoursDay }).optional(),
 });
 export type IndustryPack = z.infer<typeof IndustryPack>;
 /** Kiểu cho tệp gói viết tay (kiểm chặt bằng `IndustryPack.parse` khi nạp). */

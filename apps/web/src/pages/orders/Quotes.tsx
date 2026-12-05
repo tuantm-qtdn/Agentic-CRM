@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, DatePicker, Descriptions, Drawer, Form, Input, Modal, Select, Space, Spin, Table, Typography } from 'antd'
+import { Alert, Button, DatePicker, Descriptions, Drawer, Form, Input, Modal, Select, Space, Spin, Table, Tooltip, Typography } from 'antd'
 import { PlusOutlined, PrinterOutlined, RobotOutlined } from '@ant-design/icons'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { api, call, errorText } from '../../api'
 import { can, useAuth } from '../../auth'
+import { AiOffText, useAgentOn } from '../../components/AiOff'
 import { message } from '../../feedback'
 import { d, dt, num, QUOTE_STATUS, StatusTag, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
@@ -159,6 +160,7 @@ export default function Quotes() {
   const list = useServerList<any>('/quotes', { filters: ['status', 'owner'] })
   const [creating, setCreating] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
+  const aiOn = useAgentOn('copilot')
   const openId = sp.get('open')
   const setOpen = (id: string | null) => setSp((prev) => { const n = new URLSearchParams(prev); if (id) n.set('open', id); else n.delete('open'); return n }, { replace: true })
   const columns: ListColumn<any>[] = [
@@ -180,7 +182,8 @@ export default function Quotes() {
           <Select allowClear placeholder="Người báo giá" style={{ width: 150 }} value={list.params.owner} options={[{ value: 'me', label: 'Của tôi' }]} onChange={(owner) => list.set({ owner })} />
         </>}
         actions={can(me, 'order:write') && <Space>
-          <Button icon={<RobotOutlined />} onClick={() => setAiOpen(true)}>Tạo bằng AI</Button>
+          {aiOn ? <Button icon={<RobotOutlined />} onClick={() => setAiOpen(true)}>Tạo bằng AI</Button>
+            : <Tooltip title={<AiOffText agent="copilot" />}><Button icon={<RobotOutlined />} disabled className="quote-ai-off">Tạo bằng AI</Button></Tooltip>}
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Tạo báo giá</Button>
         </Space>} />
       <AiQuoteModal open={aiOpen} onClose={() => setAiOpen(false)} onCreated={(q) => { setAiOpen(false); void list.reload(); setOpen(q.id) }} />

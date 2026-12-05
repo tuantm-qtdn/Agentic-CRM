@@ -3,6 +3,7 @@ import type { IndustryPackFile } from './types';
 // Nội dung gói "Nội thất – thiết bị" (tài liệu Gói ngành đã chốt 05/12). Dữ liệu mẫu nằm riêng, nạp ở bước sau.
 export const furniture: IndustryPackFile = {
   "key": "furniture",
+  "businessHours": { "mon": ["08:00", "20:00"], "tue": ["08:00", "20:00"], "wed": ["08:00", "20:00"], "thu": ["08:00", "20:00"], "fri": ["08:00", "20:00"], "sat": ["08:00", "20:00"], "sun": ["08:00", "20:00"] },
   "name": "Nội thất – thiết bị",
   "version": 1,
   "description": "Xưởng, showroom nội thất và thiết bị (bếp, điện máy lắp đặt): khảo sát, báo giá nhiều hạng mục, cọc, sản xuất, lắp đặt, bảo hành.",

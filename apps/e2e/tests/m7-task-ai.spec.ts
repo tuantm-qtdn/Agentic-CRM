@@ -6,10 +6,16 @@ test('nhờ AI tạo việc, xong việc có gợi ý việc tiếp theo, báo c
   const tag = uniq();
   const name = `Lan${tag}`;
   const c = await api.post('/contacts', { fullName: `Chị ${name}` });
-  await api.patch('/agents/copilot', { autonomy: 'draft' });
-
+  // Trợ lý tắt: ô nhờ AI bị khóa kèm lời nhắc bật ở trang Agent AI, không báo lỗi
+  await api.patch('/agents/copilot', { autonomy: 'off' });
   await loginPage(page, token);
   await page.goto('/tasks');
+  await expect(page.locator('.ai-off-hint')).toContainText('Chủ cửa hàng bật Trợ lý nhân viên ở trang Agent AI');
+  await expect(page.locator('.task-ai-input input')).toBeDisabled();
+
+  await api.patch('/agents/copilot', { autonomy: 'draft' });
+  await page.reload();
+  await expect(page.locator('.ai-off-hint')).toHaveCount(0);
   await page.locator('.task-ai-input input').fill(`Gọi lại chị ${name} 3h chiều mai về báo giá sofa, gấp`);
   await page.locator('.task-ai-input').getByRole('button', { name: /Nhờ AI tạo/ }).click();
   await expect(page.locator('.ant-message')).toContainText(`khách Chị ${name}`);
