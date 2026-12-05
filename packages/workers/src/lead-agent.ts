@@ -2,7 +2,7 @@ import { decide, leadScoringInput, leadScoringPrompt } from '@crm/agent-core';
 import { can } from '@crm/auth';
 import { Topics, type AutonomyLevel, type EventEnvelope, type RiskLevel } from '@crm/contracts';
 import { withTenant } from '@crm/db';
-import { finishRun, leadAiContext, parseLeadScore, scoreLead, startRun } from '@crm/domain';
+import { finishRun, leadAiContext, parseLeadScore, scoreLead, startRun, agentBudget } from '@crm/domain';
 import { processOnce } from '@crm/kafka';
 import type { WorkerDeps } from './deps';
 
@@ -29,6 +29,7 @@ export async function handleLeadScoringEvent(d: Pick<WorkerDeps, 'db' | 'llm' | 
       const cfg = await tx.selectFrom('agent_configs').select('autonomy').where('agent_key', '=', LEAD_AGENT_KEY).executeTakeFirst();
       const autonomy = (cfg?.autonomy ?? 'off') as AutonomyLevel;
       if (decide(autonomy, SCORE_LEAD_ACTION.risk, can('agent', SCORE_LEAD_ACTION.permission)) !== 'execute') return;
+      if ((await agentBudget(tx, LEAD_AGENT_KEY)).over) return; // hết hạn mức token tháng
       const leadId = ev.type === Topics.LeadCreated ? data.leadId
         : data.contactId ? (await tx.selectFrom('leads').select('id').where('contact_id', '=', data.contactId).where('status', 'in', ['new', 'working', 'qualified']).orderBy('created_at', 'desc').executeTakeFirst())?.id : undefined;
       if (!leadId) return;

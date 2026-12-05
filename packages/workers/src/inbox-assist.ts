@@ -2,7 +2,7 @@ import { decide, inboxSummaryPrompt } from '@crm/agent-core';
 import { can } from '@crm/auth';
 import { Topics, type AutonomyLevel, type EventEnvelope, type RiskLevel } from '@crm/contracts';
 import { withTenant } from '@crm/db';
-import { cleanAiText, conversationContext, finishRun, saveConversationSummary, startRun } from '@crm/domain';
+import { cleanAiText, conversationContext, finishRun, saveConversationSummary, startRun, agentBudget } from '@crm/domain';
 import { processOnce } from '@crm/kafka';
 import type { WorkerDeps } from './deps';
 
@@ -28,6 +28,7 @@ export async function handleHandoffSummary(d: Pick<WorkerDeps, 'db' | 'llm' | 'l
     await processOnce(tx, GROUP, ev, async () => {
       const cfg = await tx.selectFrom('agent_configs').select('autonomy').where('agent_key', '=', AGENT_KEY).executeTakeFirst();
       if (decide((cfg?.autonomy ?? 'off') as AutonomyLevel, SUMMARIZE_ACTION.risk, can('agent', SUMMARIZE_ACTION.permission)) !== 'execute') return;
+      if ((await agentBudget(tx, AGENT_KEY)).over) return; // hết hạn mức token tháng
       const ctx = await conversationContext(tx, data.conversationId!).catch(() => null);
       if (!ctx) return;
       const tenant = await tx.selectFrom('tenants').select(['name', 'plan']).executeTakeFirstOrThrow();

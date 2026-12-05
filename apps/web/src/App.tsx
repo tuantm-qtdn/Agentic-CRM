@@ -49,6 +49,7 @@ const TaskReport = lazy(() => import('./pages/tasks/TaskReport'))
 const Agents = lazy(() => import('./pages/ai/Agents'))
 const Approvals = lazy(() => import('./pages/ai/Approvals'))
 const Runs = lazy(() => import('./pages/ai/Runs'))
+const Knowledge = lazy(() => import('./pages/ai/Knowledge'))
 const Integrations = lazy(() => import('./pages/Integrations'))
 const Workflows = lazy(() => import('./pages/automation/Workflows'))
 const WorkflowBuilder = lazy(() => import('./pages/automation/Builder'))
@@ -191,8 +192,9 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
     ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }, { key: '/calendar', icon: <CalendarOutlined />, label: 'Lịch hẹn' }] : []),
     ...(has('agent:read_logs') || has('agent:approve') ? [{ key: 'grp-ai', icon: <RobotOutlined />, label: 'AI Agent', children: [
       ...(has('agent:read_logs') ? [{ key: '/ai/agents', label: 'Cấu hình agent' }] : []),
+      ...(has('agent:read_logs') ? [{ key: '/ai/knowledge', label: 'Kho kiến thức' }] : []),
       ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
-      ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký lượt chạy' }] : []),
+      ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký và chi phí' }] : []),
     ] }] : []),
     ...(has('workflow:read') ? [{ key: 'grp-automation', icon: <ApartmentOutlined />, label: 'Tự động hóa', children: [
       { key: '/automation', label: 'Workflow' },
@@ -369,6 +371,7 @@ export default function App() {
               <Route path="/ai" element={<Navigate replace to="/ai/agents" />} />
               <Route path="/ai/agents" element={<Agents />} />
               <Route path="/ai/approvals" element={<Approvals />} />
+              <Route path="/ai/knowledge" element={<Knowledge />} />
               <Route path="/ai/runs" element={<Runs />} />
               <Route path="/integrations" element={<Integrations />} />
               <Route path="/automation" element={<Workflows />} />

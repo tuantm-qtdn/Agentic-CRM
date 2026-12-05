@@ -3,7 +3,7 @@ import { decide, inboxSuggestPrompt, inboxSummaryPrompt } from '@crm/agent-core'
 import type { Principal } from '@crm/auth';
 import type { AutonomyLevel } from '@crm/contracts';
 import type { Db, Tx } from '@crm/db';
-import { cleanAiText, conversationContext, finishRun, inboxReport, InboxReportQuery, inboxScope, invalid, notFound, saveConversationSummary, startRun } from '@crm/domain';
+import { cleanAiText, conversationContext, finishRun, inboxReport, InboxReportQuery, inboxScope, invalid, notFound, saveConversationSummary, startRun, assertAgentBudget, knowledgeFor } from '@crm/domain';
 import type { ChatGateway } from '@crm/llm';
 import { accessOf, actorOf, ApiDoc, Auth, DB, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
@@ -32,13 +32,14 @@ export class InboxAiController extends TenantController {
   private async prepare(p: Principal, id: string, trigger: string) {
     return this.tx(p, async (tx) => {
       await this.scoped(tx, p, id);
-      const cfg = await tx.selectFrom('agent_configs').select(['autonomy', 'persona']).where('agent_key', '=', COPILOT_AGENT_KEY).executeTakeFirst();
+      const cfg = await tx.selectFrom('agent_configs').select(['autonomy', 'persona', 'goal']).where('agent_key', '=', COPILOT_AGENT_KEY).executeTakeFirst();
       if (decide((cfg?.autonomy ?? 'off') as AutonomyLevel, 'read', true) !== 'execute') throw invalid('Trợ lý AI đang tắt. Bật agent Trợ lý nhân viên (A4) ở trang Agent AI rồi thử lại.');
+      await assertAgentBudget(tx, COPILOT_AGENT_KEY);
       const ctx = await conversationContext(tx, id);
       const tenant = await tx.selectFrom('tenants').select(['name', 'plan']).executeTakeFirstOrThrow();
-      const docs = await tx.selectFrom('knowledge_docs').select(['title', 'content']).limit(20).execute();
+      const knowledge = await knowledgeFor(tx, ctx.lastCustomerText || ctx.transcript.slice(-800));
       const run = await startRun(tx, p.tenantId, COPILOT_AGENT_KEY, trigger, { conversationId: id, userId: p.userId });
-      return { ctx, tenant, persona: cfg?.persona ?? '', knowledge: docs.map((d) => `${d.title}: ${d.content}`), runId: run.id };
+      return { ctx, tenant, persona: cfg?.persona ?? '', goal: cfg?.goal ?? '', knowledge, runId: run.id };
     });
   }
 
@@ -79,7 +80,7 @@ export class InboxAiController extends TenantController {
   @ApiDoc({ summary: 'AI gợi ý câu trả lời cho tin cuối của khách (không gửi; nhân viên sửa rồi gửi)' })
   async suggest(@Auth() p: Principal, @Param('id') id: string) {
     const prep = await this.prepare(p, id, 'inbox.suggest');
-    const r = await this.complete(p, prep, inboxSuggestPrompt({ shopName: prep.tenant.name, knowledge: prep.knowledge, persona: prep.persona }),
+    const r = await this.complete(p, prep, inboxSuggestPrompt({ shopName: prep.tenant.name, knowledge: prep.knowledge, persona: prep.persona, goal: prep.goal }),
       `Hội thoại với khách:\n${prep.ctx.transcript}\n\nSoạn câu trả lời cho tin cuối của khách.`, 'copilot', 300);
     await this.tx(p, (tx) => r.finish(tx));
     if (!r.text) throw invalid('Trợ lý AI đang bận, anh/chị thử lại sau.');

@@ -3,7 +3,7 @@ import { decide, taskDraftPrompt } from '@crm/agent-core';
 import type { Principal } from '@crm/auth';
 import type { AutonomyLevel } from '@crm/contracts';
 import type { Db } from '@crm/db';
-import { finishRun, invalid, parseTaskDraft, startRun, taskFromDraft, taskReport, TaskReportQuery, vnNowText } from '@crm/domain';
+import { finishRun, invalid, parseTaskDraft, startRun, taskFromDraft, taskReport, TaskReportQuery, vnNowText, assertAgentBudget } from '@crm/domain';
 import type { ChatGateway } from '@crm/llm';
 import { accessOf, actorOf, ApiDoc, Auth, DB, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
@@ -34,6 +34,7 @@ export class TaskAiController extends TenantController {
     const prep = await this.tx(p, async (tx) => {
       const cfg = await tx.selectFrom('agent_configs').select('autonomy').where('agent_key', '=', COPILOT_AGENT_KEY).executeTakeFirst();
       if (decide((cfg?.autonomy ?? 'off') as AutonomyLevel, 'write', true) !== 'execute') throw invalid('Trợ lý AI đang tắt. Bật agent Trợ lý nhân viên (A4) ở trang Agent AI rồi thử lại.');
+      await assertAgentBudget(tx, COPILOT_AGENT_KEY);
       const tenant = await tx.selectFrom('tenants').select('plan').executeTakeFirstOrThrow();
       const run = await startRun(tx, p.tenantId, COPILOT_AGENT_KEY, 'task.ai_draft', { text: b.text, contactId: b.contactId ?? null, userId: p.userId });
       return { runId: run.id, plan: tenant.plan };

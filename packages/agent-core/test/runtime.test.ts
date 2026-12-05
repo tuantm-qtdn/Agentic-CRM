@@ -72,3 +72,38 @@ describe('runAgent', () => {
     expect(r.status).toBe('handed_off');
   });
 });
+
+describe('M8: quy tắc từng công cụ và chạy thử', () => {
+  it('quy tắc chỉ siết chặt hơn mức tự chủ', () => {
+    expect(decide('auto', 'send', true, 'approve')).toBe('approve');
+    expect(decide('auto_with_approval', 'write', true, 'approve')).toBe('approve');
+    expect(decide('draft', 'send', true, 'approve')).toBe('skip_draft');
+    expect(decide('auto', 'read', true, 'approve')).toBe('execute');
+    expect(decide('auto', 'send', true, 'block')).toBe('deny');
+    expect(decide('auto', 'money', true, undefined)).toBe('execute');
+  });
+
+  it('công cụ bị chặn không đưa cho LLM; "luôn chờ duyệt" thì dừng chờ người', async () => {
+    const reg = registry([]);
+    expect(reg.specsFor(agent, undefined, { refund: 'block' }).map((t) => t.name)).not.toContain('refund');
+    expect(reg.list().map((t) => t.name)).toEqual(['search_products', 'send_payment_link', 'refund']);
+    const log: string[] = [];
+    const p = scripted(() => ({ role: 'assistant', content: '', toolCalls: [{ id: '1', name: 'send_payment_link', arguments: { orderCode: 'DH1' } }] }));
+    const r = await runAgent(gw(p), registry(log), { runId: 'r5', tenantId, principal: agent, autonomy: 'auto', toolRules: { send_payment_link: 'approve' }, systemPrompt: 's', messages: [{ role: 'user', content: 'gui link' }] });
+    expect(r.status).toBe('waiting_approval');
+    expect(log).toEqual([]);
+  });
+
+  it('chạy thử: công cụ đọc vẫn chạy, gửi khách chỉ ghi lại, không thực thi', async () => {
+    const log: string[] = [];
+    const p = scripted(
+      () => ({ role: 'assistant', content: '', toolCalls: [{ id: '1', name: 'search_products', arguments: {} }, { id: '2', name: 'send_payment_link', arguments: {} }] }),
+      () => ({ role: 'assistant', content: 'Dạ em gửi link ạ' }),
+    );
+    const r = await runAgent(gw(p), registry(log), { runId: 'r6', tenantId, principal: agent, autonomy: 'auto', dryRun: true, systemPrompt: 's', messages: [{ role: 'user', content: 'mua' }] });
+    expect(log).toEqual(['search']);
+    expect(r.reply).toBe('Dạ em gửi link ạ');
+    const sendStep = r.steps.find((s) => s.name === 'send_payment_link');
+    expect(JSON.stringify(sendStep?.output)).toMatch(/Chạy thử/);
+  });
+});

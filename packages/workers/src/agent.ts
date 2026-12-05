@@ -3,13 +3,16 @@ import { salesChatPrompt } from '@crm/agent-core';
 import type { Principal } from '@crm/auth';
 import { MessageReceivedSchema, Topics, type AutonomyLevel } from '@crm/contracts';
 import { withTenant } from '@crm/db';
-import { aiActive, finishRun, handoffToHuman, requestApproval, requestReply, saveDraftReply, startRun } from '@crm/domain';
+import { agentBudget, aiActive, finishRun, handoffToHuman, knowledgeFor, requestApproval, requestReply, saveDraftReply, startRun } from '@crm/domain';
+import type { ToolRuleMap } from '@crm/agent-core';
 import { processOnce } from '@crm/kafka';
 import type { Message } from '@crm/llm';
 import type { WorkerDeps } from './deps';
 import { buildSalesTools } from './tools';
 
 const GROUP = 'agent-sales-chat';
+
+interface Prep { runId: string; autonomy: AutonomyLevel; persona: string; goal: string; toolRules: ToolRuleMap; shopName: string; knowledge: string[]; history: Message[]; plan: string }
 const AGENT_KEY = 'sales_chat';
 
 /**
@@ -23,7 +26,7 @@ export async function startSalesAgent(d: WorkerDeps) {
 
     // 1) Nhận việc (đúng một lần) + nạp ngữ cảnh trong một transaction ngắn.
     const prep = await withTenant(d.db, tenantId, async (tx) => {
-      let ctx: null | { runId: string; autonomy: AutonomyLevel; persona: string; shopName: string; knowledge: string[]; history: Message[]; plan: string } = null;
+      let ctx: null | Prep = null;
       await processOnce(tx, GROUP, ev, async () => {
         const conv = await tx.selectFrom('conversations').selectAll().where('id', '=', data.conversationId).executeTakeFirstOrThrow();
         const cfg = await tx.selectFrom('agent_configs').selectAll().where('agent_key', '=', AGENT_KEY).executeTakeFirst();
@@ -31,16 +34,24 @@ export async function startSalesAgent(d: WorkerDeps) {
         // Nhân viên đã tiếp quản (Q5) hoặc kênh tắt AI thì agent không chen vào
         if (autonomy === 'off' || conv.status !== 'open' || conv.mode === 'human' || !(await aiActive(tx, conv.channel_account_id))) return;
         const tenant = await tx.selectFrom('tenants').select(['name', 'plan']).executeTakeFirstOrThrow();
-        const docs = await tx.selectFrom('knowledge_docs').select(['title', 'content']).limit(20).execute();
         const msgs = await tx.selectFrom('messages').select(['direction', 'text', 'status']).where('conversation_id', '=', conv.id).where('status', 'not in', ['draft', 'internal']).orderBy('created_at', 'desc').limit(20).execute();
         const run = await startRun(tx, tenantId, AGENT_KEY, 'message.received', { conversationId: conv.id, messageId: data.messageId });
+        // Hết hạn mức token: không gọi LLM, chuyển nhân viên để khách không bị bỏ rơi
+        const budget = await agentBudget(tx, AGENT_KEY);
+        if (budget.over) {
+          await handoffToHuman(tx, tenantId, conv.id, budget.over, { type: 'agent', id: AGENT_KEY });
+          await finishRun(tx, tenantId, run.id, { status: 'handed_off', output: { error: budget.over }, tokensIn: 0, tokensOut: 0, steps: [{ seq: 0, kind: 'final', name: 'budget', output: budget.over }] });
+          return;
+        }
+        // Chỉ đưa phần kiến thức liên quan tới vài tin gần nhất của khách
+        const recentIn = msgs.filter((m) => m.direction === 'in').slice(0, 3).map((m) => m.text).join('\n');
         ctx = {
-          runId: run.id, autonomy, persona: cfg?.persona ?? '', shopName: tenant.name, plan: tenant.plan,
-          knowledge: docs.map((k) => `${k.title}: ${k.content}`),
+          runId: run.id, autonomy, persona: cfg?.persona ?? '', goal: cfg?.goal ?? '', toolRules: (cfg?.tool_rules ?? {}) as ToolRuleMap, shopName: tenant.name, plan: tenant.plan,
+          knowledge: await knowledgeFor(tx, recentIn),
           history: msgs.reverse().map((m) => ({ role: m.direction === 'in' ? 'user' : 'assistant', content: m.text })),
         };
       });
-      return ctx as null | { runId: string; autonomy: AutonomyLevel; persona: string; shopName: string; knowledge: string[]; history: Message[]; plan: string };
+      return ctx as null | Prep;
     });
     if (!prep) return;
 
@@ -48,8 +59,8 @@ export async function startSalesAgent(d: WorkerDeps) {
     const principal: Principal = { tenantId, userId: `agent:${AGENT_KEY}`, role: 'agent', kind: 'agent' };
     const tools = buildSalesTools(d.db, d.integrations, { conversationId: data.conversationId, contactId: data.contactId });
     const result = await runAgent(d.llm, tools, {
-      runId: prep.runId, tenantId, principal, autonomy: prep.autonomy, plan: prep.plan,
-      systemPrompt: salesChatPrompt({ shopName: prep.shopName, persona: prep.persona, knowledge: prep.knowledge }),
+      runId: prep.runId, tenantId, principal, autonomy: prep.autonomy, plan: prep.plan, toolRules: prep.toolRules,
+      systemPrompt: salesChatPrompt({ shopName: prep.shopName, persona: prep.persona, goal: prep.goal, knowledge: prep.knowledge }),
       messages: prep.history,
     });
 
@@ -59,7 +70,7 @@ export async function startSalesAgent(d: WorkerDeps) {
       let status: 'completed' | 'handed_off' | 'waiting_approval' = 'completed';
       if (result.status === 'waiting_approval' && result.pendingApproval) {
         status = 'waiting_approval';
-        await requestApproval(tx, tenantId, prep.runId, result.pendingApproval);
+        await requestApproval(tx, tenantId, prep.runId, { ...result.pendingApproval, agentKey: AGENT_KEY });
       } else if (result.status === 'handed_off') {
         status = 'handed_off';
         const conv = await tx.selectFrom('conversations').select('status').where('id', '=', data.conversationId).executeTakeFirstOrThrow();
