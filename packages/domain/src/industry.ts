@@ -1,6 +1,7 @@
 import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
+import { permissionsOf, SYSTEM_ROLES } from '@crm/auth';
 import { audit } from './audit';
 import { invalid } from './errors';
 import { LABEL_COLORS } from './inbox';
@@ -122,6 +123,28 @@ export async function applyIndustryPack(tx: Tx, tenantId: string, actor: Actor):
   // Quy tắc AI của ngành (phòng khám: không chẩn đoán) đưa vào lời dặn của agent bán hàng nếu chủ cửa hàng chưa viết gì
   if (pack.privacy?.aiRule) {
     await tx.updateTable('agent_configs').set({ persona: pack.privacy.aiRule }).where('tenant_id', '=', tenantId).where('agent_key', '=', 'sales_chat').where('persona', '=', '').execute();
+  }
+
+  // Vai trò được xem trường nhạy cảm theo ngành (phòng khám: bác sĩ), chỉ thêm quyền, không bớt
+  // Vai trò hệ thống chưa sửa không có dòng trong bảng roles: ghi dòng mới từ quyền mặc định cộng quyền nhạy cảm
+  for (const key of pack.privacy?.sensitiveRoles ?? []) {
+    // Lọc theo tenant vì lúc đăng ký chạy bằng withSystem (không có RLS)
+    const row = await tx.selectFrom('roles').select('permissions').where('tenant_id', '=', tenantId).where('key', '=', key).executeTakeFirst();
+    const base = row ? row.permissions : [...permissionsOf(key)];
+    if (base.includes('contact:sensitive')) continue;
+    const permissions = [...base, 'contact:sensitive'];
+    await tx.insertInto('roles').values({ tenant_id: tenantId, key, name: SYSTEM_ROLES[key].name, description: null, permissions, data_scope: SYSTEM_ROLES[key].dataScope, is_system: true })
+      .onConflict((oc) => oc.columns(['tenant_id', 'key']).doUpdateSet({ permissions, updated_at: new Date() })).execute();
+  }
+
+  // Bất động sản: bật giữ chỗ căn có hạn (Q2) nếu cửa hàng chưa cấu hình
+  if (pack.unitHold) {
+    const cur = await tx.selectFrom('tenants').select('commerce_settings').where('id', '=', tenantId).executeTakeFirstOrThrow();
+    const cs = (cur.commerce_settings ?? {}) as Record<string, unknown>;
+    if (!cs.unitHold) {
+      const { defaultHoldHours, maxHoldsPerSales, autoReleaseOnExpire } = pack.unitHold;
+      await tx.updateTable('tenants').set({ commerce_settings: json({ ...cs, unitHold: { enabled: true, defaultHoldHours, maxHoldsPerSales, autoReleaseOnExpire } }) }).where('id', '=', tenantId).execute();
+    }
   }
 
   await tx.insertInto('industry_pack_applications').values({

@@ -66,3 +66,33 @@ test('dữ liệu mẫu: tạo cửa hàng nội thất kèm mẫu, thấy nhãn
   await page.goto('/admin/store');
   await expect(page.locator('.sample-card .load-sample')).toBeVisible();
 });
+
+test('bất động sản: giỏ hàng có trạng thái căn, giữ chỗ căn còn trống cho khách rồi trả căn', async ({ page, request, consoleErrors: _ }) => {
+  const token = await tokenFor(request);
+  const tag = uniq();
+  await loginPage(page, token);
+  await page.goto('/new-store');
+  await page.locator('.industry-card-real_estate').click();
+  await page.getByLabel('Tên cửa hàng').fill(`Sàn BĐS ${tag}`);
+  await page.getByRole('button', { name: 'Tạo cửa hàng' }).click();
+  await expect(page.locator('.sample-banner')).toBeVisible();
+
+  await page.goto('/products');
+  await expect(page.locator('.unit-state').first()).toBeVisible();
+  // Danh sách căn đang giữ chỗ có giao dịch mẫu của anh Sơn
+  await page.locator('.open-holds').click();
+  await expect(page.locator('.holds-drawer')).toContainText('SG-B-1202');
+  await page.locator('.holds-drawer .ant-drawer-close').click();
+
+  // Giữ chỗ một căn còn trống cho khách, rồi trả căn
+  await page.locator('.ant-table-row', { has: page.locator('.unit-state-available') }).first().click();
+  await page.locator('.unit-hold-panel .hold-unit').click();
+  const modal = page.locator('.ant-modal', { hasText: 'Giữ chỗ căn cho khách' });
+  await modal.locator('.ant-select').click();
+  await page.locator('.ant-select-dropdown .ant-select-item-option').first().click();
+  await modal.getByRole('button', { name: 'Giữ chỗ' }).click();
+  await expect(page.locator('.unit-hold-panel .unit-state-held')).toBeVisible();
+  await page.locator('.unit-hold-panel .release-hold').click();
+  await page.locator('.ant-popconfirm').getByRole('button', { name: 'Trả căn' }).click();
+  await expect(page.locator('.unit-hold-panel .unit-state-available')).toBeVisible();
+});

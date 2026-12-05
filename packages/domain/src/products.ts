@@ -10,6 +10,16 @@ import { removeVietnameseTones } from './phone';
 
 // ===== Cấu hình bán hàng của cửa hàng (Q2, Q4) =====
 
+export const UnitHoldSettings = z.object({
+  enabled: z.boolean().default(false),
+  /** Thời gian giữ mặc định (giờ) */
+  defaultHoldHours: z.number().int().min(1).max(720).default(48),
+  /** Số căn một nhân viên được giữ cùng lúc (chủ, quản lý không giới hạn) */
+  maxHoldsPerSales: z.number().int().min(1).max(100).default(3),
+  /** Hết hạn thì tự trả căn; tắt thì chỉ nhắc, căn vẫn giữ đến khi trả tay */
+  autoReleaseOnExpire: z.boolean().default(true),
+});
+
 export const CommerceSettings = z.object({
   /** Q4: mặc định không cho bán khi hết hàng; cửa hàng tự bật */
   allowNegativeStock: z.boolean().default(false),
@@ -31,6 +41,8 @@ export const CommerceSettings = z.object({
   taxCode: z.string().max(20).default(''),
   /** Số chữ số thập phân của số lượng theo đơn vị tính (khoá viết thường), ví dụ { md: 2, 'm²': 2 }; đơn vị khác dùng 0 */
   quantityDecimals: z.record(z.string().max(30), z.number().int().min(0).max(3)).default({}),
+  /** Giữ chỗ hàng tồn 1 (căn, lô) cho một khách có hạn (Q2, gói bất động sản bật sẵn) */
+  unitHold: UnitHoldSettings.default({ enabled: false, defaultHoldHours: 48, maxHoldsPerSales: 3, autoReleaseOnExpire: true }),
 });
 export type CommerceSettings = z.infer<typeof CommerceSettings>;
 
@@ -52,12 +64,13 @@ export const CommerceSettingsPatch = z.object({
   storePhone: z.string().trim().max(30).optional(),
   taxCode: z.string().trim().max(20).optional(),
   quantityDecimals: z.record(z.string().trim().min(1).max(30), z.number().int().min(0).max(3)).optional(),
+  unitHold: UnitHoldSettings.partial().optional(),
 });
 export async function updateCommerceSettings(tx: Tx, tenantId: string, raw: unknown, actor: Actor) {
   const patch = CommerceSettingsPatch.parse(raw);
   if (patch.quantityDecimals) patch.quantityDecimals = normalizeUnitDecimals(patch.quantityDecimals);
   const cur = await getCommerceSettings(tx);
-  const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
+  const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), unitHold: { ...cur.unitHold, ...patch.unitHold } });
   await tx.updateTable('tenants').set({ commerce_settings: json(next) }).where('id', '=', tenantId).execute();
   await audit(tx, tenantId, actor, 'commerce.settings', 'tenant', tenantId, cur, next);
   return next;

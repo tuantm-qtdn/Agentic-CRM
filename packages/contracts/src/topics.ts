@@ -45,6 +45,7 @@ export const Topics = {
   IndustryPackApplied: 'iam.tenant.industry_pack_applied.v1',
   SampleDataLoaded: 'iam.tenant.sample_loaded.v1',
   SampleDataCleared: 'iam.tenant.sample_cleared.v1',
+  UnitHoldChanged: 'commerce.unit_hold.changed.v1',
   ComplianceErasureRequested: 'compliance.erasure.requested.v1',
   ConsentGranted: 'compliance.consent.granted.v1',
   ConsentWithdrawn: 'compliance.consent.withdrawn.v1',

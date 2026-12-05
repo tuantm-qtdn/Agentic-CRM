@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { autoMergeDuplicates, flagOverdueDsr, scanDuplicates, sweepInbox, sweepLeadSla } from '@crm/domain';
+import { autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sweepInbox, sweepLeadSla } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -12,6 +12,7 @@ import { fireDueSchedules } from './workflow';
  * - báo phiếu yêu cầu dữ liệu cá nhân quá hạn;
  * - lead quá hạn liên hệ đầu: nhắc rồi giao lại theo cấu hình của cửa hàng (M3);
  * - hộp thư: nhắc hạn phản hồi, tự trả lại AI, tự đóng hội thoại im lặng (M4);
+ * - giữ chỗ căn hết hạn thì trả căn (gói bất động sản, Q2);
  * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2);
  * - 8 giờ sáng: A3 tạo việc nhắc thu tiền, gọi lại báo giá sắp hết hạn.
  */
@@ -47,6 +48,11 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
     await db.transaction().execute(async (tx) => {
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424247) as ok`.execute(tx);
       if (lock.rows[0]?.ok) await sweepAllInbox(db, log);
+    });
+    // Giữ chỗ căn hết hạn: khóa riêng
+    await db.transaction().execute(async (tx) => {
+      const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424248) as ok`.execute(tx);
+      if (lock.rows[0]?.ok) await sweepAllUnitHolds(db, log);
     });
     const now = vnNow();
     // A3 nhắc việc: một lần mỗi ngày từ 8 giờ (quét lại cũng không tạo trùng việc)
@@ -102,4 +108,17 @@ export async function sweepAllInbox(db: Db, log: Logger, now = new Date()) {
   }
   if (Object.values(total).some(Boolean)) log.info(total, 'hộp thư: nhắc hạn, tự đóng');
   return total;
+}
+
+/** Cửa hàng có giữ chỗ căn đã quá hạn, rồi trả căn từng cửa hàng trong transaction có RLS của cửa hàng đó. */
+export async function sweepAllUnitHolds(db: Db, log: Logger, now = new Date()) {
+  const tenants = await withSystem(db, (tx) => tx.selectFrom('unit_holds').select('tenant_id').distinct().where('status', '=', 'active').where('expires_at', '<=', now).execute());
+  let expired = 0;
+  for (const t of tenants) {
+    try {
+      expired += (await withTenant(db, t.tenant_id, (tx) => expireStaleHolds(tx, t.tenant_id, now))).length;
+    } catch (err) { log.error({ err, tenantId: t.tenant_id }, 'quét giữ chỗ căn lỗi'); }
+  }
+  if (expired) log.info({ expired }, 'trả căn hết hạn giữ chỗ');
+  return { expired };
 }

@@ -298,7 +298,7 @@ function ReasonsTab() {
   )
 }
 
-type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number; quoteValidDays: number; debtReminderDays: number; quoteFollowUpDays: number; quoteTerms: string; storeAddress: string; storePhone: string; taxCode: string; quantityDecimals: Record<string, number> }
+type Commerce = { allowNegativeStock: boolean; pricesIncludeVat: boolean; lowStockThreshold: number; quoteValidDays: number; debtReminderDays: number; quoteFollowUpDays: number; quoteTerms: string; storeAddress: string; storePhone: string; taxCode: string; quantityDecimals: Record<string, number>; unitHold: { enabled: boolean; defaultHoldHours: number; maxHoldsPerSales: number; autoReleaseOnExpire: boolean } }
 type Category = { id: string; name: string; position: number; active: boolean; product_count: number }
 
 /** M5: cấu hình kho, VAT (Q2, Q4) và danh mục sản phẩm. */
@@ -356,6 +356,16 @@ function CommerceTab() {
               <Button size="small" icon={<PlusOutlined />} className="add-unit-decimals" onClick={() => add({ unit: '', digits: 2 })}>Thêm đơn vị</Button>
             </div>}
           </Form.List>
+          <Typography.Title level={5} style={{ marginTop: 8 }}>Giữ chỗ căn, lô</Typography.Title>
+          <Form.Item name={['unitHold', 'enabled']} label="Cho giữ chỗ hàng tồn 1 (căn hộ, lô đất) cho khách có thời hạn" valuePropName="checked"
+            extra="Căn đang giữ cho khách nào thì chỉ đơn của khách đó xác nhận (cọc) được. Gói Bất động sản bật sẵn."><Switch className="unit-hold-enabled" /></Form.Item>
+          <Form.Item noStyle shouldUpdate={(a, b) => a.unitHold?.enabled !== b.unitHold?.enabled}>
+            {({ getFieldValue }) => getFieldValue(['unitHold', 'enabled']) && <Space.Compact block>
+              <Form.Item name={['unitHold', 'defaultHoldHours']} label="Giữ mặc định (giờ)" style={{ width: '33%' }}><InputNumber min={1} max={720} style={{ width: '100%' }} {...num0} /></Form.Item>
+              <Form.Item name={['unitHold', 'maxHoldsPerSales']} label="Mỗi nhân viên giữ tối đa (căn)" style={{ width: '33%' }} extra="Chủ, quản lý không giới hạn"><InputNumber min={1} max={100} style={{ width: '100%' }} {...num0} /></Form.Item>
+              <Form.Item name={['unitHold', 'autoReleaseOnExpire']} label="Hết hạn thì tự trả căn" valuePropName="checked" style={{ width: '34%' }}><Switch /></Form.Item>
+            </Space.Compact>}
+          </Form.Item>
           <Typography.Title level={5} style={{ marginTop: 8 }}>Báo giá và phiếu in</Typography.Title>
           <Form.Item name="quoteValidDays" label="Hiệu lực báo giá mặc định (ngày)" style={{ maxWidth: 260 }}>
             <InputNumber min={1} max={365} style={{ width: '100%' }} {...num0} />
