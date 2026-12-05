@@ -52,3 +52,4 @@ export * from './email';
 export * from './knowledge';
 export * from './campaigns';
 export * from './surveys';
+export * from './tickets';

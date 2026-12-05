@@ -65,7 +65,7 @@ export async function seedDemo(db: Db): Promise<string> {
       content: 'Đổi trả trong 7 ngày nếu sản phẩm còn nguyên tem. Miễn phí giao hàng cho đơn từ 500.000đ.',
     }).execute();
     await tx.insertInto('agent_configs').values(
-      ['sales_chat', 'lead_nurture', 'collections', 'copilot'].map((agent_key) => ({ tenant_id: t, id: newId(), agent_key })),
+      ['sales_chat', 'lead_nurture', 'collections', 'copilot', 'support'].map((agent_key) => ({ tenant_id: t, id: newId(), agent_key })),
     ).execute();
   });
   return DEMO_TENANT_ID;

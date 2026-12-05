@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, DatePicker, Descriptions, Empty, Form, Input, Modal, Space, Tag, Typography } from 'antd'
-import { FileAddOutlined, QrcodeOutlined, ShoppingCartOutlined, CheckSquareOutlined } from '@ant-design/icons'
+import { FileAddOutlined, QrcodeOutlined, ShoppingCartOutlined, CheckSquareOutlined, CustomerServiceOutlined } from '@ant-design/icons'
+import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
 import { d, ORDER_STATUS, PAYMENT_STATUS, StatusTag, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { CreateOrderDrawer } from '../Orders'
+import { CreateDrawer as CreateTicketDrawer } from '../Tickets'
 
 type Order = { id: string; code: string; status: string; payment_status: string; total_vnd: number; paid_vnd: number; created_at: string }
 
@@ -15,11 +17,12 @@ type Order = { id: string; code: string; status: string; payment_status: string;
  * Cột khách bên cạnh chat (IB-09): thẻ khách rút gọn, đơn gần nhất và công nợ; tạo lead, đơn, việc,
  * gửi link/QR thanh toán mà không rời hộp thư. Nội dung thanh toán điền sẵn vào ô trả lời để nhân viên xem lại rồi gửi.
  */
-export function CustomerPanel({ contactId, channel, onComposer }: { contactId: string; channel: string; onComposer: (text: string) => void }) {
+export function CustomerPanel({ contactId, channel, conversationId, onComposer }: { contactId: string; channel: string; conversationId?: string; onComposer: (text: string) => void }) {
   const { me } = useAuth()
+  const nav = useNavigate()
   const c = useLoad<any>(`/contacts/${contactId}`)
   const orders = useLoad<{ items: Order[] }>(can(me, 'order:read') ? '/orders' : null, { contactId, pageSize: 5, sort: 'created_at:desc' })
-  const [modal, setModal] = useState<null | 'lead' | 'task' | 'order'>(null)
+  const [modal, setModal] = useState<null | 'lead' | 'task' | 'order' | 'ticket'>(null)
   const [form] = Form.useForm()
 
   if (c.error) return <Empty description="Khách này ngoài phạm vi dữ liệu của bạn" />
@@ -57,6 +60,7 @@ export function CustomerPanel({ contactId, channel, onComposer }: { contactId: s
         {can(me, 'lead:write') && <Button size="small" icon={<FileAddOutlined />} onClick={() => { form.resetFields(); setModal('lead') }}>Tạo lead</Button>}
         {can(me, 'order:write') && <Button size="small" icon={<ShoppingCartOutlined />} onClick={() => setModal('order')}>Tạo đơn</Button>}
         {can(me, 'task:write') && <Button size="small" icon={<CheckSquareOutlined />} onClick={() => { form.resetFields(); setModal('task') }}>Tạo việc</Button>}
+        {can(me, 'ticket:write') && <Button size="small" icon={<CustomerServiceOutlined />} onClick={() => setModal('ticket')}>Tạo ticket</Button>}
       </Space>
       {orders.data && <div className="panel-orders" style={{ marginTop: 12 }}>
         <b>Đơn gần đây</b>
@@ -92,6 +96,7 @@ export function CustomerPanel({ contactId, channel, onComposer }: { contactId: s
           <Form.Item name="due" label="Hạn"><DatePicker showTime format="DD/MM/YYYY HH:mm" /></Form.Item>
         </Form>
       </Modal>
+      <CreateTicketDrawer open={modal === 'ticket'} defaults={{ contactId, conversationId }} onClose={() => setModal(null)} onCreated={(id) => { setModal(null); nav(`/tickets?open=${id}`) }} />
       <CreateOrderDrawer open={modal === 'order'} contactId={contactId} onClose={() => setModal(null)} onCreated={() => { setModal(null); void orders.reload(); void c.reload() }} />
     </div>
   )

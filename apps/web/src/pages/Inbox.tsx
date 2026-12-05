@@ -201,7 +201,7 @@ export default function Inbox() {
     </Card>
   )
 
-  const panelBody = cur && <CustomerPanel key={cur.contact_id} contactId={cur.contact_id} channel={cur.channel} onComposer={(t) => { setDraft(t); setPanel(false) }} />
+  const panelBody = cur && <CustomerPanel key={cur.contact_id} contactId={cur.contact_id} channel={cur.channel} conversationId={cur.id} onComposer={(t) => { setDraft(t); setPanel(false) }} />
 
   return (
     <>

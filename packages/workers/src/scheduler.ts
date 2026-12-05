@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { inCampaignWindow, runCampaigns, autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepWorkReminders, tenantsNeedingWorkSweep } from '@crm/domain';
+import { inCampaignWindow, runCampaigns, autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepTicketSla, sweepWorkReminders, tenantsNeedingWorkSweep } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -14,6 +14,7 @@ import { fireDueSchedules } from './workflow';
  * - hộp thư: nhắc hạn phản hồi, tự trả lại AI, tự đóng hội thoại im lặng (M4);
  * - giữ chỗ căn hết hạn thì trả căn (gói bất động sản, Q2);
  * - công việc, lịch hẹn (M7): nhắc trước hạn, báo trễ cho trưởng nhóm, nhắc khách qua ZNS/SMS, tóm tắt buổi sáng;
+ * - ticket CSKH trễ hạn SLA phản hồi đầu, xử lý xong: báo người xử lý và quản lý (M11);
  * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2);
  * - 8 giờ sáng: A3 tạo việc nhắc thu tiền, gọi lại báo giá sắp hết hạn.
  */
@@ -69,6 +70,11 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424250) as ok`.execute(tx);
       if (lock.rows[0]?.ok) await sweepAllCampaigns(db, log);
     });
+    // Ticket CSKH trễ hạn SLA (M11): khóa riêng
+    await db.transaction().execute(async (tx) => {
+      const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424251) as ok`.execute(tx);
+      if (lock.rows[0]?.ok) await sweepAllTicketSla(db, log);
+    });
     const now = vnNow();
     // A3 nhắc việc: một lần mỗi ngày từ 8 giờ (quét lại cũng không tạo trùng việc)
     if (now.hour >= REMINDER_HOUR && remindedDay !== now.day) {
@@ -107,6 +113,21 @@ export async function sweepAllCampaigns(db: Db, log: Logger, now = new Date()) {
   }
   if (sent) log.info({ sent }, 'chiến dịch đã xếp tin gửi');
   return { sent };
+}
+
+/** Cửa hàng có ticket đang mở đã quá một mốc SLA, rồi quét từng cửa hàng trong transaction có RLS. */
+export async function sweepAllTicketSla(db: Db, log: Logger, now = new Date()) {
+  const tenants = await withSystem(db, (tx) => tx.selectFrom('tickets').select('tenant_id').distinct()
+    .where('status', 'in', ['new', 'open', 'pending'])
+    .where((eb) => eb.or([eb.and([eb('first_responded_at', 'is', null), eb('first_response_due', '<', now)]), eb('resolve_due', '<', now)]))
+    .where(sql<boolean>`cardinality(sla_breached) < 2`).execute());
+  let breached = 0;
+  for (const t of tenants) {
+    try { breached += (await withTenant(db, t.tenant_id, (tx) => sweepTicketSla(tx, t.tenant_id, now))).breached; }
+    catch (err) { log.error({ err, tenantId: t.tenant_id }, 'quét SLA ticket lỗi'); }
+  }
+  if (breached) log.info({ breached }, 'ticket trễ hạn SLA');
+  return { breached };
 }
 
 /** Cửa hàng có lead quá hạn liên hệ đầu, rồi quét từng cửa hàng trong transaction của cửa hàng đó. */

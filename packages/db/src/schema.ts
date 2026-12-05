@@ -17,6 +17,8 @@ export interface TenantsTable {
   sales_settings: Generated<Json>; work_settings?: Generated<Json>;
   /** M8: đơn giá token, hạn mức AI (migration 031) */
   ai_settings: Generated<Json>;
+  /** M11: SLA ticket theo ưu tiên (migration 034) */
+  ticket_settings: Generated<Json | null>;
   commerce_settings: Generated<Json>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
@@ -182,6 +184,17 @@ export interface SurveyResponsesTable extends TenantScoped {
   survey_id: string; contact_id: string; token: string; channel: string; message_id?: string | null; ref_type?: string | null; ref_id?: string | null;
   score?: number | null; comment?: string | null; sent_at: Generated<Date>; answered_at?: TsOpt;
 }
+/** M11 Ticket CSKH (migration 034) */
+export interface TicketsTable extends TenantScoped {
+  code: string; subject: string; description?: string | null; kind: Generated<string>; category?: string | null; priority: Generated<string>; status: Generated<string>;
+  channel: Generated<string>; contact_id: string; order_id?: string | null; conversation_id?: string | null; assignee_id?: string | null; team_id?: string | null;
+  first_response_due?: TsOpt; resolve_due?: TsOpt; first_responded_at?: TsOpt; resolved_at?: TsOpt; closed_at?: TsOpt; sla_breached: Generated<string[]>;
+  resolution?: string | null; resolution_kind?: string | null; refund_vnd?: ColumnType<string | null, number | null | undefined, number | null>; triage?: Json | null; tags: Generated<string[]>;
+  created_by_type: Generated<string>; created_by?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface TicketEventsTable extends TenantScoped {
+  ticket_id: string; kind: string; body?: string | null; data: Generated<Json>; actor_type: string; actor_id?: string | null; created_at: Generated<Date>;
+}
 export interface CustomerNotificationsTable extends TenantScoped {
   contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
   external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
@@ -339,6 +352,8 @@ export interface Database {
   campaign_recipients: CampaignRecipientsTable;
   surveys: SurveysTable;
   survey_responses: SurveyResponsesTable;
+  tickets: TicketsTable;
+  ticket_events: TicketEventsTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;

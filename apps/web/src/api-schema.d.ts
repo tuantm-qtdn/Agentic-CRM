@@ -1526,6 +1526,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contacts/{id}/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ticket của một khách
+         * @description Quyền cần có: `ticket:read`
+         */
+        get: operations["tickets_byContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contacts/{id}/unsubscribe-link": {
         parameters: {
             query?: never;
@@ -5113,6 +5133,158 @@ export interface paths {
          * @description Quyền cần có: `settings:manage`
          */
         patch: operations["tasks_updateType"];
+        trace?: never;
+    };
+    "/api/v1/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách ticket (status=active|new|open|pending|resolved|closed|all; assignee=me|none|<id>; sla=breached|at_risk)
+         * @description Quyền cần có: `ticket:read`
+         */
+        get: operations["tickets_list"];
+        put?: never;
+        /**
+         * Tạo ticket (loại, ưu tiên trống thì tự phân loại theo từ khóa; hạn SLA theo giờ làm việc)
+         * @description Quyền cần có: `ticket:write`
+         */
+        post: operations["tickets_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết ticket: diễn biến, đơn gắn kèm, trạng thái SLA
+         * @description Quyền cần có: `ticket:read`
+         */
+        get: operations["tickets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa ticket: loại, ưu tiên (tính lại hạn SLA), nhóm lỗi, người xử lý
+         * @description Quyền cần có: `ticket:write`
+         */
+        patch: operations["tickets_update"];
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/ai-triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * AI (agent CSKH A6) gợi ý phân loại và câu trả lời cho ticket (agent phải bật)
+         * @description Quyền cần có: `ticket:write`
+         */
+        post: operations["tickets_aiTriage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi chú nội bộ hoặc trả lời khách (qua hội thoại gắn với ticket nếu có)
+         * @description Quyền cần có: `ticket:write`
+         */
+        post: operations["tickets_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đổi trạng thái: xử lý xong (ghi cách xử lý, hoàn tiền nếu có quyền), đóng, mở lại
+         * @description Quyền cần có: `ticket:write`
+         */
+        post: operations["tickets_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Báo cáo CSKH: số ticket, tỷ lệ đạt SLA, thời gian phản hồi và xử lý, theo loại, nhóm lỗi, người xử lý
+         * @description Quyền cần có: `report:read`
+         */
+        get: operations["tickets_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cài đặt SLA ticket theo ưu tiên (phút làm việc)
+         * @description Quyền cần có: `ticket:read`
+         */
+        get: operations["tickets_settings"];
+        /**
+         * Sửa cài đặt SLA ticket
+         * @description Quyền cần có: `ticket:manage`
+         */
+        put: operations["tickets_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/unit-holds": {
@@ -8982,6 +9154,35 @@ export interface operations {
         };
     };
     tasks_byContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_byContact: {
         parameters: {
             query?: never;
             header?: never;
@@ -16806,6 +17007,409 @@ export interface operations {
                     /** @default true */
                     active?: boolean;
                     position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                status?: "new" | "open" | "pending" | "resolved" | "closed" | "active" | "all";
+                kind?: "complaint" | "return" | "exchange" | "refund" | "warranty" | "question" | "other";
+                priority?: "low" | "normal" | "high" | "urgent";
+                assignee?: "me" | "none" | string;
+                contactId?: string;
+                orderId?: string;
+                sla?: "breached" | "at_risk";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    subject: string;
+                    description?: string | null;
+                    /** Format: uuid */
+                    contactId: string;
+                    orderId?: string | null;
+                    conversationId?: string | null;
+                    /** @enum {string} */
+                    kind?: "complaint" | "return" | "exchange" | "refund" | "warranty" | "question" | "other";
+                    /** @enum {string} */
+                    priority?: "low" | "normal" | "high" | "urgent";
+                    category?: string | null;
+                    assigneeId?: string | null;
+                    /**
+                     * @default manual
+                     * @enum {string}
+                     */
+                    channel?: "manual" | "chat" | "phone" | "email" | "sms" | "web";
+                    /** @default [] */
+                    tags?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    subject?: string;
+                    description?: string | null;
+                    /** @enum {string} */
+                    kind?: "complaint" | "return" | "exchange" | "refund" | "warranty" | "question" | "other";
+                    /** @enum {string} */
+                    priority?: "low" | "normal" | "high" | "urgent";
+                    category?: string | null;
+                    assigneeId?: string | null;
+                    tags?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_aiTriage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    /** @default true */
+                    internal?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "new" | "open" | "pending" | "resolved" | "closed";
+                    resolution?: string | null;
+                    /** @enum {string} */
+                    resolutionKind?: "refund" | "exchange" | "return" | "repair" | "explain" | "compensate" | "other";
+                    refund?: {
+                        amountVnd: number;
+                        /** @enum {string} */
+                        method: "cash" | "transfer" | "card" | "other";
+                    };
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_report: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tickets_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default {
+                     *       "urgent": {
+                     *         "firstResponse": 30,
+                     *         "resolve": 240
+                     *       },
+                     *       "high": {
+                     *         "firstResponse": 60,
+                     *         "resolve": 480
+                     *       },
+                     *       "normal": {
+                     *         "firstResponse": 240,
+                     *         "resolve": 1440
+                     *       },
+                     *       "low": {
+                     *         "firstResponse": 480,
+                     *         "resolve": 2880
+                     *       }
+                     *     }
+                     */
+                    sla?: {
+                        urgent: {
+                            firstResponse: number;
+                            resolve: number;
+                        };
+                        high: {
+                            firstResponse: number;
+                            resolve: number;
+                        };
+                        normal: {
+                            firstResponse: number;
+                            resolve: number;
+                        };
+                        low: {
+                            firstResponse: number;
+                            resolve: number;
+                        };
+                    };
+                    /** @default true */
+                    autoAssign?: boolean;
+                    /** @default true */
+                    autoClassify?: boolean;
                 };
             };
         };

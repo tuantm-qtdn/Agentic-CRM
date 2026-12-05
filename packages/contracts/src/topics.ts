@@ -56,6 +56,11 @@ export const Topics = {
   TaskAssigned: 'work.task.assigned.v1',
   TaskCompleted: 'work.task.completed.v1',
   TaskCancelled: 'work.task.cancelled.v1',
+  TicketCreated: 'support.ticket.created.v1',
+  /** Ticket đổi trạng thái, người xử lý, ưu tiên (data.change = 'status' | 'assigned' | 'priority') */
+  TicketUpdated: 'support.ticket.updated.v1',
+  /** Ticket trễ hạn SLA (data.sla = 'first_response' | 'resolve') */
+  TicketSlaBreached: 'support.ticket.sla_breached.v1',
   AppointmentBooked: 'work.appointment.booked.v1',
   AppointmentChanged: 'work.appointment.changed.v1',
   CustomerNotificationRequested: 'messaging.customer_notification.requested.v1',

@@ -2,7 +2,7 @@ import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd'
 import {
-  ApartmentOutlined, ApiOutlined, PhoneOutlined, MailOutlined, NotificationOutlined, SmileOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  ApartmentOutlined, ApiOutlined, PhoneOutlined, MailOutlined, NotificationOutlined, SmileOutlined, CustomerServiceOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
   SearchOutlined, SettingOutlined, ShopOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
@@ -52,6 +52,7 @@ const Runs = lazy(() => import('./pages/ai/Runs'))
 const Knowledge = lazy(() => import('./pages/ai/Knowledge'))
 const Campaigns = lazy(() => import('./pages/Campaigns'))
 const Surveys = lazy(() => import('./pages/Surveys'))
+const Tickets = lazy(() => import('./pages/Tickets'))
 const Integrations = lazy(() => import('./pages/Integrations'))
 const Workflows = lazy(() => import('./pages/automation/Workflows'))
 const WorkflowBuilder = lazy(() => import('./pages/automation/Builder'))
@@ -193,6 +194,7 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
       { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
       ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
     ] }] : []),
+    ...(has('ticket:read') ? [{ key: '/tickets', icon: <CustomerServiceOutlined />, label: 'Ticket CSKH' }] : []),
     ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }, { key: '/calendar', icon: <CalendarOutlined />, label: 'Lịch hẹn' }] : []),
     ...(has('agent:read_logs') || has('agent:approve') ? [{ key: 'grp-ai', icon: <RobotOutlined />, label: 'AI Agent', children: [
       ...(has('agent:read_logs') ? [{ key: '/ai/agents', label: 'Cấu hình agent' }] : []),
@@ -366,6 +368,7 @@ export default function App() {
               <Route path="/sales/quotes" element={<Quotes />} />
               <Route path="/payments" element={<Payments />} />
               <Route path="/products" element={<Products />} />
+              <Route path="/tickets" element={<Tickets />} />
               <Route path="/tasks" element={<Tasks />} />
               <Route path="/tasks/report" element={<TaskReport />} />
               <Route path="/calendar" element={<CalendarPage />} />
