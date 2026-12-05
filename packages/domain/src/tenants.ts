@@ -68,7 +68,7 @@ export async function signupTenant(tx: Tx, input: SignupTenantInput, actor: Acto
 /** Các agent (tắt sẵn). Pipeline, lý do, trường, mẫu... đến từ gói ngành (applyIndustryPack). */
 async function seedTenantDefaults(tx: Tx, tenantId: string) {
   await tx.insertInto('agent_configs').values(
-    ['sales_chat', 'lead_nurture', 'collections', 'copilot', 'support'].map((agent_key) => ({ tenant_id: tenantId, id: newId(), agent_key, autonomy: 'off' })),
+    ['sales_chat', 'lead_nurture', 'collections', 'copilot', 'support', 'analytics'].map((agent_key) => ({ tenant_id: tenantId, id: newId(), agent_key, autonomy: 'off' })),
   ).execute();
 }
 
