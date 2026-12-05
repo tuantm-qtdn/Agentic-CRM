@@ -18,6 +18,7 @@ import { TaskAiController } from './task-ai.controller.js';
 import { AppointmentsController, IcalController } from './appointments.controller.js';
 import { CallsController } from './calls.controller.js';
 import { SmsController } from './sms.controller.js';
+import { CampaignsController } from './campaigns.controller.js';
 import { EmailController, EmailTrackingController } from './email.controller.js';
 import { InboxAiController } from './inbox-ai.controller.js';
 import { OrdersController } from './orders.controller.js';
@@ -27,4 +28,4 @@ import { SalesController, WebFormController } from './sales.controller.js';
 import { SettingsController } from './settings.controller.js';
 
 /** Danh sách controller của dịch vụ api; dùng chung cho module và cho việc sinh OpenAPI. */
-export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, TaskAiController, TasksController, AppointmentsController, IcalController, CallsController, SmsController, EmailController, EmailTrackingController, CommerceController, ProductsController, UnitHoldsController, OrdersController, QuoteAiController, PaymentsController, ConversationsController, InboxAiController, ChannelsController, ChannelOAuthController, WebchatController, PublicFilesController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController, SalesController, WebFormController];
+export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, TaskAiController, TasksController, AppointmentsController, IcalController, CallsController, SmsController, EmailController, CampaignsController, EmailTrackingController, CommerceController, ProductsController, UnitHoldsController, OrdersController, QuoteAiController, PaymentsController, ConversationsController, InboxAiController, ChannelsController, ChannelOAuthController, WebchatController, PublicFilesController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController, SalesController, WebFormController];

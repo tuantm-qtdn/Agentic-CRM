@@ -50,3 +50,4 @@ export * from './calls';
 export * from './sms';
 export * from './email';
 export * from './knowledge';
+export * from './campaigns';

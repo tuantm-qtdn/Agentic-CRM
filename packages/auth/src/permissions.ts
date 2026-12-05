@@ -2,7 +2,7 @@ import type { Role } from '@crm/contracts';
 
 /** Quyền theo dạng <tài nguyên>:<hành động>. */
 export const Permissions = [
-  'contact:read', 'contact:write', 'contact:delete', 'contact:export', 'contact:import', 'contact:merge', 'contact:sensitive', 'segment:manage',
+  'contact:read', 'contact:write', 'contact:delete', 'contact:export', 'contact:import', 'contact:merge', 'contact:sensitive', 'segment:manage', 'campaign:manage',
   'lead:read', 'lead:write', 'deal:read', 'deal:write',
   'order:read', 'order:write', 'product:manage', 'payment:read', 'payment:record', 'payment:refund',
   'conversation:read', 'conversation:reply', 'conversation:manage',

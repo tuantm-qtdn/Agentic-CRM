@@ -163,6 +163,16 @@ export interface EmailMessagesTable extends TenantScoped {
   opened_at?: TsOpt; clicked_at?: TsOpt; ref_type?: string | null; ref_id?: string | null; source: Generated<string>; created_by?: string | null;
   created_at: Generated<Date>; sent_at?: TsOpt; delivered_at?: TsOpt;
 }
+/** M10 chiến dịch marketing (migration 032). */
+export interface CampaignsTable extends TenantScoped {
+  name: string; channel: string; segment_id?: string | null; filter: Generated<Json>; template_id: string; template_b_id?: string | null; split_b: Generated<number>;
+  params: Generated<Json>; status: Generated<string>; send_at?: TsOpt; track_base?: string | null; total: Generated<number>; excluded: Generated<Json>;
+  created_by?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>; started_at?: TsOpt; finished_at?: TsOpt;
+}
+export interface CampaignRecipientsTable extends TenantScoped {
+  campaign_id: string; contact_id: string; variant: Generated<string>; status: Generated<string>; message_id?: string | null; unsubscribe_url?: string | null;
+  error?: string | null; processed_at?: TsOpt;
+}
 export interface CustomerNotificationsTable extends TenantScoped {
   contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
   external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
@@ -316,6 +326,8 @@ export interface Database {
   sms_messages: SmsMessagesTable;
   email_templates: EmailTemplatesTable;
   email_messages: EmailMessagesTable;
+  campaigns: CampaignsTable;
+  campaign_recipients: CampaignRecipientsTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;
