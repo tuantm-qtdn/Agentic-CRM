@@ -12,6 +12,8 @@ import { useLoad } from '../useLoad'
 import { message } from '../feedback'
 import { useTaskMeta } from './tasks/shared'
 
+const DOW = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+
 export const APPT_STATUS: Record<string, [string, string]> = {
   booked: ['Đã đặt', 'blue'], confirmed: ['Khách xác nhận', 'cyan'], checked_in: ['Khách đã đến', 'gold'], done: ['Xong', 'green'], no_show: ['Không đến', 'red'], cancelled: ['Đã hủy', 'default'],
 }
@@ -21,7 +23,7 @@ type Appt = {
   contact_phone: string | null; type_id: string | null; type_name: string | null; type_color: string | null; type_outcomes: string[] | null; note: string | null; outcome: string | null
   cancel_reason: string | null; source: string; notifications?: { id: string; channel: string; status: string; provider: string | null; error: string | null; created_at: string; params: Record<string, string> }[]
 }
-type Settings = { appointments: { allowOverlap: boolean; slotMinutes: number; dayStart: string; dayEnd: string }; customerReminders: { enabled: boolean; channel: 'zns' | 'sms'; template: string; beforeMinutes: number[] }; morningSummary: { enabled: boolean; hour: number } }
+type Settings = { businessHours?: Partial<Record<string, [string, string]>>; appointments: { allowOverlap: boolean; slotMinutes: number; dayStart: string; dayEnd: string }; customerReminders: { enabled: boolean; channel: 'zns' | 'sms'; template: string; beforeMinutes: number[] }; morningSummary: { enabled: boolean; hour: number } }
 
 const HOUR_PX = 56
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h! * 60 + m! }
@@ -42,7 +44,26 @@ export default function Calendar() {
   const [book, setBook] = useState<{ staffId?: string | null; startsAt?: Dayjs } | null>(null)
   const [setOpen, setSetOpen] = useState<'shop' | 'me' | null>(null)
   const s = settings.data?.appointments ?? { dayStart: '08:00', dayEnd: '20:00', slotMinutes: 30, allowOverlap: false }
-  const startMin = hm(s.dayStart), endMin = hm(s.dayEnd)
+  // K5: khung lịch theo giờ mở cửa của cửa hàng (theo ngành nếu chưa cài); ngày nghỉ thì theo cài đặt lịch hẹn
+  const openOf = (d: Dayjs) => settings.data?.businessHours?.[DOW[d.day()]!]
+  const shown = view === 'week' ? Array.from({ length: 7 }, (_, i) => openOf(from.add(i, 'day'))).filter(Boolean) as [string, string][] : [openOf(day)].filter(Boolean) as [string, string][]
+  const startMin = shown.length ? Math.min(...shown.map((x) => hm(x[0]))) : hm(s.dayStart)
+  const endMin = shown.length ? Math.max(...shown.map((x) => hm(x[1]))) : hm(s.dayEnd)
+  /** Ô trống gần nhất sau bây giờ (trong giờ mở cửa) của nhân viên đang đăng nhập; ngày khác thì giờ mở cửa ngày đó */
+  const nextFree = () => {
+    const slot = s.slotMinutes
+    const open = openOf(day) ?? [s.dayStart, s.dayEnd]
+    let t = day.startOf('day').add(hm(open[0]), 'minute')
+    const close = day.startOf('day').add(hm(open[1]), 'minute')
+    if (day.isSame(dayjs(), 'day') && dayjs().isAfter(t)) t = dayjs().startOf('minute').add(slot - (dayjs().minute() % slot), 'minute').second(0)
+    const mine = (data ?? []).filter((a) => a.staff_id === me?.userId && a.status !== 'cancelled')
+    for (let i = 0; i < 200 && t.isBefore(close); i++, t = t.add(slot, 'minute')) {
+      const end = t.add(slot, 'minute')
+      if (!mine.some((a) => dayjs(a.starts_at).isBefore(end) && dayjs(a.ends_at).isAfter(t))) return t
+    }
+    return t
+  }
+  const myStaffId = meta.people.users.some((u) => u.id === me?.userId) ? me!.userId : undefined
   const edit = can(me, 'task:write')
 
   const columns = useMemo(() => {
@@ -67,7 +88,7 @@ export default function Calendar() {
           <Segmented value={view} onChange={(v) => set({ v: v === 'week' ? 'week' : null })} options={[{ value: 'day', label: 'Ngày (theo nhân viên)' }, { value: 'week', label: 'Tuần' }]} />
           <Button icon={<BellOutlined />} onClick={() => setSetOpen('me')}>Nhắc của tôi</Button>
           {can(me, 'settings:manage') && <Button icon={<SettingOutlined />} onClick={() => setSetOpen('shop')}>Cài đặt</Button>}
-          {edit && <Button type="primary" icon={<PlusOutlined />} onClick={() => setBook({ startsAt: day.hour(9).minute(0).second(0) })}>Đặt lịch</Button>}
+          {edit && <Button type="primary" icon={<PlusOutlined />} onClick={() => setBook({ staffId: myStaffId, startsAt: nextFree() })}>Đặt lịch</Button>}
         </>} />
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
       <Spin spinning={loading}>
@@ -133,6 +154,10 @@ function BookDrawer({ open, init, meta, onClose, onDone }: { open: boolean; init
         <Select allowClear options={(types.length ? types : meta.types).map((t) => ({ value: t.id, label: t.default_minutes ? `${t.name} (${t.default_minutes} phút)` : t.name }))} />
       </Form.Item>
       <Form.Item name="startsAt" label="Giờ hẹn" rules={[{ required: true, message: 'Chọn giờ' }]}><DatePicker showTime={{ format: 'HH:mm', minuteStep: 5 }} format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} /></Form.Item>
+      {/* K5: cảnh báo khi đặt vào giờ đã qua (vẫn cho đặt để ghi lại lịch đã diễn ra) */}
+      <Form.Item noStyle shouldUpdate={(a, b) => a.startsAt !== b.startsAt}>
+        {({ getFieldValue }) => { const v = getFieldValue('startsAt') as Dayjs | undefined; return v && v.isBefore(dayjs()) ? <Alert type="warning" showIcon className="book-past-warning" style={{ marginBottom: 16 }} title={`Giờ hẹn ${v.format('HH:mm DD/MM')} đã qua. Kiểm tra lại nếu đây là lịch mới.`} /> : null }}
+      </Form.Item>
       <Form.Item name="durationMinutes" label="Thời lượng (phút)" extra="Để trống thì theo loại lịch, mặc định 60 phút"><InputNumber min={5} max={1440} style={{ width: '100%' }} /></Form.Item>
       <Form.Item name="staffId" label="Nhân viên tiếp"><Select allowClear showSearch optionFilterProp="label" options={meta.people.users.map((u) => ({ value: u.id, label: u.full_name }))} /></Form.Item>
       <Form.Item name="note" label="Ghi chú"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>

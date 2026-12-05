@@ -15,6 +15,15 @@ export async function getUserProfile(tx: Tx, userId: string): Promise<UserProfil
   return u && { ...u, ui_prefs: (u.ui_prefs ?? {}) as Record<string, unknown>, grid_prefs: (u.grid_prefs ?? {}) as Record<string, GridPref> };
 }
 
+/** Người dùng tự đặt tên hiển thị (K7: tài khoản mới chỉ có email thì được nhắc ở lần đăng nhập đầu). */
+export async function saveMyName(tx: Tx, userId: string, raw: unknown): Promise<{ fullName: string }> {
+  const name = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';
+  if (name.length < 2 || name.length > 120) throw invalid('Nhập tên từ 2 đến 120 ký tự');
+  if (name.includes('@')) throw invalid('Nhập tên người, không nhập email');
+  await tx.updateTable('users').set({ full_name: name }).where('id', '=', userId).execute();
+  return { fullName: name };
+}
+
 /** Lưu tùy chọn giao diện (theme, màu...). Chỉ nhận object nhỏ. */
 export async function saveUiPrefs(tx: Tx, userId: string, prefs: unknown): Promise<void> {
   if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) throw invalid('Tùy chọn giao diện không hợp lệ');

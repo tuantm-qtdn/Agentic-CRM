@@ -24,6 +24,8 @@ api.interceptors.request.use((cfg) => {
 })
 
 export function errorText(e: any): string {
+  // K9: không có quyền xem (GET) thì nói rõ cần hỏi ai; thao tác bị chặn vẫn hiện lý do cụ thể của máy chủ
+  if (e?.response?.status === 403 && (e.config?.method ?? 'get').toLowerCase() === 'get') return 'Bạn chưa có quyền xem mục này, hỏi chủ cửa hàng'
   const d = e?.response?.data?.error ?? e?.response?.data?.detail
   if (!d) return e?.message || 'Có lỗi xảy ra'
   if (typeof d === 'string') return d

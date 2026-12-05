@@ -158,4 +158,37 @@ export interface CommerceProvider extends Adapter {
   listProducts(ctx: AdapterContext, shopExternalId: string): Promise<MarketplaceItem[]>;
 }
 
-export type AnyProvider = MessagingProvider | VoiceProvider | SmsProvider | EmailProvider | PaymentProvider | CommerceProvider;
+// ---- Hoá đơn điện tử (M12a): VNPT Invoice, sau là MISA, Viettel ----
+/** Người mua trên hoá đơn: đơn vị (có mã số thuế) hoặc cá nhân */
+export interface InvoiceBuyer { type: 'company' | 'person'; name: string; companyName?: string | null; taxCode?: string | null; address?: string | null; email?: string | null; idNumber?: string | null }
+/** Dòng hàng hoá đơn: tiền đã tính sẵn từ đơn trong DB (âm với hoá đơn điều chỉnh giảm) */
+export interface InvoiceLine { name: string; sku?: string | null; unit?: string | null; quantity: number; unitPriceVnd: number; discountVnd: number; vatRate: number; vatVnd: number; amountVnd: number }
+/** Hoá đơn gốc được điều chỉnh, thay thế hoặc huỷ */
+export interface InvoiceRef { key: string; invoiceNo: string; templateCode?: string | null; series?: string | null; issuedAt: string; lookupCode?: string | null }
+export interface InvoicePayload {
+  /** Khoá chống trùng (VNPT gọi là Fkey): gửi lại cùng khoá không tạo hoá đơn thứ hai */
+  key: string;
+  templateCode?: string | null; series?: string | null; issueDate: string;
+  seller?: { name?: string | null; taxCode?: string | null; address?: string | null };
+  buyer: InvoiceBuyer; lines: InvoiceLine[];
+  subtotalVnd: number; discountVnd: number; vatVnd: number; totalVnd: number;
+  paymentMethod?: string; orderCode?: string;
+  /** Có khi điều chỉnh, thay thế */
+  original?: InvoiceRef; reason?: string | null;
+}
+export interface InvoiceResult { invoiceNo: string; templateCode?: string | null; series?: string | null; lookupCode?: string | null; taxAuthorityCode?: string | null; pdfUrl?: string | null; issuedAt: string }
+export interface InvoiceProvider extends Adapter {
+  readonly kind: 'invoice';
+  /** Phát hành hoá đơn gốc. Phải an toàn khi gọi lại cùng `key` (trả hoá đơn đã có). */
+  issue(ctx: AdapterContext, p: InvoicePayload): Promise<InvoiceResult>;
+  /** Phát hành hoá đơn điều chỉnh (p.original bắt buộc) */
+  adjust(ctx: AdapterContext, p: InvoicePayload): Promise<InvoiceResult>;
+  /** Phát hành hoá đơn thay thế (p.original bắt buộc) */
+  replace(ctx: AdapterContext, p: InvoicePayload): Promise<InvoiceResult>;
+  /** Huỷ hoá đơn đã phát hành */
+  cancel(ctx: AdapterContext, p: { original: InvoiceRef; reason: string }): Promise<void>;
+  /** Tra hoá đơn theo khoá: dùng khi lần gọi trước không rõ kết quả (mất mạng giữa chừng) */
+  find(ctx: AdapterContext, key: string): Promise<InvoiceResult | null>;
+}
+
+export type AnyProvider = MessagingProvider | VoiceProvider | SmsProvider | EmailProvider | PaymentProvider | InvoiceProvider | CommerceProvider;

@@ -19,6 +19,8 @@ export interface TenantsTable {
   ai_settings: Generated<Json>;
   /** M11: SLA ticket theo ưu tiên (migration 034) */
   ticket_settings: Generated<Json | null>;
+  /** M12a: cài đặt hoá đơn điện tử (migration 036) */
+  invoice_settings: Generated<Json | null>;
   commerce_settings: Generated<Json>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
@@ -211,6 +213,15 @@ export interface MarketplaceOrdersTable extends TenantScoped {
   ship_address: string | null; order_id: string | null; contact_id: string | null; needs_matching: Generated<boolean>; note: string | null; returned_at: TsOpt; placed_at: TsOpt;
   created_at: Generated<Date>; updated_at: Generated<Date>;
 }
+type Money = ColumnType<string, number | undefined, number>;
+/** M12a hoá đơn điện tử (migration 036) */
+export interface InvoicesTable extends TenantScoped {
+  order_id: string; contact_id: string; branch_id: string | null; kind: Generated<string>; original_id: string | null; status: Generated<string>;
+  buyer: Generated<Json>; lines: Generated<Json>; subtotal_vnd: Money; discount_vnd: Money; vat_vnd: Money; total_vnd: Money;
+  reason: string | null; provider: string | null; template_code: string | null; series: string | null; invoice_no: string | null; lookup_code: string | null;
+  tax_authority_code: string | null; pdf_url: string | null; error: string | null; attempts: Generated<number>; issued_at: TsOpt; issued_by: string | null;
+  created_by_type: Generated<string>; created_by: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
 export interface CustomerNotificationsTable extends TenantScoped {
   contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
   external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
@@ -373,6 +384,7 @@ export interface Database {
   marketplace_shops: MarketplaceShopsTable;
   marketplace_products: MarketplaceProductsTable;
   marketplace_orders: MarketplaceOrdersTable;
+  invoices: InvoicesTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;

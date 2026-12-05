@@ -4,7 +4,7 @@ import type { Role } from '@crm/contracts';
 export const Permissions = [
   'contact:read', 'contact:write', 'contact:delete', 'contact:export', 'contact:import', 'contact:merge', 'contact:sensitive', 'segment:manage', 'campaign:manage',
   'lead:read', 'lead:write', 'deal:read', 'deal:write',
-  'order:read', 'order:write', 'product:manage', 'payment:read', 'payment:record', 'payment:refund',
+  'order:read', 'order:write', 'product:manage', 'payment:read', 'payment:record', 'payment:refund', 'invoice:view', 'invoice:issue',
   'conversation:read', 'conversation:reply', 'conversation:manage',
   'task:read', 'task:write',
   'ticket:read', 'ticket:write', 'ticket:manage',
@@ -22,7 +22,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   manager: all.filter((p) => p !== 'settings:manage' && p !== 'compliance:manage' && p !== 'privacy:handle'),
   sales: ['workflow:run', 'contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'deal:write', 'order:read', 'order:write', 'payment:read', 'payment:record', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write', 'agent:approve', 'report:read'],
   support: ['workflow:run', 'contact:read', 'contact:write', 'order:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write', 'agent:approve'],
-  accountant: ['contact:read', 'order:read', 'payment:read', 'payment:record', 'payment:refund', 'ticket:read', 'report:read'],
+  accountant: ['contact:read', 'order:read', 'payment:read', 'payment:record', 'payment:refund', 'invoice:view', 'invoice:issue', 'ticket:read', 'report:read'],
   // Agent AI: thao tác nghiệp vụ, không cấu hình, không xóa, không hoàn tiền.
   agent: ['contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'order:read', 'order:write', 'payment:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write'],
   // Workflow (M18, L01): workflow chạy với quyền của vai trò này, không theo người dựng. Chủ chỉnh được ở màn Vai trò.

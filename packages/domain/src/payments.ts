@@ -9,6 +9,7 @@ import { json } from './json';
 import { paginate, type ListQuery, type Page } from './list';
 import { confirmOrder, paymentStatus, scopedOrder } from './orders';
 import { contactScope, type DataAccess } from './scope';
+import { onOrderFullyPaid, onOrderMoneyReduced } from './invoices';
 
 export const PAYMENT_METHODS = ['cash', 'transfer', 'cod', 'card', 'vnpay', 'other'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
@@ -53,6 +54,10 @@ async function applyPayment(tx: Tx, tenantId: string, order: OrderRow, p: {
       await addTimeline(tx, tenantId, order.contact_id, 'order.confirm_failed', `Đơn ${order.code} đã nhận tiền nhưng chưa xác nhận được: ${e.message}`, actor, order.id);
     }
   }
+  // M12a: thu đủ thì tạo nháp hoá đơn (cửa hàng đã bật); hoàn tiền sau khi đã có hoá đơn thì tạo nháp điều chỉnh giảm
+  const wasPaid = ['paid', 'overpaid'].includes(paymentStatus(Number(order.paid_vnd), Number(order.total_vnd)));
+  if (kind === 'payment' && (status === 'paid' || status === 'overpaid') && !wasPaid) await onOrderFullyPaid(tx, tenantId, order.id, actor);
+  if (kind === 'refund') await onOrderMoneyReduced(tx, tenantId, order.id, { amountVnd: p.amountVnd, reason: p.note ? `Hoàn ${fmt(p.amountVnd)}: ${p.note}` : `Hoàn ${fmt(p.amountVnd)}` }, actor);
   if (status === 'paid' || status === 'overpaid') {
     await tx.updateTable('payment_requests').set({ status: 'paid' }).where('order_id', '=', order.id).where('status', '=', 'pending').execute();
   }

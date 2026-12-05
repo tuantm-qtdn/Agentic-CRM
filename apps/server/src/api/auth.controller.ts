@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { permissionsOf, signDevToken, type Principal } from '@crm/auth';
 import { withSystem, withTenant, type Db } from '@crm/db';
-import { enableTrialAgents, getRole, getUserProfile, industryCatalog, IndustryKey, listMemberships, loadSampleData, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
+import { enableTrialAgents, getRole, saveMyName, getUserProfile, industryCatalog, IndustryKey, listMemberships, loadSampleData, saveGridPref, saveUiPrefs, signupTenant, SignupTenantInput, type GridPref } from '@crm/domain';
 import { ApiDoc, Auth, CONFIG, DB, NoTenant, Public, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
 
@@ -85,6 +85,13 @@ export class AuthController {
       role_name: extra?.roleInfo?.name ?? p.role, branch: extra?.branch ?? null,
       full_name: u?.full_name ?? p.email ?? p.userId, ui_prefs: u?.ui_prefs ?? {}, grid_prefs: u?.grid_prefs ?? {},
     };
+  }
+
+  /** Người dùng tự đặt tên hiển thị (tài khoản mới chỉ có email). */
+  @Put('me/name')
+  @ApiDoc({ summary: 'Đặt tên hiển thị của chính mình', body: z.object({ fullName: z.string() }) })
+  async myName(@Auth() p: Principal, @Body() body: { fullName?: unknown }) {
+    return withTenant(this.db, p.tenantId, (tx) => saveMyName(tx, p.userId, body?.fullName));
   }
 
   /** Lưu theme/giao diện của người dùng (đồng bộ giữa các máy). */

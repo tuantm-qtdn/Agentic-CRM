@@ -10,6 +10,7 @@ import { json } from './json';
 import { captureLead, convertLeadToDeal, setLeadStatus } from './leads';
 import { cancelOrder, completeOrder, confirmOrder, createOrder, shipOrder } from './orders';
 import { receiveBankTransaction, recordPayment } from './payments';
+import { createInvoiceDraft, issueInvoice, updateInvoiceBuyer, type InvoiceIssuer } from './invoices';
 import { createProduct, receiveStock } from './products';
 import { ensureTaskTypes } from './tasks';
 import { createQuote, rejectQuote } from './quotes';
@@ -430,6 +431,36 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     }
   }
 
+  // M12a: bán lẻ, nội thất có vài hoá đơn giả lập đã phát hành, một hoá đơn lỗi, một khách công ty có mã số thuế
+  if (pack.key === 'retail' || pack.key === 'furniture') {
+    const cur = await tx.selectFrom('tenants').select('invoice_settings').where('id', '=', tenantId).executeTakeFirst();
+    if (!cur?.invoice_settings) {
+      await tx.updateTable('tenants').set({ invoice_settings: json({ enabled: true, mode: 'draft', templateCode: '1', series: 'C26TAA', branchSeries: {} }) }).where('id', '=', tenantId).execute();
+    }
+    const orderIds = records.filter((x) => x.table_name === 'orders').map((x) => x.record_id);
+    const paid = orderIds.length ? await tx.selectFrom('orders').select(['id', 'contact_id']).where('id', 'in', orderIds).where('payment_status', '=', 'paid').where('status', '!=', 'cancelled')
+      .orderBy('created_at', 'desc').limit(4).execute() : [];
+    if (paid.length) {
+      const company = rec('companies', newId());
+      await tx.insertInto('companies').values({ tenant_id: tenantId, id: company, name: pack.key === 'retail' ? 'Công ty TNHH Thương mại An Phát (mẫu)' : 'Công ty CP Kiến trúc Nhà Xinh (mẫu)', tax_code: '0312345678', address: '25 Nguyễn Huệ, Q1, TP.HCM', email: 'ketoan@vidu.vn' }).execute();
+      await tx.updateTable('contacts').set({ company_id: company }).where('id', '=', paid[0]!.contact_id).execute();
+      let n = 0;
+      const issuer: InvoiceIssuer = { provider: 'mock', call: async (_a, p) => {
+        if (p.buyer.taxCode === '0000000000') throw new Error('Nhà cung cấp hoá đơn từ chối: mã số thuế người mua không hợp lệ (hoá đơn mẫu)');
+        n++;
+        return { invoiceNo: `9${String(Date.now() % 1_000_000).padStart(6, '0')}${n}`, issuedAt: new Date().toISOString(), lookupCode: `MAU${batchId.slice(0, 6).toUpperCase()}${n}`, taxAuthorityCode: `M1-26-MAU${n}` };
+      } };
+      for (const [i, o] of paid.entries()) {
+        const { invoice } = await createInvoiceDraft(tx, tenantId, o.id, actor);
+        if (i === paid.length - 1 && paid.length > 1) {
+          const name = (await tx.selectFrom('contacts').select('full_name').where('id', '=', o.contact_id).executeTakeFirstOrThrow()).full_name;
+          await updateInvoiceBuyer(tx, tenantId, invoice.id, { type: 'company', name, companyName: 'Công ty mẫu nhập sai mã số thuế', taxCode: '0000000000' }, actor);
+        }
+        await issueInvoice(tx, tenantId, invoice.id, actor, issuer);
+      }
+    }
+  }
+
   // Hai khoản tiền về chưa khớp đơn nào để kế toán tập đối soát (nội dung không có mã đơn)
   const productIds = Object.values(product).map((p) => p.id);
   const prices = productIds.length ? (await tx.selectFrom('products').select('price_vnd').where('id', 'in', productIds).execute()).map((p) => Number(p.price_vnd)).filter((v) => v > 0) : [];
@@ -586,6 +617,16 @@ export async function clearSampleData(tx: Tx, tenantId: string, expectedTotal: n
   if (bankIds.length) {
     await tx.updateTable('bank_transactions').set({ status: 'ignored', note: 'Giao dịch mẫu, đã xóa cùng dữ liệu mẫu', resolved_at: new Date() })
       .where('tenant_id', '=', tenantId).where('id', 'in', bankIds).where('status', '=', 'unmatched').execute();
+  }
+  // Hoá đơn không xoá được: hoá đơn của đơn mẫu chuyển Đã huỷ; công ty mẫu xoá sau khi khách mẫu đã xoá
+  if (plan.ids.orders.size) {
+    await tx.updateTable('invoices').set({ status: 'cancelled', reason: 'Hoá đơn mẫu, đã xóa cùng dữ liệu mẫu', updated_at: new Date() })
+      .where('tenant_id', '=', tenantId).where('order_id', 'in', [...plan.ids.orders]).where('status', '!=', 'cancelled').execute();
+  }
+  const companyIds = (await tx.selectFrom('sample_records').select('record_id').where('tenant_id', '=', tenantId).where('batch_id', '=', preview.batchId).where('table_name', '=', 'companies').execute()).map((x) => x.record_id);
+  if (companyIds.length) {
+    await tx.updateTable('contacts').set({ company_id: null }).where('tenant_id', '=', tenantId).where('company_id', 'in', companyIds).execute();
+    await tx.deleteFrom('companies').where('tenant_id', '=', tenantId).where('id', 'in', companyIds).execute();
   }
   // Nhân viên, chi nhánh mẫu: gỡ khỏi dữ liệu thật rồi xóa
   if (plan.users.length || plan.branches.length) {

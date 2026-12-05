@@ -9,6 +9,7 @@ export * from './adapters/generic';
 export * from './adapters/messaging';
 export * from './adapters/messaging-more';
 export * from './adapters/commerce';
+export * from './adapters/invoice';
 
 import { IntegrationRegistry } from './registry';
 import { MockEmail, MockMessaging, MockPayment, MockSms, MockVoice } from './adapters/mock';
@@ -19,6 +20,7 @@ import { GenericHttpSms, GenericWebhookVoice, SmtpEmail } from './adapters/gener
 import { MessengerMessaging, WebchatMessaging, ZaloOaMessaging } from './adapters/messaging';
 import { InstagramMessaging, TelegramMessaging, WhatsAppMessaging } from './adapters/messaging-more';
 import { MockMarketplace, ShopeeMarketplace, TiktokShopMarketplace } from './adapters/commerce';
+import { MockInvoice, VnptInvoice } from './adapters/invoice';
 
 /** Registry mặc định với toàn bộ adapter có trong MVP. */
 export function createDefaultRegistry(): IntegrationRegistry {
@@ -47,5 +49,7 @@ export function createDefaultRegistry(): IntegrationRegistry {
     .register(new MockMarketplace('shopee'))
     .register(new MockMarketplace('tiktok_shop'))
     .register(new ShopeeMarketplace())
-    .register(new TiktokShopMarketplace());
+    .register(new TiktokShopMarketplace())
+    .register(new MockInvoice())
+    .register(new VnptInvoice());
 }

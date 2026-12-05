@@ -16,3 +16,4 @@ export * from './customer-notify';
 export * from './sms-sender';
 export * from './email-sender';
 export * from './marketplace-sync';
+export * from './invoice-issuer';

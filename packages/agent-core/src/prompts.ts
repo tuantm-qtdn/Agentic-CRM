@@ -95,7 +95,7 @@ export function taskDraftPrompt(nowVn: string): string {
     'Quy ước giờ: "3h chiều" = 15:00, "sáng mai" không nói giờ = 09:00, "chiều" không nói giờ = 14:00, chỉ nói ngày thì 09:00. Không nói thời gian thì dueAt = null.',
     'type là một trong: call (gọi điện), message (nhắn tin), meeting (gặp khách), send_quote (gửi báo giá), delivery (giao hàng, lắp đặt), after_sale (chăm sóc sau bán), hoặc null.',
     'Chỉ trả về một JSON duy nhất dạng:',
-    '{"title": "<việc cần làm, ngắn gọn>", "customer": "<tên khách hoặc null>", "phone": "<SĐT hoặc null>", "dueAt": "<YYYY-MM-DDTHH:mm+07:00 hoặc null>",',
+    '{"title": "<việc cần làm, ngắn gọn, KHÔNG kèm giờ hạn và độ gấp vì đã tách ra dueAt, priority>", "customer": "<tên khách hoặc null>", "phone": "<SĐT hoặc null>", "dueAt": "<YYYY-MM-DDTHH:mm+07:00 hoặc null>",',
     ' "type": "<mã loại hoặc null>", "priority": "<low|normal|high|urgent>", "assignee": "<tên người được giao hoặc null>"}',
   ].join('\n');
 }

@@ -63,11 +63,13 @@ export function triggerFromEvent(topic: string, data: Record<string, any>): { ki
     case Topics.OrderCreated: return { kinds: ['order.created'], subject: { type: 'order', id: data.orderId, contactId: data.contactId ?? null } };
     // Chỉ chạy khi đơn đã thu đủ (thanh toán nhiều lần thì lần cuối mới kích hoạt)
     case Topics.PaymentSucceeded: return data.fullyPaid === false ? null : { kinds: ['order.paid'], subject: { type: 'order', id: data.orderId, contactId: data.contactId ?? null } };
+    // M12a: chỉ hoá đơn gốc (không chạy lại khi điều chỉnh, thay thế)
+    case Topics.InvoiceIssued: return data.kind !== 'original' ? null : { kinds: ['invoice.issued'], subject: { type: 'order', id: data.orderId, contactId: data.contactId ?? null } };
     case Topics.MessageReceived: return { kinds: ['message.received'], subject: { type: 'conversation', id: data.conversationId, contactId: data.contactId } };
     default: return null;
   }
 }
-export const TRIGGER_TOPICS = [Topics.ContactChanged, Topics.LeadCreated, Topics.DealStageChanged, Topics.OrderCreated, Topics.PaymentSucceeded, Topics.MessageReceived];
+export const TRIGGER_TOPICS = [Topics.ContactChanged, Topics.LeadCreated, Topics.DealStageChanged, Topics.OrderCreated, Topics.PaymentSucceeded, Topics.InvoiceIssued, Topics.MessageReceived];
 
 /** Lọc thêm theo cấu hình trigger (nhãn, nguồn, giai đoạn, kênh). */
 function triggerMatches(t: TriggerConfig, data: Record<string, any>) {
