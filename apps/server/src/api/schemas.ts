@@ -11,7 +11,7 @@ const uuid = z.string().uuid();
 export const ContactRow = z.object({
   id: uuid, full_name: z.string(), phone: z.string().nullable(), email: z.string().nullable(), tags: z.array(z.string()),
   owner_id: uuid.nullable(), branch_id: uuid.nullable(), created_at: ts, updated_at: ts, owner_name: z.string().nullable(),
-  custom: z.record(z.string(), z.unknown()),
+  custom: z.record(z.string(), z.unknown()), is_sample: z.boolean().optional(),
   source: z.string().nullable(), company_id: uuid.nullable(), company_name: z.string().nullable(),
   birthday: z.string().nullable(), gender: z.string().nullable(), address: z.string().nullable(),
 });

@@ -29,6 +29,8 @@ export const CommerceSettings = z.object({
   storeAddress: z.string().max(300).default(''),
   storePhone: z.string().max(30).default(''),
   taxCode: z.string().max(20).default(''),
+  /** Số chữ số thập phân của số lượng theo đơn vị tính (khoá viết thường), ví dụ { md: 2, 'm²': 2 }; đơn vị khác dùng 0 */
+  quantityDecimals: z.record(z.string().max(30), z.number().int().min(0).max(3)).default({}),
 });
 export type CommerceSettings = z.infer<typeof CommerceSettings>;
 
@@ -49,14 +51,47 @@ export const CommerceSettingsPatch = z.object({
   storeAddress: z.string().trim().max(300).optional(),
   storePhone: z.string().trim().max(30).optional(),
   taxCode: z.string().trim().max(20).optional(),
+  quantityDecimals: z.record(z.string().trim().min(1).max(30), z.number().int().min(0).max(3)).optional(),
 });
 export async function updateCommerceSettings(tx: Tx, tenantId: string, raw: unknown, actor: Actor) {
   const patch = CommerceSettingsPatch.parse(raw);
+  if (patch.quantityDecimals) patch.quantityDecimals = normalizeUnitDecimals(patch.quantityDecimals);
   const cur = await getCommerceSettings(tx);
   const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
   await tx.updateTable('tenants').set({ commerce_settings: json(next) }).where('id', '=', tenantId).execute();
   await audit(tx, tenantId, actor, 'commerce.settings', 'tenant', tenantId, cur, next);
   return next;
+}
+
+// ===== Số lượng lẻ theo đơn vị tính =====
+
+const unitKey = (u: string | null | undefined) => (u ?? '').trim().toLowerCase();
+
+/** Chuẩn hoá khoá đơn vị (viết thường, bỏ khoảng trắng), bỏ các đơn vị 0 chữ số vì đó là mặc định */
+export function normalizeUnitDecimals(m: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(m)) if (unitKey(k) && v > 0) out[unitKey(k)] = v;
+  return out;
+}
+
+export function quantityDecimalsFor(settings: Pick<CommerceSettings, 'quantityDecimals'>, unit: string | null | undefined): number {
+  return settings.quantityDecimals[unitKey(unit)] ?? 0;
+}
+
+/**
+ * Kiểm tra số lượng theo đơn vị tính: đơn vị không cấu hình thì phải là số nguyên;
+ * sản phẩm theo dõi tồn kho luôn là số nguyên (tồn kho đếm theo cái).
+ */
+export function checkQuantity(settings: Pick<CommerceSettings, 'quantityDecimals'>, p: { name: string; unit: string | null; track_stock?: boolean }, quantity: number) {
+  const d = p.track_stock ? 0 : quantityDecimalsFor(settings, p.unit);
+  if (!(quantity > 0)) throw invalid(`Số lượng "${p.name}" phải lớn hơn 0`);
+  const scaled = quantity * 10 ** d;
+  if (Math.abs(scaled - Math.round(scaled)) > 1e-6) {
+    throw invalid(d === 0
+      ? `Số lượng "${p.name}" (${p.unit ?? 'đơn vị'}) phải là số nguyên`
+      : `Số lượng "${p.name}" chỉ được tối đa ${d} chữ số thập phân (${p.unit})`);
+  }
+  return Math.round(scaled) / 10 ** d;
 }
 
 // ===== Danh mục sản phẩm =====

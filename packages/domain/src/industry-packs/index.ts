@@ -7,6 +7,7 @@ import { spa } from './spa';
 import { IndustryPack, type IndustryKey } from './types';
 
 export * from './types';
+export { SAMPLES, SAMPLE_NAMES, type SampleFile } from './samples';
 
 const templateKeys = new Set(WORKFLOW_TEMPLATES.map((t) => t.key));
 

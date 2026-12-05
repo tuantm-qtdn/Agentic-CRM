@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, migrate, seedDemo, withTenant, DEMO_TENANT_ID, type Db } from '@crm/db';
-import { recordInbound } from '@crm/domain';
+import { recordInbound, requestReply } from '@crm/domain';
 import { InMemoryEventBus } from '@crm/kafka';
 import { createLogger } from '@crm/observability';
 import { salesDemoScript, startRoles } from '../src';
@@ -44,5 +44,25 @@ describe.skipIf(!url)('luồng đầu-cuối: tin Zalo → agent → gửi trả
     expect(out?.text).toContain('265.000đ');
     const run = await withTenant(db, DEMO_TENANT_ID, (tx) => tx.selectFrom('agent_runs').selectAll().where('agent_key', '=', 'sales_chat').orderBy('started_at', 'desc').executeTakeFirstOrThrow());
     expect(run.status).toBe('completed');
+  }, 30_000);
+
+  it('khách mẫu: tin trả lời không gửi ra ngoài (S02)', async () => {
+    const extId = `mau-${Date.now()}`;
+    const { conversationId } = await withTenant(db, DEMO_TENANT_ID, (tx) => recordInbound(tx, DEMO_TENANT_ID, { channel: 'zalo', externalUserId: extId, externalMessageId: `m-${extId}`, text: 'xin chào' }));
+    const owner = await withTenant(db, DEMO_TENANT_ID, async (tx) => {
+      const c = await tx.selectFrom('conversations').select('contact_id').where('id', '=', conversationId).executeTakeFirstOrThrow();
+      await tx.insertInto('sample_records').values({ tenant_id: DEMO_TENANT_ID, batch_id: crypto.randomUUID(), table_name: 'contacts', record_id: c.contact_id }).execute();
+      await tx.updateTable('conversations').set({ mode: 'human' }).where('id', '=', conversationId).execute();
+      return (await tx.selectFrom('users').select('id').where('role', '=', 'owner').executeTakeFirstOrThrow()).id;
+    });
+    const { messageId } = await withTenant(db, DEMO_TENANT_ID, (tx) => requestReply(tx, DEMO_TENANT_ID, conversationId, 'Dạ shop chào chị', { type: 'user', id: owner }));
+    let m: { status: string; error?: string | null } | undefined;
+    for (let i = 0; i < 200 && m?.status !== 'failed'; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      m = await withTenant(db, DEMO_TENANT_ID, (tx) => tx.selectFrom('messages').select(['status', 'error']).where('id', '=', messageId).executeTakeFirst());
+    }
+    expect(m?.status).toBe('failed');
+    expect(m?.error).toMatch(/Khách mẫu/);
+    await withTenant(db, DEMO_TENANT_ID, (tx) => tx.deleteFrom('sample_records').where('table_name', '=', 'contacts').where('batch_id', 'is not', null).execute());
   }, 30_000);
 });

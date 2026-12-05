@@ -53,7 +53,7 @@ export function buildSalesTools(db: Db, integrations: IntegrationRegistry, scope
       parameters: {
         type: 'object',
         properties: {
-          items: { type: 'array', items: { type: 'object', properties: { productId: { type: 'string' }, quantity: { type: 'integer', minimum: 1 } }, required: ['productId', 'quantity'] } },
+          items: { type: 'array', items: { type: 'object', properties: { productId: { type: 'string' }, quantity: { type: 'number', exclusiveMinimum: 0, description: 'Số lượng; được lẻ nếu đơn vị tính cho phép (3.2 md)' } }, required: ['productId', 'quantity'] } },
           recipientName: { type: 'string' }, recipientPhone: { type: 'string' }, shipAddress: { type: 'string' },
           note: { type: 'string', description: 'Ghi chú của khách (giờ giao, gói quà...)' },
           cod: { type: 'boolean', description: 'Khách muốn trả tiền khi nhận hàng' },

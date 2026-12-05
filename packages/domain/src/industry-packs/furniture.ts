@@ -315,5 +315,13 @@ export const furniture: IndustryPackFile = {
     "ty_le_khao_sat_ra_hop_dong",
     "cong_no_theo_dot",
     "cong_trinh_theo_buoc"
-  ]
+  ],
+  "quantityDecimals": {
+    "default": 0,
+    "byUnit": {
+      "md": 2,
+      "m²": 2
+    },
+    "note": "Cấu hình số chữ số thập phân của số lượng theo đơn vị tính (anh Tuấn chốt 05/12). DB lưu numeric(14,3); giao diện, API và báo giá làm tròn theo cấu hình."
+  }
 };

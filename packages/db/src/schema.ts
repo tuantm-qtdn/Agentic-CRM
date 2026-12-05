@@ -176,6 +176,9 @@ export interface AttachmentBlobsTable { tenant_id: string; key: string; data: Bu
 export interface AuditLogsTable extends TenantScoped { actor_type: string; actor_id: string; action: string; entity: string; entity_id: string | null; before: Json | null; after: Json | null; at: Generated<Date> }
 export interface AgentConfigsTable extends TenantScoped { agent_key: string; autonomy: Generated<string>; persona: Generated<string>; settings: Generated<Json> }
 export interface KnowledgeDocsTable extends TenantScoped { title: string; content: string; created_at: Generated<Date>; is_template: Generated<boolean> }
+/** Dữ liệu mẫu (migration 021). */
+export interface SampleBatchesTable extends TenantScoped { industry: string; counts: Generated<Json>; created_by: string | null; created_at: Generated<Date>; cleared_by: string | null; cleared_at: TsOpt }
+export interface SampleRecordsTable { tenant_id: string; batch_id: string; table_name: string; record_id: string }
 /** Gói ngành đã áp (migration 020). */
 export interface IndustryPackApplicationsTable extends TenantScoped { industry: string; version: number; added: Generated<Json>; applied_by: string | null; applied_at: Generated<Date> }
 export interface AgentRunsTable extends TenantScoped { agent_key: string; trigger: string; status: Generated<string>; input: Generated<Json>; output: Json | null; tokens_in: Generated<number>; tokens_out: Generated<number>; provider: string | null; started_at: Generated<Date>; finished_at: Ts | null }
@@ -193,6 +196,8 @@ export interface ProcessedEventsTable { tenant_id: string; consumer: string; eve
 export interface Database {
   tenants: TenantsTable;
   industry_pack_applications: IndustryPackApplicationsTable;
+  sample_batches: SampleBatchesTable;
+  sample_records: SampleRecordsTable;
   accounts: AccountsTable;
   service_keys: ServiceKeysTable;
   branches: BranchesTable;

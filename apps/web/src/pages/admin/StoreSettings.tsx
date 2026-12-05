@@ -6,6 +6,7 @@ import { useAuth } from '../../auth'
 import { PageTitle } from '../../components/common'
 import { d } from '../../format'
 import { useLoad } from '../../useLoad'
+import { SampleCard } from '../../sample'
 
 const DAYS = [['mon', 'Thứ 2'], ['tue', 'Thứ 3'], ['wed', 'Thứ 4'], ['thu', 'Thứ 5'], ['fri', 'Thứ 6'], ['sat', 'Thứ 7'], ['sun', 'Chủ nhật']] as const
 type Day = (typeof DAYS)[number][0]
@@ -88,6 +89,7 @@ export default function StoreSettings() {
           <Form.Item name="address" label="Địa chỉ"><Input.TextArea rows={2} maxLength={300} /></Form.Item>
         </Card>
         <IndustryCard />
+        <SampleCard />
         <Card size="small" title="Hồ sơ khách" style={{ marginBottom: 16 }}>
           <Form.Item name="autoMergeDuplicates" valuePropName="checked" style={{ marginBottom: 4 }}
             extra="Bật: hồ sơ trùng số điện thoại hoặc email được gộp tự động khi quét lúc 2 giờ sáng (giữ hồ sơ tạo trước, hoàn tác được trong 7 ngày). Tắt: mọi cặp trùng chờ quản lý duyệt ở màn Gộp hồ sơ trùng.">

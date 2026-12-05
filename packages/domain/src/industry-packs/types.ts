@@ -45,10 +45,16 @@ export const IndustryPack = z.object({
   reports: z.array(z.string()),
   /** Ghi chú riêng tư và quy tắc cho AI (phòng khám: không chẩn đoán, không khuyên thuốc) */
   privacy: z.object({ note: z.string(), aiRule: z.string() }).optional(),
-  /** Bất động sản: giữ chỗ căn, lô có hạn (Q2), dùng ở bước gói bất động sản */
   /** Bất động sản: khách đã có sale phụ trách trong N ngày thì lead trùng giao thẳng cho sale đó */
   leadOwnershipProtection: z.object({ enabled: z.boolean(), days: z.number().int().positive(), note: z.string() }).optional(),
+  /** Bất động sản: giữ chỗ căn, lô có hạn (Q2), dùng ở bước gói bất động sản */
   unitHold: z.object({ defaultHoldHours: z.number().int().positive(), maxHoldsPerSales: z.number().int().positive(), autoReleaseOnExpire: z.boolean() }).optional(),
+  /** Số chữ số thập phân của số lượng theo đơn vị tính (nội thất: md, m² lấy 2 chữ số); áp vào cấu hình bán hàng */
+  quantityDecimals: z.object({
+    default: z.literal(0),
+    byUnit: z.record(z.string().min(1).max(30), z.number().int().min(0).max(3)),
+    note: z.string().optional(),
+  }).optional(),
 });
 export type IndustryPack = z.infer<typeof IndustryPack>;
 /** Kiểu cho tệp gói viết tay (kiểm chặt bằng `IndustryPack.parse` khi nạp). */

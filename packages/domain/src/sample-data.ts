@@ -1,0 +1,492 @@
+import { createEvent, Topics, type Actor } from '@crm/contracts';
+import { newId, sql, type Tx } from '@crm/db';
+import { enqueue } from '@crm/kafka';
+import { audit } from './audit';
+import { createContact } from './contacts';
+import { createDeal, moveDealStage, setDealItems } from './deals';
+import { invalid } from './errors';
+import { industryPack, SAMPLE_NAMES, SAMPLES, type SampleFile } from './industry-packs';
+import { json } from './json';
+import { captureLead, convertLeadToDeal, setLeadStatus } from './leads';
+import { cancelOrder, completeOrder, confirmOrder, createOrder, shipOrder } from './orders';
+import { recordPayment } from './payments';
+import { createProduct, receiveStock } from './products';
+import { createQuote, rejectQuote } from './quotes';
+import { removeVietnameseTones } from './phone';
+
+/** S06: cửa hàng đã có hơn mốc này khách thật thì không cho nạp mẫu (cấu hình hệ thống, Q5). */
+export const SAMPLE_MAX_REAL_CONTACTS = Number(process.env.SAMPLE_MAX_REAL_CONTACTS ?? 50);
+
+/** Bảng có bản ghi gốc của bộ mẫu. Khi xóa, mọi dòng trỏ tới các bản ghi này (theo cột *_id) cũng bị xóa (S03). */
+const PARENTS = {
+  contacts: 'contact_id', leads: 'lead_id', deals: 'deal_id', orders: 'order_id', quotes: 'quote_id', conversations: 'conversation_id', products: 'product_id', tasks: 'task_id',
+} as const;
+type Parent = keyof typeof PARENTS;
+/** Kiểu thực thể trong cặp cột (entity, entity_id), (ref_type, ref_id), (subject_type, subject_id). */
+const ENTITY_OF: Record<string, Parent> = {
+  contact: 'contacts', lead: 'leads', deal: 'deals', order: 'orders', quote: 'quotes', conversation: 'conversations', product: 'products', task: 'tasks',
+};
+/** Không xóa nhật ký (thao tác, truy cập dữ liệu) và hạ tầng sự kiện. */
+const KEEP = new Set(['audit_logs', 'data_access_logs', 'data_subject_requests', 'outbox', 'processed_events', 'sample_batches', 'sample_records', 'tenants']);
+/** Cột trỏ tới nhân viên: khi xóa nhân viên mẫu thì bỏ trống (hoặc về chủ cửa hàng nếu cột bắt buộc). */
+const USER_COLS = ['owner_id', 'assignee_id', 'user_id', 'created_by', 'sender_id', 'closed_by', 'decided_by', 'leader_id', 'assignee_user_id', 'last_user_id', 'handover_to', 'invited_by', 'recorded_by', 'uploaded_by', 'published_by', 'resolved_by', 'merged_by'];
+
+// ---------- Trạng thái ----------
+
+/** Bộ mẫu đang có (nếu có), số bản ghi theo loại, có nạp được không (S04, S06). */
+export async function sampleStatus(tx: Tx, tenantId: string) {
+  const batch = await tx.selectFrom('sample_batches').selectAll().where('tenant_id', '=', tenantId).where('cleared_at', 'is', null).executeTakeFirst();
+  const counts = batch ? Object.fromEntries((await tx.selectFrom('sample_records').select(['table_name', sql<number>`count(*)::int`.as('n')])
+    .where('tenant_id', '=', tenantId).where('batch_id', '=', batch.id).groupBy('table_name').execute()).map((r) => [r.table_name, r.n])) : {};
+  const realContacts = Number((await sql<{ n: number }>`select count(*)::int as n from contacts c where c.tenant_id = ${tenantId} and c.deleted_at is null
+    and not exists (select 1 from sample_records s where s.tenant_id = c.tenant_id and s.table_name = 'contacts' and s.record_id = c.id)`.execute(tx)).rows[0]?.n ?? 0);
+  const tooMany = realContacts > SAMPLE_MAX_REAL_CONTACTS;
+  return {
+    active: batch ? { id: batch.id, industry: batch.industry, createdAt: batch.created_at, counts } : null,
+    realContacts, maxRealContacts: SAMPLE_MAX_REAL_CONTACTS,
+    canLoad: !batch && !tooMany,
+    reason: batch ? 'Cửa hàng đang có dữ liệu mẫu' : tooMany ? `Cửa hàng đã có hơn ${SAMPLE_MAX_REAL_CONTACTS} khách thật` : null,
+  };
+}
+
+/** Mã các bản ghi mẫu của một bảng (để gắn nhãn "Mẫu" trên danh sách). */
+export async function sampleIds(tx: Tx, tenantId: string, table: string, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await tx.selectFrom('sample_records').select('record_id').where('tenant_id', '=', tenantId).where('table_name', '=', table).where('record_id', 'in', ids).execute();
+  return new Set(rows.map((r) => r.record_id));
+}
+
+/** Khách có phải khách mẫu không: dùng để chặn mọi lệnh gửi ra ngoài (S02). */
+export async function isSampleContact(tx: Tx, tenantId: string, contactId: string | null | undefined) {
+  if (!contactId) return false;
+  return !!(await tx.selectFrom('sample_records').select('record_id').where('tenant_id', '=', tenantId).where('table_name', '=', 'contacts').where('record_id', '=', contactId).executeTakeFirst());
+}
+
+// ---------- Nạp ----------
+
+/** Ngẫu nhiên có hạt giống cố định: mỗi lần nạp ra cùng một bộ. */
+function rng(seed: number) {
+  let a = seed >>> 0;
+  const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return { next, int: (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1)), pick: <T>(xs: readonly T[]) => xs[Math.floor(next() * xs.length)]! };
+}
+
+/** Giờ địa phương của cửa hàng (+07:00) cho `day` ngày so với hôm nay, lúc `time`. */
+function at(day: number, time = '09:00', base = new Date()) {
+  const vn = new Date(base.getTime() + 7 * 3600_000);
+  const [h, m] = time.split(':').map(Number);
+  return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate() + day, h! - 7, m!));
+}
+
+const GENDER: Record<string, 'male' | 'female' | 'other'> = { f: 'female', m: 'male', female: 'female', male: 'male' };
+const ROLES = new Set(['manager', 'sales', 'support', 'accountant']);
+
+/**
+ * Nạp bộ dữ liệu mẫu của ngành cửa hàng (S01–S06). Chỉ gọi khi chưa có bộ mẫu và cửa hàng chưa dùng thật nhiều.
+ * Dùng chính các hàm nghiệp vụ (giá, tồn kho, tổng tiền tính từ DB như dữ liệu thật), rồi lùi ngày tạo theo `day` của tệp mẫu.
+ * Ghi mọi bản ghi gốc vào sample_records để gắn nhãn và xóa sạch.
+ */
+export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
+  const status = await sampleStatus(tx, tenantId);
+  if (!status.canLoad) throw invalid(`Không nạp được dữ liệu mẫu: ${status.reason}`);
+  const t = await tx.selectFrom('tenants').select(['industry']).where('id', '=', tenantId).executeTakeFirstOrThrow();
+  const pack = industryPack(t.industry);
+  const s: SampleFile = SAMPLES[pack.key];
+  const r = rng(20261205 + pack.key.length);
+  const batchId = newId();
+  await tx.insertInto('sample_batches').values({ tenant_id: tenantId, id: batchId, industry: pack.key, created_by: actor.id }).execute();
+  const records: { table_name: string; record_id: string }[] = [];
+  const rec = (table: string, id: string) => { records.push({ table_name: table, record_id: id }); return id; };
+
+  // Chi nhánh, nhân viên mẫu (không có tài khoản đăng nhập, email @example.vn)
+  const branch: Record<string, string> = {};
+  for (const b of s.branches) {
+    branch[b.ref] = rec('branches', newId());
+    await tx.insertInto('branches').values({ tenant_id: tenantId, id: branch[b.ref]!, name: b.name }).execute();
+  }
+  const firstBranch = Object.values(branch)[0] ?? null;
+  const user: Record<string, string> = {};
+  const usedEmails = new Set<string>();
+  for (const u of s.users) {
+    let email = `${removeVietnameseTones(u.fullName).toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '')}@example.vn`;
+    while (usedEmails.has(email)) email = email.replace('@', '1@');
+    usedEmails.add(email);
+    user[u.ref] = rec('users', newId());
+    await tx.insertInto('users').values({
+      tenant_id: tenantId, id: user[u.ref]!, email, full_name: u.fullName, role: ROLES.has(u.role) ? u.role : 'sales',
+      branch_id: u.branch ? branch[u.branch] ?? null : null, external_id: null, status: 'active',
+    }).execute();
+  }
+  const uid = (ref?: string | null) => (ref ? user[ref] : undefined);
+
+  // Sản phẩm: danh sách viết tay hoặc quy tắc sinh (bất động sản: mỗi căn là một sản phẩm tồn 1)
+  const cats = new Map((await tx.selectFrom('product_categories').select(['id', 'name']).where('tenant_id', '=', tenantId).execute()).map((c) => [c.name, c.id]));
+  const product: Record<string, { id: string; trackStock: boolean }> = {};
+  const addProduct = async (p: { sku: string; name: string; category: string; unit: string; priceVnd: number; costVnd?: number | null; trackStock: boolean; description?: string; stock: Record<string, number> }) => {
+    const row = await createProduct(tx, tenantId, {
+      sku: p.sku, name: p.name, priceVnd: p.priceVnd, costVnd: p.costVnd ?? null, unit: p.unit, categoryId: cats.get(p.category) ?? null,
+      trackStock: p.trackStock, description: p.description ?? null,
+    }, actor, { branchId: firstBranch });
+    product[p.sku] = { id: rec('products', row.id), trackStock: p.trackStock };
+    if (p.trackStock) for (const [b, qty] of Object.entries(p.stock)) if (qty > 0 && branch[b]) await receiveStock(tx, tenantId, { productId: row.id, branchId: branch[b], quantity: qty, reason: 'Tồn đầu (dữ liệu mẫu)' }, actor, 'opening');
+  };
+  for (const p of s.products ?? []) {
+    const extra = [p.durationMin ? `Thời lượng ${p.durationMin} phút` : '', p.sessions ? `Gói ${p.sessions} buổi` : ''].filter(Boolean).join('. ');
+    await addProduct({ ...p, trackStock: p.trackStock ?? !!p.stock, description: extra || undefined, stock: p.stock ?? {} });
+  }
+  if (s.productsGenerator) {
+    const g = s.productsGenerator;
+    for (const pj of g.projects) for (const block of pj.blocks) for (const floor of pj.floors) for (const u of pj.unitsPerFloor) {
+      const sku = g.skuPattern.replace('{code}', pj.code).replace('{block}', block).replace('{floor2}', String(floor).padStart(2, '0')).replace('{no}', u.no);
+      const price = Math.round(pj.pricePerM2Vnd * u.areaM2 * (1 + 0.005 * floor) * (g.directionFactor[u.direction] ?? 1) / 1_000_000) * 1_000_000;
+      const name = g.namePattern.replace('{sku}', sku).replace('{type}', u.type).replace('{area}', String(u.areaM2)).replace('{areaM2}', String(u.areaM2))
+        .replace('{direction}', u.direction).replace('{floor}', String(floor)).replace('{no}', u.no).replace('{code}', pj.code).replace('{project}', pj.category).replace('{block}', block);
+      // Mỗi căn tồn 1, nằm ở văn phòng bán căn đó (theo đơn mẫu), còn lại ở văn phòng đầu
+      const office = (s.orders ?? []).find((o) => o.items.some((i) => i.sku === sku))?.branch ?? Object.keys(branch)[0]!;
+      await addProduct({ sku, name, category: pj.category, unit: 'căn', priceVnd: price, trackStock: true, stock: { [office]: 1 },
+        description: `${pj.category}, block ${block}, tầng ${floor}, ${u.type}, ${u.areaM2} m², hướng ${u.direction}` });
+    }
+  }
+
+  // Khách: viết tay ("có câu chuyện") rồi sinh thêm cho đủ contactCount, SĐT đầu 0100 (không thuộc nhà mạng nào)
+  const contact: Record<string, string> = {};
+  const contactCreated: { id: string; day: number }[] = [];
+  const city = (b?: string) => s.branches.find((x) => x.ref === b)?.city ?? s.branches[0]?.city ?? 'hcm';
+  const addContact = async (c: { fullName: string; gender?: string; phone?: string; email?: string; branch?: string; owner?: string | null; custom?: Record<string, unknown>; address?: string; tags?: string[] }, day: number) => {
+    const row = await createContact(tx, tenantId, {
+      fullName: c.fullName, phone: c.phone, email: c.email, gender: c.gender ? GENDER[c.gender] : undefined, custom: c.custom, address: c.address, tags: c.tags,
+    }, actor, { branchId: c.branch ? branch[c.branch] ?? firstBranch : firstBranch, skipRequired: true });
+    if (c.owner && uid(c.owner)) await tx.updateTable('contacts').set({ owner_id: uid(c.owner)! }).where('id', '=', row.id).execute();
+    contactCreated.push({ id: row.id, day });
+    return rec('contacts', row.id);
+  };
+  for (const c of s.contacts) contact[c.ref] = await addContact({ ...c, tags: c.note ? ['Khách quen'] : undefined }, -r.int(30, 180));
+  const share = (SAMPLE_NAMES.distribution.femaleShare as Record<string, number>)[pack.key] ?? 0.6;
+  const generated: string[] = [];
+  let phoneNo = 500;
+  for (let i = s.contacts.length; i < s.contactCount; i++) {
+    const female = r.next() < share;
+    const pool = female ? SAMPLE_NAMES.female : SAMPLE_NAMES.male;
+    const fullName = `${r.pick(SAMPLE_NAMES.familyNames)} ${r.pick(pool.middle)} ${r.pick(pool.given)}`;
+    const b = r.pick(Object.keys(branch));
+    const addr = (SAMPLE_NAMES.addresses as Record<string, { streets: readonly string[]; districts: readonly string[] }>)[city(b)] ?? SAMPLE_NAMES.addresses.hcm;
+    const phone = `0100${String(phoneNo++).padStart(6, '0')}`;
+    generated.push(await addContact({ fullName, gender: female ? 'f' : 'm', phone, branch: b, address: `${r.int(1, 399)} ${r.pick(addr.streets)}, ${r.pick(addr.districts)}` }, -r.int(1, 180)));
+  }
+  // Cặp trùng để thử gộp (M2): cùng SĐT, tên viết khác
+  for (let i = 0; i < Math.min(SAMPLE_NAMES.distribution.duplicatePairs, generated.length); i++) {
+    const src = await tx.selectFrom('contacts').select(['full_name', 'phone']).where('id', '=', generated[i]!).executeTakeFirstOrThrow();
+    await addContact({ fullName: removeVietnameseTones(src.full_name), phone: src.phone ?? undefined }, -r.int(1, 30));
+  }
+
+  // Lead
+  const lead: Record<string, string> = {};
+  const leadContact: Record<string, string> = {};
+  for (const l of s.leads ?? []) {
+    const cid = l.contact ? contact[l.contact] : l.newContact ? await addContact({ ...l.newContact }, l.day) : undefined;
+    if (!cid) continue;
+    const res = await captureLead(tx, tenantId, { contactId: cid, source: l.source, need: l.need, estimatedValueVnd: l.estimatedValueVnd ?? undefined, ownerId: uid(l.owner) }, actor);
+    lead[l.ref] = rec('leads', res.lead.id);
+    leadContact[l.ref] = cid;
+    if (l.status === 'contacted' || l.status === 'working') await setLeadStatus(tx, tenantId, res.lead.id, { status: 'working' }, actor);
+    // Lead chưa có cột trường riêng: ghi các thông tin ngành vào nhu cầu
+    const extra = l.custom ? Object.entries(l.custom).map(([k, v]) => `${pack.customFields.find((f) => f.key === k)?.label ?? k}: ${Array.isArray(v) ? v.join(', ') : v === true ? 'có' : v === false ? 'không' : v}`).join('; ') : '';
+    const created = l.firstContactOverdue ? new Date(at(l.day, l.time).getTime() - 6 * 3600_000) : at(l.day, l.time);
+    await tx.updateTable('leads').set({
+      created_at: created, ...(extra ? { need: [l.need, extra].filter(Boolean).join('. ') } : {}),
+      ...(l.firstContactOverdue ? { first_contact_due_at: new Date(created.getTime() + 3600_000), first_contacted_at: null } : {}),
+    }).where('id', '=', res.lead.id).execute();
+  }
+
+  // Cơ hội: giá trị lấy từ sản phẩm (không ghi số tay khi có sản phẩm)
+  const pipeline = await tx.selectFrom('pipelines').select('id').where('tenant_id', '=', tenantId).orderBy('position').executeTakeFirstOrThrow();
+  const stages = await tx.selectFrom('pipeline_stages').select(['id', 'name', 'is_won', 'is_lost']).where('pipeline_id', '=', pipeline.id).execute();
+  const lostReason = await tx.selectFrom('sales_reasons').select('id').where('tenant_id', '=', tenantId).where('kind', '=', 'deal_lost').where('needs_note', '=', false).orderBy('position').executeTakeFirst();
+  const deal: Record<string, string> = {};
+  for (const d of s.deals ?? []) {
+    const cid = d.contact ? contact[d.contact] : d.fromLead ? leadContact[d.fromLead] : undefined;
+    if (!cid) continue;
+    const items = (d.items ?? []).concat(d.unitSku ? [{ sku: d.unitSku, quantity: 1 }] : []).filter((i) => product[i.sku]);
+    let id: string;
+    if (d.fromLead && lead[d.fromLead]) {
+      id = (await convertLeadToDeal(tx, tenantId, lead[d.fromLead]!, { pipelineId: pipeline.id, title: d.title, amountVnd: items.length ? undefined : d.amountVnd ?? undefined }, actor)).deal.id;
+    } else {
+      id = (await createDeal(tx, tenantId, { title: d.title, contactId: cid, pipelineId: pipeline.id, amountVnd: items.length ? 0 : d.amountVnd ?? 0,
+        expectedCloseDate: d.expectedCloseDay !== undefined ? at(d.expectedCloseDay).toISOString().slice(0, 10) : undefined }, actor, { ownerId: uid(d.owner) ?? null })).id;
+    }
+    deal[d.ref] = rec('deals', id);
+    if (items.length) await setDealItems(tx, tenantId, id, { items: items.map((i) => ({ productId: product[i.sku]!.id, quantity: i.quantity, discountPct: i.discountPct ?? 0 })) }, actor, { unlimitedDiscount: true });
+    const st = stages.find((x) => x.name === d.stage);
+    if (st && !(await tx.selectFrom('deals').select('stage_id').where('id', '=', id).where('stage_id', '=', st.id).executeTakeFirst())) {
+      await moveDealStage(tx, tenantId, id, st.is_lost ? { stageId: st.id, reasonId: lostReason?.id } : { stageId: st.id }, actor);
+    }
+    if (d.owner && uid(d.owner)) await tx.updateTable('deals').set({ owner_id: uid(d.owner)! }).where('id', '=', id).execute();
+    const extra = d.custom ? Object.entries(d.custom).map(([k, v]) => `${pack.customFields.find((f) => f.key === k)?.label ?? k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ') : '';
+    await tx.updateTable('deals').set({ created_at: at(d.day), stage_changed_at: at(Math.min(0, d.day + 1)), ...(extra ? { note: extra } : {}) }).where('id', '=', id).execute();
+  }
+
+  // Báo giá
+  for (const q of s.quotes ?? []) {
+    const dealRow = q.deal ? deal[q.deal] : undefined;
+    const cid = q.contact ? contact[q.contact] : dealRow ? (await tx.selectFrom('deals').select('contact_id').where('id', '=', dealRow).executeTakeFirst())?.contact_id : undefined;
+    const items = q.items.filter((i) => product[i.sku]);
+    if (!cid || !items.length) continue;
+    const row = await createQuote(tx, tenantId, {
+      contactId: cid, dealId: dealRow ?? null, note: q.note ?? null, validUntil: at(q.day + (q.validDays ?? 15)).toISOString().slice(0, 10),
+      items: items.map((i) => ({ productId: product[i.sku]!.id, quantity: i.quantity, discountPct: i.discountPct })),
+    }, actor, { unlimitedDiscount: true }) as { id: string };
+    rec('quotes', row.id);
+    if (q.status === 'sent' || q.status === 'rejected') await tx.updateTable('quotes').set({ status: 'sent' } as never).where('id', '=', row.id).execute();
+    if (q.status === 'rejected') await rejectQuote(tx, tenantId, row.id, { note: q.rejectNote }, actor);
+    await tx.updateTable('quotes').set({ created_at: at(q.day) } as never).where('id', '=', row.id).execute();
+  }
+
+  // Đơn hàng: viết tay và sinh thêm trong daysBack ngày; trạng thái đi qua đúng các bước (giữ, trừ tồn), tiền thu ghi như thật
+  const cancelReasons = await tx.selectFrom('sales_reasons').select(['id', 'label']).where('tenant_id', '=', tenantId).where('kind', '=', 'order_cancelled').execute();
+  const addOrder = async (o: { contact: string; deal?: string; branch?: string; day: number; status: string; paid?: string; paidPct?: number; paidAmountVnd?: number; items: { sku: string; quantity: number; discountPct?: number }[]; note?: string; cancelReason?: string }) => {
+    const items = o.items.filter((i) => product[i.sku]);
+    if (!items.length) return;
+    const row = await createOrder(tx, tenantId, { contactId: o.contact, note: o.note, items: items.map((i) => ({ productId: product[i.sku]!.id, quantity: i.quantity, discountPct: i.discountPct })) } as never,
+      actor, { branchId: o.branch ? branch[o.branch] ?? firstBranch : firstBranch, unlimitedDiscount: true } as never) as { id: string; total_vnd: string | number };
+    rec('orders', row.id);
+    if (o.deal) await tx.updateTable('orders').set({ deal_id: o.deal }).where('id', '=', row.id).execute();
+    const total = Number((await tx.selectFrom('orders').select('total_vnd').where('id', '=', row.id).executeTakeFirstOrThrow()).total_vnd);
+    const when = at(o.day, '10:00');
+    if (o.status === 'cancelled') {
+      const reason = cancelReasons.find((c) => c.label === o.cancelReason) ?? cancelReasons[0]!;
+      await cancelOrder(tx, tenantId, row.id, { reasonId: reason.id, note: reason.label === 'Khác' ? o.cancelReason ?? 'Dữ liệu mẫu' : undefined }, actor);
+    } else if (o.status !== 'draft') {
+      await confirmOrder(tx, tenantId, row.id, actor);
+      if (o.status === 'shipped' || o.status === 'completed') await shipOrder(tx, tenantId, row.id, actor);
+      if (o.status === 'completed') await completeOrder(tx, tenantId, row.id, actor);
+    }
+    const amount = o.paid === 'full' ? total : o.paid === 'partial' ? (o.paidAmountVnd ?? Math.round(total * (o.paidPct ?? 50) / 100 / 1000) * 1000) : 0;
+    if (amount > 0 && o.status !== 'cancelled') {
+      await recordPayment(tx, tenantId, row.id, { amountVnd: Math.min(amount, total), method: 'transfer', reference: `MAU-${row.id}`, note: 'Dữ liệu mẫu', paidAt: when.toISOString() }, actor);
+    }
+    await tx.updateTable('orders').set({ created_at: when, updated_at: when }).where('id', '=', row.id).execute();
+  };
+  for (const o of s.orders ?? []) {
+    const cid = o.contact ? contact[o.contact] : o.deal && deal[o.deal] ? (await tx.selectFrom('deals').select('contact_id').where('id', '=', deal[o.deal]!).executeTakeFirst())?.contact_id : undefined;
+    if (cid) await addOrder({ ...o, contact: cid, deal: o.deal ? deal[o.deal] : undefined });
+  }
+  if (s.generatedOrders && generated.length) {
+    const g = s.generatedOrders;
+    const pickable = Object.entries(product).filter(([, p]) => !p.trackStock).map(([sku]) => sku);
+    const stocked = (s.products ?? []).filter((p) => p.stock && Object.values(p.stock).some((q) => q >= 10)).map((p) => p.sku);
+    const pool = [...pickable, ...stocked];
+    const mix = Object.entries(g.paidMix);
+    for (let i = 0; i < g.count && pool.length; i++) {
+      const n = r.int(g.itemsPerOrder[0], g.itemsPerOrder[1]);
+      const skus = [...new Set(Array.from({ length: n }, () => r.pick(pool)))];
+      let x = r.next(); const paid = mix.find(([, w]) => (x -= w) < 0)?.[0] ?? 'full';
+      const day = -r.int(1, g.daysBack);
+      await addOrder({ contact: r.pick(generated), day, status: day < -5 ? 'completed' : 'confirmed', paid, items: skus.map((sku) => ({ sku, quantity: 1 })) });
+    }
+  }
+
+  // Việc, lịch hẹn (trước khi có M7, lịch hẹn là việc có hạn đúng giờ hẹn)
+  const taskTypes = new Map(pack.taskTypes.map((tt) => [tt.key, tt.name]));
+  const addTask = async (p: { title: string; kind?: string; contact?: string | null; assignee?: string | null; due: Date; done?: boolean; ref?: { type: string; id: string } }) => {
+    const id = rec('tasks', newId());
+    await tx.insertInto('tasks').values({
+      tenant_id: tenantId, id, title: p.title.slice(0, 200), contact_id: p.contact ?? null, assignee_id: p.assignee ?? null, due_at: p.due,
+      status: p.done ? 'done' : 'open', created_by_type: 'system', kind: p.kind ?? null, ref_type: p.ref?.type ?? null, ref_id: p.ref?.id ?? null,
+    }).execute();
+  };
+  for (const tk of s.tasks ?? []) {
+    const cid = tk.contact ? contact[tk.contact] : tk.lead ? leadContact[tk.lead] : tk.deal && deal[tk.deal] ? (await tx.selectFrom('deals').select('contact_id').where('id', '=', deal[tk.deal]!).executeTakeFirst())?.contact_id : undefined;
+    await addTask({ title: tk.title, kind: tk.type, contact: cid ?? null, assignee: uid(tk.owner) ?? null, due: at(tk.day, tk.time), done: tk.done,
+      ref: tk.deal && deal[tk.deal] ? { type: 'deal', id: deal[tk.deal]! } : tk.lead && lead[tk.lead] ? { type: 'lead', id: lead[tk.lead]! } : undefined });
+  }
+  const contactName = async (id: string) => (await tx.selectFrom('contacts').select('full_name').where('id', '=', id).executeTakeFirstOrThrow()).full_name;
+  for (const a of s.appointments ?? []) {
+    const cid = a.contact ? contact[a.contact] : a.fromLead ? leadContact[a.fromLead] : undefined;
+    const name = cid ? await contactName(cid) : 'khách';
+    await addTask({ title: `${taskTypes.get(a.type) ?? 'Lịch hẹn'}: ${name}${a.note ? ` (${a.note})` : ''}`, kind: 'appointment', contact: cid ?? null, assignee: uid(a.staff) ?? null,
+      due: at(a.day, a.time), done: a.status === 'done' || a.status === 'completed' });
+  }
+  if (s.generatedAppointments && generated.length) {
+    const g = s.generatedAppointments;
+    const staff = s.users.filter((u) => u.role === 'sales' || u.role === 'support').map((u) => user[u.ref]!);
+    const appointmentType = pack.taskTypes.find((tt) => tt.appointment);
+    const [h0] = g.workHours[0].split(':').map(Number);
+    const [h1] = g.workHours[1].split(':').map(Number);
+    for (let i = 0; i < g.count && staff.length; i++) {
+      const day = r.int(g.daysRange[0], g.daysRange[1]);
+      const cid = r.pick(generated);
+      await addTask({ title: `${appointmentType?.name ?? 'Lịch hẹn'}: ${await contactName(cid)}`, kind: 'appointment', contact: cid, assignee: r.pick(staff),
+        due: at(day, `${String(r.int(h0!, h1! - 1)).padStart(2, '0')}:${r.next() < 0.5 ? '00' : '30'}`), done: day < 0 && r.next() > g.noShowShare });
+    }
+  }
+
+  // Hội thoại: AI tự xử lý, đã chuyển người, đang chờ nhân viên. Không có kênh thật (không gửi được ra ngoài, S02)
+  const labels = new Map((await tx.selectFrom('inbox_labels').select(['id', 'name']).where('tenant_id', '=', tenantId).execute()).map((l) => [l.name, l.id]));
+  for (const c of s.conversations ?? []) {
+    const cid = c.contact ? contact[c.contact] : c.newContactFromLead ? leadContact[c.newContactFromLead] : undefined;
+    if (!cid || !c.messages.length) continue;
+    const id = rec('conversations', newId());
+    const last = new Date(Date.now() - Math.min(...c.messages.map((m) => m.minAgo)) * 60_000);
+    const lastIn = c.messages.filter((m) => m.from === 'customer').map((m) => m.minAgo);
+    const human = c.handledBy !== 'ai';
+    await tx.insertInto('conversations').values({
+      tenant_id: tenantId, id, contact_id: cid, channel: c.channel, channel_account_id: null, status: 'open', mode: human ? 'human' : 'ai',
+      assignee_id: uid(c.owner) ?? null, assigned_at: uid(c.owner) ? last : null, branch_id: firstBranch, last_message_at: last,
+      last_inbound_at: lastIn.length ? new Date(Date.now() - Math.min(...lastIn) * 60_000) : null, last_human_reply_at: null,
+      handoff_reason: c.handoffReason ?? null, summary: c.handoffSummary ?? null, created_at: new Date(Date.now() - Math.max(...c.messages.map((m) => m.minAgo)) * 60_000),
+      response_due_at: c.handledBy === 'staff_pending' ? new Date(Date.now() - 5 * 60_000) : null,
+    }).execute();
+    await tx.insertInto('messages').values(c.messages.map((m) => ({
+      tenant_id: tenantId, id: newId(), conversation_id: id, direction: m.from === 'customer' ? 'in' as const : 'out' as const,
+      sender_type: m.from === 'customer' ? 'contact' : m.from === 'ai' ? 'agent' : 'user', sender_id: m.from === 'staff' ? uid(c.owner) ?? null : null,
+      text: m.text, external_id: null, status: m.from === 'customer' ? 'received' : 'sent', created_at: new Date(Date.now() - m.minAgo * 60_000),
+    }))).execute();
+    const labelId = c.label ? labels.get(c.label) : undefined;
+    if (labelId) await tx.insertInto('conversation_labels').values({ tenant_id: tenantId, conversation_id: id, label_id: labelId }).execute();
+  }
+
+  // Ngày tạo khách lùi về quá khứ để báo cáo, phân hạng trông như đang dùng thật
+  for (const c of contactCreated) await tx.updateTable('contacts').set({ created_at: at(c.day), updated_at: at(c.day) }).where('id', '=', c.id).execute();
+
+  await tx.insertInto('sample_records').values(records.map((x) => ({ tenant_id: tenantId, batch_id: batchId, ...x }))).execute();
+  const counts = records.reduce<Record<string, number>>((m, x) => ({ ...m, [x.table_name]: (m[x.table_name] ?? 0) + 1 }), {});
+  await tx.updateTable('sample_batches').set({ counts: json(counts) }).where('tenant_id', '=', tenantId).where('id', '=', batchId).execute();
+  await audit(tx, tenantId, actor, 'sample.load', 'sample_batches', batchId, null, { industry: pack.key, counts });
+  await enqueue(tx, Topics.SampleDataLoaded, createEvent({ type: Topics.SampleDataLoaded, tenantId, actor, data: { batchId, industry: pack.key, counts } }));
+  return { batchId, industry: pack.key, counts };
+}
+
+// ---------- Xóa sạch ----------
+
+type Plan = { ids: Record<Parent, Set<string>>; deletes: { table: string; column: string; count: number }[]; users: string[]; branches: string[] };
+
+/** Các bảng có cột tham chiếu (theo information_schema), trừ nhật ký. */
+async function refColumns(tx: Tx) {
+  const rows = (await sql<{ table_name: string; column_name: string; is_nullable: string; can_update: boolean }>`
+    select c.table_name, c.column_name, c.is_nullable, has_table_privilege(format('%I.%I', c.table_schema, c.table_name), 'UPDATE') as can_update from information_schema.columns c
+    join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
+    where c.table_schema = current_schema() and has_table_privilege(format('%I.%I', c.table_schema, c.table_name), 'DELETE') and exists (select 1 from information_schema.columns x where x.table_schema = c.table_schema and x.table_name = c.table_name and x.column_name = 'tenant_id')
+  `.execute(tx)).rows.filter((r) => !KEEP.has(r.table_name));
+  return rows;
+}
+
+/**
+ * Tìm mọi thứ dính vào bản ghi mẫu (S03): bắt đầu từ sample_records, lan theo cột *_id và cặp (loại, mã) tới khi không thêm được gì.
+ * Ví dụ đơn người dùng tự tạo cho khách mẫu, ghi chú trên lead mẫu, dòng hàng, thanh toán, lịch sử trạng thái.
+ */
+async function planClear(tx: Tx, tenantId: string, batchId: string): Promise<Plan> {
+  const recs = await tx.selectFrom('sample_records').select(['table_name', 'record_id']).where('tenant_id', '=', tenantId).where('batch_id', '=', batchId).execute();
+  const ids = Object.fromEntries(Object.keys(PARENTS).map((k) => [k, new Set<string>()])) as Record<Parent, Set<string>>;
+  for (const x of recs) if (x.table_name in ids) ids[x.table_name as Parent].add(x.record_id);
+  const cols = await refColumns(tx);
+  const byTable = new Map<string, Set<string>>();
+  for (const c of cols) byTable.set(c.table_name, (byTable.get(c.table_name) ?? new Set()).add(c.column_name));
+  const pairs = [['entity', 'entity_id'], ['ref_type', 'ref_id'], ['subject_type', 'subject_id']] as const;
+  // Lan tới khi ổn định: bảng gốc (đơn, báo giá...) có dòng mới trỏ tới bản ghi mẫu thì chính dòng đó thành bản ghi cần xóa
+  for (let round = 0; round < 6; round++) {
+    let grew = false;
+    for (const parent of Object.keys(PARENTS) as Parent[]) {
+      const colsOf = byTable.get(parent);
+      if (!colsOf) continue;
+      for (const [p2, col] of Object.entries(PARENTS) as [Parent, string][]) {
+        if (!colsOf.has(col) || !ids[p2].size || p2 === parent) continue;
+        const found = await sql<{ id: string }>`select id from ${sql.table(parent)} where tenant_id = ${tenantId} and ${sql.ref(col)} = any(${[...ids[p2]]}::uuid[])`.execute(tx);
+        for (const f of found.rows) if (!ids[parent].has(f.id)) { ids[parent].add(f.id); grew = true; }
+      }
+      for (const [tcol, icol] of pairs) {
+        if (!colsOf.has(tcol) || !colsOf.has(icol)) continue;
+        for (const [kind, p2] of Object.entries(ENTITY_OF)) {
+          if (!ids[p2].size) continue;
+          const found = await sql<{ id: string }>`select id from ${sql.table(parent)} where tenant_id = ${tenantId} and ${sql.ref(tcol)} = ${kind} and ${sql.ref(icol)} = any(${[...ids[p2]]}::uuid[])`.execute(tx);
+          for (const f of found.rows) if (!ids[parent].has(f.id)) { ids[parent].add(f.id); grew = true; }
+        }
+      }
+    }
+    if (!grew) break;
+  }
+  // Đếm số dòng sẽ xóa theo từng bảng
+  const deletes: Plan['deletes'] = [];
+  for (const [table, colsOf] of byTable) {
+    const conds: ReturnType<typeof sql>[] = [];
+    if (table in PARENTS && ids[table as Parent].size) conds.push(sql`id = any(${[...ids[table as Parent]]}::uuid[])`);
+    for (const [p2, col] of Object.entries(PARENTS) as [Parent, string][]) if (colsOf.has(col) && ids[p2].size) conds.push(sql`${sql.ref(col)} = any(${[...ids[p2]]}::uuid[])`);
+    for (const [tcol, icol] of pairs) if (colsOf.has(tcol) && colsOf.has(icol)) {
+      for (const [kind, p2] of Object.entries(ENTITY_OF)) if (ids[p2].size) conds.push(sql`(${sql.ref(tcol)} = ${kind} and ${sql.ref(icol)} = any(${[...ids[p2]]}::uuid[]))`);
+    }
+    if (!conds.length) continue;
+    const n = Number((await sql<{ n: number }>`select count(*)::int as n from ${sql.table(table)} where tenant_id = ${tenantId} and (${sql.join(conds, sql` or `)})`.execute(tx)).rows[0]?.n ?? 0);
+    if (n) deletes.push({ table, column: '*', count: n });
+  }
+  return {
+    ids, deletes,
+    users: recs.filter((x) => x.table_name === 'users').map((x) => x.record_id),
+    branches: recs.filter((x) => x.table_name === 'branches').map((x) => x.record_id),
+  };
+}
+
+const LABEL: Record<string, string> = {
+  contacts: 'Khách hàng', leads: 'Lead', deals: 'Cơ hội', orders: 'Đơn hàng', quotes: 'Báo giá', conversations: 'Hội thoại', messages: 'Tin nhắn',
+  products: 'Sản phẩm', tasks: 'Việc, lịch hẹn', payments: 'Thanh toán', users: 'Nhân viên mẫu', branches: 'Chi nhánh mẫu',
+};
+
+/** Trước khi xóa: đếm sẽ xóa bao nhiêu bản ghi mỗi loại (S03); `total` gửi lại khi xóa để chống xóa nhầm khi số đã đổi. */
+export async function previewClearSample(tx: Tx, tenantId: string) {
+  const batch = await tx.selectFrom('sample_batches').select('id').where('tenant_id', '=', tenantId).where('cleared_at', 'is', null).executeTakeFirst();
+  if (!batch) throw invalid('Cửa hàng không có dữ liệu mẫu');
+  const plan = await planClear(tx, tenantId, batch.id);
+  const rows = [...plan.deletes.map((d) => ({ table: d.table, count: d.count })), { table: 'users', count: plan.users.length }, { table: 'branches', count: plan.branches.length }]
+    .filter((x) => x.count > 0).sort((a, b) => b.count - a.count);
+  return { batchId: batch.id, total: rows.reduce((s, x) => s + x.count, 0), items: rows.map((x) => ({ ...x, label: LABEL[x.table] ?? x.table })) };
+}
+
+/**
+ * Xóa sạch dữ liệu mẫu trong một transaction (S03, S05): mọi bản ghi mẫu và những gì dính vào chúng; cấu hình (pipeline, trường,
+ * mẫu trả lời...) giữ nguyên. Dữ liệu thật đang trỏ tới nhân viên, chi nhánh mẫu thì bỏ trống hoặc chuyển về chủ cửa hàng, chi nhánh chính.
+ */
+export async function clearSampleData(tx: Tx, tenantId: string, expectedTotal: number, actor: Actor) {
+  const preview = await previewClearSample(tx, tenantId);
+  if (preview.total !== expectedTotal) throw invalid(`Số bản ghi đã thay đổi (${preview.total} thay vì ${expectedTotal}), hãy xem lại trước khi xóa`);
+  const plan = await planClear(tx, tenantId, preview.batchId);
+  const cols = await refColumns(tx);
+  const byTable = new Map<string, Set<string>>();
+  for (const c of cols) byTable.set(c.table_name, (byTable.get(c.table_name) ?? new Set()).add(c.column_name));
+  const pairs = [['entity', 'entity_id'], ['ref_type', 'ref_id'], ['subject_type', 'subject_id']] as const;
+  for (const [table, colsOf] of byTable) {
+    const conds: ReturnType<typeof sql>[] = [];
+    if (table in PARENTS && plan.ids[table as Parent].size) conds.push(sql`id = any(${[...plan.ids[table as Parent]]}::uuid[])`);
+    for (const [p2, col] of Object.entries(PARENTS) as [Parent, string][]) if (colsOf.has(col) && plan.ids[p2].size) conds.push(sql`${sql.ref(col)} = any(${[...plan.ids[p2]]}::uuid[])`);
+    for (const [tcol, icol] of pairs) if (colsOf.has(tcol) && colsOf.has(icol)) {
+      for (const [kind, p2] of Object.entries(ENTITY_OF)) if (plan.ids[p2].size) conds.push(sql`(${sql.ref(tcol)} = ${kind} and ${sql.ref(icol)} = any(${[...plan.ids[p2]]}::uuid[]))`);
+    }
+    if (conds.length) await sql`delete from ${sql.table(table)} where tenant_id = ${tenantId} and (${sql.join(conds, sql` or `)})`.execute(tx);
+  }
+  // Nhân viên, chi nhánh mẫu: gỡ khỏi dữ liệu thật rồi xóa
+  if (plan.users.length || plan.branches.length) {
+    const owner = (await tx.selectFrom('users').select('id').where('tenant_id', '=', tenantId).where('role', '=', 'owner').orderBy('created_at').executeTakeFirstOrThrow()).id;
+    const main = (await tx.selectFrom('branches').select('id').where('tenant_id', '=', tenantId).where('id', 'not in', plan.branches.length ? plan.branches : [owner]).orderBy('created_at').executeTakeFirst())?.id ?? null;
+    for (const c of cols) {
+      const isUser = USER_COLS.includes(c.column_name) && plan.users.length;
+      const isBranch = c.column_name === 'branch_id' && plan.branches.length;
+      if (!isUser && !isBranch) continue;
+      const list = isUser ? plan.users : plan.branches;
+      const to = c.is_nullable === 'YES' ? null : isUser ? owner : main;
+      if (to === null && c.is_nullable !== 'YES') continue;
+      // Bảng chỉ ghi thêm và tồn kho theo chi nhánh: dòng trỏ tới chi nhánh mẫu thì xóa luôn
+      if (!c.can_update || (isBranch && c.table_name.startsWith('stock_'))) {
+        if (isBranch) await sql`delete from ${sql.table(c.table_name)} where tenant_id = ${tenantId} and branch_id = any(${list}::uuid[])`.execute(tx);
+        continue;
+      }
+      // Cột kiểu text (vd created_by) vẫn so được với mã dạng chữ
+      await sql`update ${sql.table(c.table_name)} set ${sql.ref(c.column_name)} = ${to} where tenant_id = ${tenantId} and ${sql.ref(c.column_name)}::text = any(${list}::text[])`.execute(tx);
+    }
+    if (plan.users.length) await tx.deleteFrom('users').where('tenant_id', '=', tenantId).where('id', 'in', plan.users).execute();
+    if (plan.branches.length) {
+      await tx.deleteFrom('branches').where('tenant_id', '=', tenantId).where('id', 'in', plan.branches).execute();
+    }
+  }
+  await tx.deleteFrom('sample_records').where('tenant_id', '=', tenantId).where('batch_id', '=', preview.batchId).execute();
+  await tx.updateTable('sample_batches').set({ cleared_at: new Date(), cleared_by: actor.id }).where('tenant_id', '=', tenantId).where('id', '=', preview.batchId).execute();
+  await audit(tx, tenantId, actor, 'sample.clear', 'sample_batches', preview.batchId, null, { total: preview.total, items: preview.items });
+  await enqueue(tx, Topics.SampleDataCleared, createEvent({ type: Topics.SampleDataCleared, tenantId, actor, data: { batchId: preview.batchId, total: preview.total } }));
+  return { batchId: preview.batchId, total: preview.total };
+}

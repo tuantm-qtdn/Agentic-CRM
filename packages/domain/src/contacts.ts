@@ -158,9 +158,11 @@ export async function listContacts(tx: Tx, query: ListQuery, filter: z.infer<typ
   // q đã áp ở trên (ô tìm kiếm của danh sách)
   qb = qb.where(segmentWhere({ ...filter, q: undefined }));
   const page: Page<Record<string, unknown>> = await paginate(qb, query, { full_name: 'contacts.full_name', created_at: 'contacts.created_at', updated_at: 'contacts.updated_at' }, { defaultSort: 'created_at:desc', tiebreak: 'contacts.id' });
-  if (access?.sensitive) return page;
-  const keys = await sensitiveKeys(tx);
-  return { ...page, items: page.items.map((r) => redactCustom(r, keys)) };
+  // Đánh dấu khách mẫu (S01) để danh sách hiện nhãn "Mẫu"
+  const ids = page.items.map((r) => r.id as string);
+  const sample = new Set(ids.length ? (await tx.selectFrom('sample_records').select('record_id').where('table_name', '=', 'contacts').where('record_id', 'in', ids).execute()).map((r) => r.record_id) : []);
+  const keys = access?.sensitive ? [] : await sensitiveKeys(tx);
+  return { ...page, items: page.items.map((r) => ({ ...redactCustom(r, keys), is_sample: sample.has(r.id as string) })) };
 }
 
 export const UpdateContactInput = z.object({

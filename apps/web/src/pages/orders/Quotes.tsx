@@ -6,7 +6,7 @@ import dayjs from 'dayjs'
 import { api, call, errorText } from '../../api'
 import { can, useAuth } from '../../auth'
 import { message } from '../../feedback'
-import { d, dt, QUOTE_STATUS, StatusTag, vnd } from '../../format'
+import { d, dt, num, QUOTE_STATUS, StatusTag, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { ContactSelect, ListPage, useServerList, type ListColumn } from '../../templates'
 import { LinesEditor, linesFrom, TotalsBlock, totalsOf, type LinesValue } from './LinesEditor'
@@ -95,7 +95,7 @@ function QuoteDrawer({ id, onClose, onChanged, onOpen }: { id: string | null; on
         <Table size="small" rowKey="id" pagination={false} dataSource={q.items} style={{ marginTop: 16 }} className="quote-items"
           columns={[
             { title: 'Sản phẩm', dataIndex: 'product_name', render: (v, i: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.sku}</div></> },
-            { title: 'SL', dataIndex: 'quantity', width: 70, align: 'right', render: (v, i: any) => `${v} ${i.unit}` },
+            { title: 'SL', dataIndex: 'quantity', width: 70, align: 'right', render: (v, i: any) => `${num(v, 3)} ${i.unit}` },
             { title: 'Đơn giá', dataIndex: 'unit_price_vnd', width: 120, align: 'right', render: (v) => vnd(v) },
             { title: 'CK', dataIndex: 'discount_pct', width: 70, align: 'right', render: (v) => (v ? `${v}%` : '') },
             { title: 'Thành tiền', dataIndex: 'line_total_vnd', width: 130, align: 'right', render: (v) => vnd(v) },

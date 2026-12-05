@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Alert, Button, Card, Form, Input } from 'antd'
+import { Alert, Button, Card, Checkbox, Form, Input } from 'antd'
 import { CheckCircleFilled, HomeOutlined, MedicineBoxOutlined, ShopOutlined, SkinOutlined, TableOutlined } from '@ant-design/icons'
 import { api, call, switchTenant } from '../api'
 import { PageTitle } from '../components/common'
@@ -20,7 +20,7 @@ export default function NewStore() {
   const create = async () => {
     const v = await form.validateFields()
     setBusy(true)
-    const r = await call(api.post('/auth/signup', { name: v.name, phone: v.phone || null, industry: industry === 'other' ? 'retail' : industry }), 'Đã tạo cửa hàng')
+    const r = await call(api.post('/auth/signup', { name: v.name, phone: v.phone || null, industry: industry === 'other' ? 'retail' : industry, withSample: !!v.withSample }), 'Đã tạo cửa hàng')
     setBusy(false)
     // Vào cửa hàng mới, tải lại từ trang chủ để không còn dữ liệu của cửa hàng cũ
     if (r?.tenant?.id) { switchTenant(r.tenant.id); window.location.href = '/' }
@@ -51,6 +51,10 @@ export default function NewStore() {
         <Form form={form} layout="vertical" style={{ maxWidth: 480 }}>
           <Form.Item name="name" label="Tên cửa hàng" rules={[{ required: true, min: 2, message: 'Nhập tên từ 2 ký tự' }]}><Input maxLength={80} /></Form.Item>
           <Form.Item name="phone" label="Số điện thoại"><Input maxLength={20} /></Form.Item>
+          <Form.Item name="withSample" valuePropName="checked" initialValue={true}
+            extra="Khách, đơn, hội thoại, lịch hẹn giả theo ngành để thử ngay. Xóa sạch bằng một nút khi bắt đầu dùng thật.">
+            <Checkbox>Dùng thử với dữ liệu mẫu</Checkbox>
+          </Form.Item>
           <Button type="primary" disabled={!industry} loading={busy} onClick={create}>Tạo cửa hàng</Button>
         </Form>
       </Card>

@@ -6,6 +6,7 @@ import { invalid } from './errors';
 import { LABEL_COLORS } from './inbox';
 import { industryCatalog, industryPack, IndustryKey, type IndustryPack } from './industry-packs';
 import { json } from './json';
+import { normalizeUnitDecimals } from './products';
 import { WORKFLOW_TEMPLATES } from './workflow-templates';
 
 export * from './industry-packs';
@@ -105,6 +106,18 @@ export async function applyIndustryPack(tx: Tx, tenantId: string, actor: Actor):
   }));
   if (wfRows.length) await tx.insertInto('workflows').values(wfRows).execute();
   added.workflows = wfRows.length;
+
+  // Số lượng lẻ theo đơn vị tính (nội thất: md, m²): chỉ thêm đơn vị cửa hàng chưa cấu hình
+  if (pack.quantityDecimals && Object.keys(pack.quantityDecimals.byUnit).length) {
+    const cur = await tx.selectFrom('tenants').select('commerce_settings').where('id', '=', tenantId).executeTakeFirstOrThrow();
+    const cs = (cur.commerce_settings ?? {}) as Record<string, unknown>;
+    const have = (cs.quantityDecimals ?? {}) as Record<string, number>;
+    const want = normalizeUnitDecimals(pack.quantityDecimals.byUnit);
+    const missing = Object.fromEntries(Object.entries(want).filter(([k]) => !(k in have)));
+    if (Object.keys(missing).length) {
+      await tx.updateTable('tenants').set({ commerce_settings: json({ ...cs, quantityDecimals: { ...have, ...missing } }) }).where('id', '=', tenantId).execute();
+    }
+  }
 
   // Quy tắc AI của ngành (phòng khám: không chẩn đoán) đưa vào lời dặn của agent bán hàng nếu chủ cửa hàng chưa viết gì
   if (pack.privacy?.aiRule) {

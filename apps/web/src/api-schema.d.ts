@@ -3436,6 +3436,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cửa hàng có đang có dữ liệu mẫu không, số bản ghi theo loại, có nạp được không */
+        get: operations["settings_sample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/sample/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xóa sạch dữ liệu mẫu (chỉ chủ cửa hàng)
+         * @description Quyền cần có: `settings:manage`
+         */
+        post: operations["settings_clearSample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/sample/clear-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Đếm số bản ghi sẽ xóa khi xóa dữ liệu mẫu
+         * @description Quyền cần có: `settings:manage`
+         */
+        get: operations["settings_previewClear"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/sample/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nạp dữ liệu mẫu theo ngành (chỉ chủ cửa hàng)
+         * @description Quyền cần có: `settings:manage`
+         */
+        post: operations["settings_loadSample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/tenant": {
         parameters: {
             query?: never;
@@ -5202,6 +5279,8 @@ export interface operations {
                      * @enum {string}
                      */
                     industry?: "retail" | "spa" | "real_estate" | "furniture" | "clinic";
+                    /** @default false */
+                    withSample?: boolean;
                 };
             };
         };
@@ -5497,6 +5576,9 @@ export interface operations {
                     storeAddress?: string;
                     storePhone?: string;
                     taxCode?: string;
+                    quantityDecimals?: {
+                        [key: string]: number;
+                    };
                 };
             };
         };
@@ -5769,6 +5851,7 @@ export interface operations {
                             custom: {
                                 [key: string]: unknown;
                             };
+                            is_sample?: boolean;
                             source: string | null;
                             company_id: string | null;
                             company_name: string | null;
@@ -11398,6 +11481,120 @@ export interface operations {
         };
     };
     settings_upgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    settings_sample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    settings_clearSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    total: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    settings_previewClear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    settings_loadSample: {
         parameters: {
             query?: never;
             header?: never;

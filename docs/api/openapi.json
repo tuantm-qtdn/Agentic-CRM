@@ -1991,6 +1991,10 @@
                       "furniture",
                       "clinic"
                     ]
+                  },
+                  "withSample": {
+                    "default": false,
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -2442,6 +2446,19 @@
                   "taxCode": {
                     "type": "string",
                     "maxLength": 20
+                  },
+                  "quantityDecimals": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 30
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3
+                    }
                   }
                 }
               }
@@ -3261,6 +3278,9 @@
                               "type": "string"
                             },
                             "additionalProperties": {}
+                          },
+                          "is_sample": {
+                            "type": "boolean"
                           },
                           "source": {
                             "type": [
@@ -5632,7 +5652,7 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "quantity": {
-                          "type": "integer",
+                          "type": "number",
                           "exclusiveMinimum": 0,
                           "maximum": 1000000
                         },
@@ -7593,8 +7613,8 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "quantity": {
-                          "type": "integer",
-                          "minimum": 1,
+                          "type": "number",
+                          "exclusiveMinimum": 0,
                           "maximum": 1000000
                         },
                         "discountPct": {
@@ -8350,8 +8370,8 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "quantity": {
-                          "type": "integer",
-                          "minimum": 1,
+                          "type": "number",
+                          "exclusiveMinimum": 0,
                           "maximum": 1000000
                         },
                         "discountPct": {
@@ -8570,8 +8590,8 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "quantity": {
-                          "type": "integer",
-                          "minimum": 1,
+                          "type": "number",
+                          "exclusiveMinimum": 0,
                           "maximum": 1000000
                         },
                         "discountPct": {
@@ -9203,8 +9223,8 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "quantity": {
-                          "type": "integer",
-                          "minimum": 1,
+                          "type": "number",
+                          "exclusiveMinimum": 0,
                           "maximum": 1000000
                         },
                         "discountPct": {
@@ -12603,8 +12623,8 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "quantity": {
-                          "type": "integer",
-                          "minimum": 1,
+                          "type": "number",
+                          "exclusiveMinimum": 0,
                           "maximum": 1000000
                         },
                         "discountPct": {
@@ -12778,8 +12798,8 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "quantity": {
-                          "type": "integer",
-                          "minimum": 1,
+                          "type": "number",
+                          "exclusiveMinimum": 0,
                           "maximum": 1000000
                         },
                         "discountPct": {
@@ -14378,6 +14398,128 @@
           "Settings"
         ],
         "summary": "Áp bổ sung phiên bản mới của gói ngành",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sample": {
+      "get": {
+        "operationId": "settings_sample",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Cửa hàng có đang có dữ liệu mẫu không, số bản ghi theo loại, có nạp được không",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sample/clear": {
+      "post": {
+        "operationId": "settings_clearSample",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Xóa sạch dữ liệu mẫu (chỉ chủ cửa hàng)",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "total"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sample/clear-preview": {
+      "get": {
+        "operationId": "settings_previewClear",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Đếm số bản ghi sẽ xóa khi xóa dữ liệu mẫu",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/sample/load": {
+      "post": {
+        "operationId": "settings_loadSample",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Nạp dữ liệu mẫu theo ngành (chỉ chủ cửa hàng)",
         "description": "Quyền cần có: `settings:manage`",
         "x-permission": "settings:manage",
         "responses": {
