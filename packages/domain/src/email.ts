@@ -83,6 +83,8 @@ export const DEFAULT_EMAIL_TEMPLATES: z.input<typeof EmailTemplateInput>[] = [
     body: '<p>Chào {name},</p><p>Đơn <b>{order_code}</b> của bạn đã được xác nhận, tổng tiền <b>{total}</b>.</p><p>Cảm ơn bạn đã mua hàng tại {shop}!</p>' },
   { code: 'quote_sent', name: 'Gửi báo giá', subject: '{shop}: báo giá {quote_code}', purpose: 'transactional',
     body: '<p>Chào {name},</p><p>{shop} gửi bạn báo giá <b>{quote_code}</b>. Xem chi tiết tại: <a href="{link}">{link}</a></p><p>Báo giá có hiệu lực đến {valid_until}.</p>' },
+  { code: 'invoice_issued', name: 'Hoá đơn điện tử', subject: '{shop}: hoá đơn điện tử số {invoice_no} cho đơn {order_code}', purpose: 'transactional',
+    body: '<p>Chào {name},</p><p>{shop} đã xuất hoá đơn điện tử cho đơn <b>{order_code}</b>:</p><ul><li>Người mua: {buyer}</li><li>Ký hiệu: {series}, số hoá đơn: <b>{invoice_no}</b></li><li>Tổng tiền: <b>{total}</b></li><li>Mã tra cứu: <b>{lookup_code}</b></li></ul><p>Cảm ơn bạn đã mua hàng tại {shop}!</p>' },
   { code: 'thank_you', name: 'Cảm ơn khách hàng', subject: '{shop} cảm ơn bạn', purpose: 'care',
     body: '<p>Chào {name},</p><p>Cảm ơn bạn đã tin chọn {shop}. Nếu cần hỗ trợ, bạn chỉ cần trả lời email này.</p>' },
 ];

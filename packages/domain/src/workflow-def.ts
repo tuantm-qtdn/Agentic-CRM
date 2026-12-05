@@ -5,21 +5,21 @@ import { z } from 'zod';
 // Lưu dạng đồ thị kiểu n8n (Q4): các nút và dây nối. Kiểm tra bằng cùng một lược đồ ở giao diện và server.
 
 export const TRIGGER_KINDS = [
-  'contact.created', 'contact.tag_added', 'lead.created', 'deal.stage_changed', 'order.created', 'order.paid',
+  'contact.created', 'contact.tag_added', 'lead.created', 'deal.stage_changed', 'order.created', 'order.paid', 'invoice.issued',
   'message.received', 'schedule', 'manual', 'webhook',
 ] as const;
 export type TriggerKind = (typeof TRIGGER_KINDS)[number];
 
 export const TRIGGER_LABEL: Record<TriggerKind, string> = {
   'contact.created': 'Khách mới', 'contact.tag_added': 'Khách được gắn nhãn', 'lead.created': 'Lead mới',
-  'deal.stage_changed': 'Cơ hội đổi giai đoạn', 'order.created': 'Đơn mới', 'order.paid': 'Đơn đã thanh toán',
+  'deal.stage_changed': 'Cơ hội đổi giai đoạn', 'order.created': 'Đơn mới', 'order.paid': 'Đơn đã thanh toán', 'invoice.issued': 'Đã phát hành hoá đơn',
   'message.received': 'Tin nhắn mới của khách', schedule: 'Theo lịch', manual: 'Bấm chạy tay', webhook: 'Webhook từ hệ thống khác',
 };
 
 /** Bản ghi chính của lần chạy theo trigger. */
 export const SUBJECT_OF: Record<TriggerKind, 'contact' | 'lead' | 'deal' | 'order' | 'conversation' | 'none'> = {
   'contact.created': 'contact', 'contact.tag_added': 'contact', 'lead.created': 'lead', 'deal.stage_changed': 'deal',
-  'order.created': 'order', 'order.paid': 'order', 'message.received': 'conversation', schedule: 'contact', manual: 'contact', webhook: 'none',
+  'order.created': 'order', 'order.paid': 'order', 'invoice.issued': 'order', 'message.received': 'conversation', schedule: 'contact', manual: 'contact', webhook: 'none',
 };
 
 export const NODE_TYPES = [
