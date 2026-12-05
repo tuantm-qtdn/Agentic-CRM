@@ -30,13 +30,37 @@ export interface Adapter {
 }
 
 // ---- Messaging: Zalo OA, Messenger, webchat ----
-export interface InboundMessage { externalUserId: string; externalMessageId: string; text: string; at: string; displayName?: string }
+export type ChatChannel = 'zalo' | 'messenger' | 'webchat';
+export type MessageKind = 'text' | 'image' | 'file' | 'sticker' | 'location' | 'video' | 'audio';
+/** Tệp/ảnh/sticker/vị trí kèm tin. URL là của kênh (Zalo, Facebook) hoặc tệp đã tải lên kho của CRM. */
+export interface Attachment { type: MessageKind; url?: string; name?: string; size?: number; mime?: string; thumbnail?: string; lat?: number; lng?: number }
+export interface InboundMessage {
+  externalUserId: string; externalMessageId: string; text: string; at: string; displayName?: string;
+  /** Mã OA/Fanpage nhận tin: để ghép đúng tài khoản kênh (I01) và chi nhánh */
+  accountExternalId?: string;
+  kind?: MessageKind; attachments?: Attachment[];
+}
+/** Sự kiện trạng thái từ kênh: khách đã xem tin */
+export interface SeenEvent { externalUserId: string; accountExternalId?: string; externalMessageIds: string[]; at: string }
+/** Tài khoản kênh có được sau khi chủ cửa hàng ủy quyền (một OA, một hoặc nhiều Fanpage) */
+export interface ConnectedAccount { externalId: string; name: string; avatarUrl?: string; secrets: Record<string, string>; expiresAt?: string }
+export interface OAuthProvider {
+  /** URL trang đăng nhập ủy quyền của kênh */
+  authorizeUrl(ctx: AdapterContext, p: { redirectUri: string; state: string; codeChallenge: string }): string;
+  /** Đổi mã ủy quyền lấy token, đọc thông tin OA/Fanpage, đăng ký webhook */
+  exchange(ctx: AdapterContext, p: { code: string; redirectUri: string; codeVerifier: string; query: Record<string, string> }): Promise<ConnectedAccount[]>;
+  /** Làm mới token sắp hết hạn (Zalo: access token 25 giờ, refresh token dùng một lần) */
+  refresh?(ctx: AdapterContext, secrets: Record<string, string>): Promise<{ secrets: Record<string, string>; expiresAt?: string }>;
+}
+export interface SendInput { to: string; text: string; attachments?: Attachment[]; /** Messenger: trả lời của nhân viên ngoài 24 giờ (thẻ HUMAN_AGENT, tối đa 7 ngày) */ humanAgent?: boolean }
 export interface MessagingProvider extends Adapter {
   readonly kind: 'messaging';
-  readonly channel: 'zalo' | 'messenger' | 'webchat';
-  send(ctx: AdapterContext, p: { to: string; text: string }): Promise<{ externalMessageId: string }>;
+  readonly channel: ChatChannel;
+  send(ctx: AdapterContext, p: SendInput): Promise<{ externalMessageId: string }>;
   verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean;
   parseWebhook(req: RawWebhookInput): InboundMessage[];
+  parseSeen?(req: RawWebhookInput): SeenEvent[];
+  readonly oauth?: OAuthProvider;
 }
 
 // ---- Voice: tổng đài ----

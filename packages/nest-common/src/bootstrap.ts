@@ -11,7 +11,12 @@ export async function bootstrap(service: string, module: unknown, opts: { port?:
   initMetrics(service);
   const app = await NestFactory.create(module as never, { rawBody: true, bufferLogs: false, logger: ['error', 'warn'] });
   const origins = (process.env.CORS_ORIGINS ?? '*').split(',').map((s) => s.trim());
-  app.enableCors({ origin: origins.includes('*') ? true : origins, credentials: true });
+  const all = origins.includes('*');
+  // Webchat nhúng trên web của cửa hàng (miền bất kỳ): mở CORS riêng cho /webchat, không gửi cookie
+  app.enableCors((req: { url?: string }, cb: (err: Error | null, o: object) => void) => {
+    if (req.url?.includes('/webchat/')) return cb(null, { origin: true, credentials: false });
+    cb(null, { origin: all ? true : origins, credentials: true });
+  });
   app.use(requestObserver(log));
   app.useGlobalFilters(new AllErrorsFilter(log));
   app.enableShutdownHooks();

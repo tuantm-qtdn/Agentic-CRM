@@ -3,6 +3,7 @@ import { AdminController } from './admin.controller.js';
 import { AutomationController, WorkflowHookController } from './automation.controller.js';
 import { AuthController } from './auth.controller.js';
 import { CommerceController } from './commerce.controller.js';
+import { ChannelOAuthController, ChannelsController, PublicFilesController, WebchatController } from './channels.controller.js';
 import { ConversationsController } from './conversations.controller.js';
 import { CrmController } from './crm.controller.js';
 import { CustomersController } from './customers.controller.js';
@@ -18,4 +19,4 @@ import { SalesController, WebFormController } from './sales.controller.js';
 import { SettingsController } from './settings.controller.js';
 
 /** Danh sách controller của dịch vụ api; dùng chung cho module và cho việc sinh OpenAPI. */
-export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, CommerceController, ProductsController, OrdersController, QuoteAiController, PaymentsController, ConversationsController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController, SalesController, WebFormController];
+export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, CommerceController, ProductsController, OrdersController, QuoteAiController, PaymentsController, ConversationsController, ChannelsController, ChannelOAuthController, WebchatController, PublicFilesController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController, SalesController, WebFormController];

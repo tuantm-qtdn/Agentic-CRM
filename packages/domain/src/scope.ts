@@ -74,6 +74,10 @@ export async function entityInScope(tx: Tx, entity: string, id: string, a: DataA
     }
     case 'task':
       return !!(await tx.selectFrom('tasks').select('id').where('id', '=', id).where(taskScope(a)).executeTakeFirst());
+    case 'conversation': {
+      const c = await tx.selectFrom('conversations').select('contact_id').where('id', '=', id).executeTakeFirst();
+      return !!c && contactInScope(tx, c.contact_id, a);
+    }
     case 'company':
       return !!(await tx.selectFrom('companies').select('id').where('id', '=', id).executeTakeFirst());
     default:

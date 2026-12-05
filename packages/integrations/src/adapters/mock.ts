@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AdapterContext, EmailMessage, EmailProvider, InboundMessage, MessagingProvider, PaymentProvider,
+  AdapterContext, Attachment, ChatChannel, MessageKind, SeenEvent, SendInput, EmailMessage, EmailProvider, InboundMessage, MessagingProvider, PaymentProvider,
   RawWebhookInput, SmsProvider, VoiceProvider, CreatePaymentInput, PaymentResult, VoiceEvent,
 } from '../types';
 
@@ -10,18 +10,29 @@ export interface SentRecord { kind: string; to: string; text: string }
 export class MockMessaging implements MessagingProvider {
   readonly kind = 'messaging' as const;
   readonly displayName: string;
-  readonly sent: SentRecord[] = [];
-  constructor(readonly channel: 'zalo' | 'messenger' | 'webchat', readonly id = `mock-${channel}`) {
+  readonly sent: (SentRecord & { attachments?: Attachment[]; humanAgent?: boolean })[] = [];
+  /** Đặt chuỗi lỗi để giả lập kênh từ chối gửi (test trạng thái lỗi và gửi lại) */
+  failWith: string | null = null;
+  constructor(readonly channel: ChatChannel, readonly id = `mock-${channel}`) {
     this.displayName = `Giả lập ${channel}`;
   }
-  async send(_ctx: AdapterContext, p: { to: string; text: string }) {
+  async send(_ctx: AdapterContext, p: SendInput) {
+    if (this.failWith) throw new Error(this.failWith);
     this.sent.push({ kind: this.channel, ...p });
     return { externalMessageId: randomUUID() };
   }
   verifyWebhook(): boolean { return true; }
   parseWebhook(req: RawWebhookInput): InboundMessage[] {
-    const b = req.body as { userId: string; messageId?: string; text: string; name?: string };
-    return [{ externalUserId: b.userId, externalMessageId: b.messageId ?? randomUUID(), text: b.text, displayName: b.name, at: new Date().toISOString() }];
+    const b = req.body as { event?: string; userId: string; accountId?: string; messageId?: string; text?: string; name?: string; kind?: MessageKind; attachments?: Attachment[] };
+    if (b?.event === 'seen' || !b?.userId) return [];
+    return [{
+      externalUserId: b.userId, accountExternalId: b.accountId, externalMessageId: b.messageId ?? randomUUID(), text: b.text ?? '', displayName: b.name,
+      kind: b.kind ?? b.attachments?.[0]?.type ?? 'text', attachments: b.attachments ?? [], at: new Date().toISOString(),
+    }];
+  }
+  parseSeen(req: RawWebhookInput): SeenEvent[] {
+    const b = req.body as { event?: string; userId: string; accountId?: string; messageIds?: string[] };
+    return b?.event === 'seen' ? [{ externalUserId: b.userId, accountExternalId: b.accountId, externalMessageIds: b.messageIds ?? [], at: new Date().toISOString() }] : [];
   }
 }
 

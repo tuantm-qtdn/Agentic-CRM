@@ -116,9 +116,15 @@ export interface BankTransactionsTable extends TenantScoped {
   raw: Generated<Json>; created_at: Generated<Date>;
 }
 export interface TasksTable extends TenantScoped { title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date>; kind?: string | null; ref_type?: string | null; ref_id?: string | null }
-export interface ChannelAccountsTable extends TenantScoped { channel: string; adapter: string; external_id: string; name: string }
-export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date> }
-export interface MessagesTable extends TenantScoped { conversation_id: string; direction: 'in' | 'out'; sender_type: string; sender_id: string | null; text: string; external_id: string | null; status: Generated<string>; created_at: Generated<Date> }
+export interface ChannelAccountsTable extends TenantScoped {
+  channel: string; adapter: string; external_id: string; name: string; branch_id?: string | null; status: Generated<string>; settings: Generated<Json>;
+  secret_enc?: string | null; token_expires_at: TsOpt; last_error?: string | null; avatar_url?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date>; branch_id?: string | null; last_inbound_at?: Ts | null }
+export interface MessagesTable extends TenantScoped {
+  conversation_id: string; direction: 'in' | 'out'; sender_type: string; sender_id: string | null; text: string; external_id: string | null; status: Generated<string>; created_at: Generated<Date>;
+  kind: Generated<string>; attachments: Generated<Json>; error?: string | null; sent_at?: Ts | null; seen_at?: Ts | null; reply_to_id?: string | null; attempts: Generated<number>;
+}
 export interface ConsentsTable extends TenantScoped { contact_id: string; channel: string; purpose: string; granted: boolean; source: string; evidence: Generated<Json>; recorded_at: Generated<Date>; recorded_by?: string | null }
 export interface DataSubjectRequestsTable extends TenantScoped {
   code: string; contact_id: string; kind: string; status: Generated<string>; received_via: string; verification: string; note: string | null;

@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withTenant, type Db, type Tx } from '@crm/db';
-import { addTimeline, findOrCreateByIdentity, markOrderPaid, normalizeVnPhone, receiveBankTransaction, recordInbound } from '@crm/domain';
+import { addTimeline, findOrCreateByIdentity, markOrderPaid, markSeen, normalizeVnPhone, receiveBankTransaction, recordInbound, type MessageAttachment } from '@crm/domain';
 import type { AdapterContext, AnyProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { DB, Public } from '@crm/nest-common';
@@ -51,8 +51,15 @@ export class IngestController {
   private async messaging(tx: Tx, tenantId: string, a: MessagingProvider, ctx: AdapterContext, raw: RawWebhookInput) {
     if (!a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook');
     const items = a.parseWebhook(raw);
-    for (const m of items) await recordInbound(tx, tenantId, { channel: a.channel, ...m });
-    return { received: items.length };
+    let fresh = 0;
+    for (const m of items) {
+      const r = await recordInbound(tx, tenantId, { ...m, channel: a.channel, attachments: m.attachments as MessageAttachment[] | undefined });
+      if (!r.duplicate) fresh++;
+    }
+    // Khách đã xem tin (Zalo: theo mã tin; Messenger: theo mốc thời gian)
+    let seen = 0;
+    for (const e of a.parseSeen?.(raw) ?? []) seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at });
+    return { received: items.length, fresh, seen };
   }
 
   /**
