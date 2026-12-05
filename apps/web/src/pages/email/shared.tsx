@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Form, Input, Segmented, Select, Space, Tag } from 'antd'
 import { MailOutlined } from '@ant-design/icons'
 import { api, call } from '../../api'
@@ -21,12 +21,30 @@ export const EMAIL_STATUS: Record<string, [string, string]> = {
 export const EMAIL_PURPOSE: Record<string, [string, string]> = { transactional: ['Giao dịch', 'blue'], care: ['Chăm sóc', 'green'], marketing: ['Quảng cáo', 'gold'] }
 const AUTO = ['shop', 'name']
 
-/**
- * Khung xem email: iframe không chạy script, không gửi form (sandbox không có allow-scripts, allow-forms).
- * Cho cùng nguồn để trình duyệt không báo lỗi khi tiện ích đọc bộ nhớ; link mở tab mới.
- */
+/** Làm sạch HTML email trước khi hiển thị: bỏ script, style ngoài, iframe, form, thuộc tính on*, link javascript: */
+export function sanitizeEmailHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  doc.querySelectorAll('script, iframe, object, embed, form, link, meta, base').forEach((n) => n.remove())
+  doc.querySelectorAll('*').forEach((el) => {
+    for (const a of [...el.attributes]) {
+      const v = a.value.trim().toLowerCase()
+      if (a.name.startsWith('on') || ((a.name === 'href' || a.name === 'src') && (v.startsWith('javascript:') || v.startsWith('data:text')))) el.removeAttribute(a.name)
+    }
+    if (el.tagName === 'A') { el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noopener noreferrer') }
+  })
+  return doc.body.innerHTML
+}
+
+/** Khung xem email: HTML đã làm sạch, đặt trong shadow DOM để kiểu chữ của email không lẫn với trang */
 export function EmailFrame({ html, height = 320 }: { html: string; height?: number }) {
-  return <iframe title="Nội dung email" className="email-frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank">${html}`} style={{ width: '100%', height, border: '1px solid var(--border, #e5e7eb)', borderRadius: 8, background: '#fff' }} />
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const host = ref.current
+    if (!host) return
+    const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
+    root.innerHTML = `<style>:host{all:initial;display:block}.b{font-family:Arial,sans-serif;font-size:14px;color:#222;padding:12px}img{max-width:100%}</style><div class="b">${sanitizeEmailHtml(html)}</div>`
+  }, [html])
+  return <div ref={ref} className="email-frame" role="document" aria-label="Nội dung email" style={{ height, overflow: 'auto', border: '1px solid var(--border, #e5e7eb)', borderRadius: 8, background: '#fff' }} />
 }
 
 export function EmailButton({ contactId, onSent }: { contactId: string; onSent?: () => void }) {
@@ -80,8 +98,8 @@ export function SendEmailDrawer({ open, contactId, email, onClose, onDone }: { o
       <Segmented block value={mode} onChange={(v) => setMode(v as 'template' | 'free')} style={{ marginBottom: 12 }}
         options={[{ value: 'template', label: 'Theo mẫu' }, { value: 'free', label: 'Tự soạn' }]} />
       {mode === 'template' ? <Form layout="vertical">
-        <Form.Item label="Mẫu email"><Select aria-label="Mẫu email" value={tplId} onChange={(v) => { setTplId(v); setParams({}) }} placeholder="Chọn mẫu"
-          options={(templates ?? []).map((t) => ({ value: t.id, label: <Space>{t.name}<Tag color={EMAIL_PURPOSE[t.purpose]?.[1]}>{EMAIL_PURPOSE[t.purpose]?.[0]}</Tag></Space> }))} /></Form.Item>
+        <Form.Item label="Mẫu email"><Select aria-label="Mẫu email" showSearch optionFilterProp="title" value={tplId} onChange={(v) => { setTplId(v); setParams({}) }} placeholder="Chọn mẫu"
+          options={(templates ?? []).map((t) => ({ value: t.id, title: t.name, label: <Space>{t.name}<Tag color={EMAIL_PURPOSE[t.purpose]?.[1]}>{EMAIL_PURPOSE[t.purpose]?.[0]}</Tag></Space> }))} /></Form.Item>
         {tpl && tpl.purpose !== 'transactional' && <Alert type="info" showIcon style={{ marginBottom: 12 }} title="Email chăm sóc, quảng cáo chỉ gửi khi khách đã đồng ý nhận email và trong khung 8h đến 21h." />}
         {fields.map((k) => <Form.Item key={k} label={k}><Input aria-label={k} value={params[k] ?? ''} onChange={(e) => setParams((p) => ({ ...p, [k]: e.target.value }))} /></Form.Item>)}
       </Form> : <Form layout="vertical">

@@ -10,12 +10,12 @@ test('email giả lập: gửi theo mẫu từ hồ sơ khách, xem lại email,
   await page.goto(`/contacts/${c.id}`);
   await page.locator('.email-btn').first().click();
   const dr = page.locator('.ant-drawer', { hasText: 'Gửi email' });
-  await dr.getByLabel('Mẫu email').click();
+  await dr.getByLabel('Mẫu email').fill('Xác nhận đơn');
   await page.locator('.ant-select-item-option', { hasText: 'Xác nhận đơn hàng' }).click();
   await dr.getByLabel('order_code').fill(`DH${tag}`);
   await dr.getByLabel('total').fill('1.500.000đ');
   await expect(dr.locator('.email-preview-subject')).toContainText(`xác nhận đơn DH${tag}`);
-  await expect(dr.frameLocator('iframe.email-frame').locator('body')).toContainText('1.500.000đ');
+  await expect(dr.locator('.email-frame .b')).toContainText('1.500.000đ');
   await dr.getByRole('button', { name: 'Gửi', exact: true }).click();
   await expect(page.locator('.ant-message')).toContainText('Đã xếp email vào hàng gửi');
 
@@ -23,7 +23,7 @@ test('email giả lập: gửi theo mẫu từ hồ sơ khách, xem lại email,
   const panel = page.getByRole('tabpanel', { name: 'Email' });
   await panel.getByText(`xác nhận đơn DH${tag}`).click();
   const view = page.locator('.ant-drawer', { hasText: `Khách Email ${tag} <e2e.` });
-  await expect(view.frameLocator('iframe.email-frame').locator('body')).toContainText('Hủy nhận email');
+  await expect(view.locator('.email-frame .b')).toContainText('Hủy nhận email');
 
   // Thêm mẫu email
   await page.goto('/email?view=templates');

@@ -10,7 +10,7 @@ test('SMS giả lập: gửi theo mẫu từ hồ sơ khách, thêm mẫu tin, n
   await page.goto(`/contacts/${c.id}`);
   await page.locator('.sms-btn').first().click();
   const dr = page.locator('.ant-drawer', { hasText: 'Gửi SMS' });
-  await dr.getByLabel('Mẫu tin').click();
+  await dr.getByLabel('Mẫu tin').fill('Xác nhận đơn');
   await page.locator('.ant-select-item-option', { hasText: 'Xác nhận đơn hàng' }).click();
   await dr.getByLabel('order_code').fill(`DH${tag}`);
   await dr.getByLabel('total').fill('500.000d');
