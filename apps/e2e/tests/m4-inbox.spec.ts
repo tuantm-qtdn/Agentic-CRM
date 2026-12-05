@@ -12,7 +12,7 @@ test('hộp thư làm việc nhóm: nhận, tiếp quản, ghi chú @, trả l�
 
   await loginPage(page, token);
   await page.goto(`/inbox?c=${sim.conversationId}`);
-  await expect(page.getByText(`Cho hỏi giá ${tag}`)).toBeVisible();
+  await expect(page.locator('.inbox-chat').getByText(`Cho hỏi giá ${tag}`)).toBeVisible();
 
   // Nhận hội thoại rồi tiếp quản: AI tạm dừng
   await page.getByRole('button', { name: 'Nhận' }).click();
@@ -35,7 +35,7 @@ test('hộp thư làm việc nhóm: nhận, tiếp quản, ghi chú @, trả l�
   await page.locator('.canned-picker [role=option]').first().click();
   await expect(page.locator('.reply-input')).toHaveValue(new RegExp(`Chào Anh Minh ${tag}, em là `));
   await page.locator('.reply-send').click();
-  await expect(page.getByText(new RegExp(`Chào Anh Minh ${tag}, em là`))).toBeVisible();
+  await expect(page.locator('.inbox-chat').getByText(new RegExp(`Chào Anh Minh ${tag}, em là`))).toBeVisible();
 
   // Gắn nhãn
   // Gõ để lọc: danh sách nhãn dài thì chỉ vẽ phần đang thấy
