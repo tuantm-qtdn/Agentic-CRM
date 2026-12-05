@@ -120,10 +120,20 @@ export interface ChannelAccountsTable extends TenantScoped {
   channel: string; adapter: string; external_id: string; name: string; branch_id?: string | null; status: Generated<string>; settings: Generated<Json>;
   secret_enc?: string | null; token_expires_at: TsOpt; last_error?: string | null; avatar_url?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
 }
-export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date>; branch_id?: string | null; last_inbound_at?: Ts | null }
+export interface ConversationsTable extends TenantScoped { contact_id: string; channel: string; channel_account_id: string | null; status: Generated<string>; assignee_id: string | null; last_human_reply_at: Ts | null; last_message_at: Ts | null; created_at: Generated<Date>; branch_id?: string | null; last_inbound_at?: Ts | null;
+  mode: Generated<'ai' | 'human'>; team_id?: string | null; assigned_at?: Ts | null; response_due_at?: Ts | null; first_response_at?: Ts | null; sla_reminded_at?: Ts | null; sla_escalated_at?: Ts | null;
+  closed_at?: Ts | null; closed_by?: string | null; handoff_reason?: string | null; summary?: string | null;
+}
+export interface ConversationReadsTable { tenant_id: string; conversation_id: string; user_id: string; last_read_at: Generated<Date> }
+export interface InboxLabelsTable extends TenantScoped { name: string; color: Generated<string>; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
+export interface ConversationLabelsTable { tenant_id: string; conversation_id: string; label_id: string; created_at: Generated<Date> }
+export interface CannedResponsesTable extends TenantScoped {
+  title: string; shortcut: string; body: string; scope: Generated<'shared' | 'personal'>; owner_id?: string | null; branch_id?: string | null; created_by?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface InboxSettingsTable extends TenantScoped { branch_id: string | null; settings: Generated<Json>; updated_at: Generated<Date> }
 export interface MessagesTable extends TenantScoped {
   conversation_id: string; direction: 'in' | 'out'; sender_type: string; sender_id: string | null; text: string; external_id: string | null; status: Generated<string>; created_at: Generated<Date>;
-  kind: Generated<string>; attachments: Generated<Json>; error?: string | null; sent_at?: Ts | null; seen_at?: Ts | null; reply_to_id?: string | null; attempts: Generated<number>;
+  kind: Generated<string>; attachments: Generated<Json>; error?: string | null; sent_at?: Ts | null; seen_at?: Ts | null; reply_to_id?: string | null; attempts: Generated<number>; mentions: Generated<string[]>;
 }
 export interface ConsentsTable extends TenantScoped { contact_id: string; channel: string; purpose: string; granted: boolean; source: string; evidence: Generated<Json>; recorded_at: Generated<Date>; recorded_by?: string | null }
 export interface DataSubjectRequestsTable extends TenantScoped {
@@ -212,6 +222,11 @@ export interface Database {
   quote_items: QuoteItemsTable;
   order_items: OrderItemsTable;
   payments: PaymentsTable;
+  conversation_reads: ConversationReadsTable;
+  inbox_labels: InboxLabelsTable;
+  conversation_labels: ConversationLabelsTable;
+  canned_responses: CannedResponsesTable;
+  inbox_settings: InboxSettingsTable;
   payment_requests: PaymentRequestsTable;
   bank_transactions: BankTransactionsTable;
   tasks: TasksTable;
