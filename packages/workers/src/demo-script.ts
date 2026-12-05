@@ -1,4 +1,4 @@
-import { INBOX_SUGGEST_MARKER, INBOX_SUMMARY_MARKER, LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER } from '@crm/agent-core';
+import { INBOX_SUGGEST_MARKER, INBOX_SUMMARY_MARKER, LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER, TASK_DRAFT_MARKER } from '@crm/agent-core';
 import type { ChatRequest, Message } from '@crm/llm';
 
 /**
@@ -8,6 +8,7 @@ import type { ChatRequest, Message } from '@crm/llm';
 export function salesDemoScript(req: ChatRequest): Message {
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(LEAD_SCORING_MARKER)) return leadScoringDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(QUOTE_DRAFT_MARKER)) return quoteDraftDemo(req);
+  if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(TASK_DRAFT_MARKER)) return taskDraftDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(INBOX_SUMMARY_MARKER)) return inboxSummaryDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(INBOX_SUGGEST_MARKER)) return inboxSuggestDemo(req);
   const last = req.messages[req.messages.length - 1];
@@ -60,6 +61,36 @@ export function quoteDraftDemo(req: ChatRequest): Message {
     .filter((i) => i.name && !/^(ngày|ngay|%|k|tr|triệu|trieu|nghìn|nghin)(\s|$)/i.test(i.name) && !/(giảm|giam|hiệu lực|hieu luc)/i.test(i.name));
   const discountVnd = vnd ? Number(vnd[1]) * (/^(tr|triệu|trieu)$/i.test(vnd[2]!) ? 1_000_000 : 1_000) : null;
   return reply(JSON.stringify({ customer, phone, items, discountVnd, validDays: days ? Number(days) : null, note: null }));
+}
+
+/**
+ * A4 giả lập: tách câu lệnh tạo việc kiểu "gọi lại chị Lan 3h chiều mai báo giá sofa, gấp".
+ * Hiểu hôm nay, mai, ngày kia, giờ (sáng, chiều, tối), loại việc theo động từ, khách sau "anh/chị...". LLM thật hiểu câu tự do hơn.
+ */
+export function taskDraftDemo(req: ChatRequest): Message {
+  const text = (req.messages.find((m) => m.role === 'user')?.content ?? '').trim();
+  const low = text.toLowerCase();
+  const nowM = req.messages[0]!.content.match(/(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})/);
+  const today = nowM ? `${nowM[3]}-${nowM[2]}-${nowM[1]}` : new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const nowMin = nowM ? Number(nowM[4]) * 60 + Number(nowM[5]) : 0;
+  let days: number | null = /ngày kia|ngay kia|\bmốt\b/.test(low) ? 2 : /\bmai\b/.test(low) ? 1 : /hôm nay|hom nay|chiều nay|sáng nay|tối nay/.test(low) ? 0 : null;
+  const hm = low.match(/(\d{1,2})\s*(?:h|giờ|gio)(?:\s*(\d{1,2}))?/);
+  let hour = hm ? Number(hm[1]) : /chiều|chieu/.test(low) ? 14 : /tối|toi\b/.test(low) ? 19 : /sáng|sang\b/.test(low) ? 9 : null;
+  const minute = hm?.[2] ? Number(hm[2]) : 0;
+  if (hour !== null && hour < 12 && /chiều|chieu|tối/.test(low)) hour += 12;
+  if (hour === null && days !== null) hour = 9;
+  if (hour !== null && days === null) days = hour * 60 + minute > nowMin ? 0 : 1;
+  const due = days === null || hour === null ? null
+    : new Date(new Date(`${today}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+07:00`).getTime() + days * 86_400_000);
+  const dueAt = due ? `${new Date(due.getTime() + 7 * 3_600_000).toISOString().slice(0, 16)}+07:00` : null;
+  const type = /báo giá|bao gia/.test(low) && /gửi|gui/.test(low) ? 'send_quote' : /gọi|goi\b|call/.test(low) ? 'call' : /nhắn|nhan tin|zalo/.test(low) ? 'message'
+    : /gặp|gap\b|hẹn|hen\b/.test(low) ? 'meeting' : /giao|lắp|lap dat/.test(low) ? 'delivery' : null;
+  const customer = text.match(/\b(anh|chị|chi|cô|chú|em|bác|ông|bà)\s+(\p{Lu}[\p{L}\d]*(?:\s+\p{Lu}[\p{L}\d]*)*)/u);
+  const assignee = text.match(/giao\s+(?:cho\s+)?(?:anh|chị|em|bạn)?\s*(\p{Lu}[\p{L}]*)/u)?.[1] ?? null;
+  const phone = text.match(/<PHONE_\d+>|(?:\+?84|0)\d{9,10}/)?.[0] ?? null;
+  const priority = /gấp|khẩn|urgent/.test(low) ? 'urgent' : /quan trọng|ưu tiên/.test(low) ? 'high' : 'normal';
+  const title = text.replace(/,?\s*(gấp|khẩn)\b/gi, '').replace(/,?\s*giao\s+(cho\s+)?\S+.*$/i, '').trim();
+  return reply(JSON.stringify({ title: title.charAt(0).toUpperCase() + title.slice(1), customer: customer ? `${customer[1]} ${customer[2]}` : null, phone, dueAt, type, priority, assignee }));
 }
 
 /** A4 giả lập: tóm tắt bằng tin cuối của khách và lý do chuyển người. */

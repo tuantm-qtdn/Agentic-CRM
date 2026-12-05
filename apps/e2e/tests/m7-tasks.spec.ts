@@ -29,6 +29,8 @@ test('việc của tôi: thêm nhanh, xong chọn kết quả, chi tiết, danh 
   await dlg.getByText('Hẹn gọi lại').click();
   await dlg.getByRole('button', { name: 'Xong' }).click();
   await expect(overdueBox.getByText(`Gọi lại ${tag}`)).toHaveCount(0);
+  // Gợi ý gọi lại sáng mai: bỏ qua
+  await page.locator('.next-task-modal').getByRole('button', { name: 'Bỏ qua' }).click();
 
   // Chi tiết: bắt đầu làm, đánh dấu một bước
   await page.getByText(`Giao hàng ${tag}`).click();

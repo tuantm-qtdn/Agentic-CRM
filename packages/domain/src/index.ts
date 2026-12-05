@@ -45,3 +45,4 @@ export * from './unit-holds';
 export * from './inbox-ai';
 export * from './tasks';
 export * from './appointments';
+export * from './task-ai';
