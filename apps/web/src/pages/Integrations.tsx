@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { PageTitle } from '../components/common'
 import { FormDrawer } from '../templates'
 import { useLoad } from '../useLoad'
+import ChannelAccounts, { OAUTH_ADAPTERS, oauthCallback } from './ChannelAccounts'
 
 type Field = { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; options?: { value: string; label: string }[] }
 type Adapter = { kind: string; id: string; name: string; fields: Field[] }
@@ -38,6 +39,9 @@ export default function Integrations() {
       <PageTitle title="Tích hợp" sub="Mỗi loại có adapter giả lập để chạy demo. Bật adapter thật và nhập thông tin kết nối khi có hợp đồng với nhà cung cấp." />
       {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
         title="Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY): chưa nhập được Client ID, Secret Token trên trang này." />}
+      <div style={{ marginBottom: 16 }}>
+        <ChannelAccounts ready={Object.fromEntries(Object.keys(OAUTH_ADAPTERS).map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
+      </div>
       <Row gutter={[16, 16]}>
         {kinds.map((k) => (
           <Col key={k} xs={24} xl={12}>
@@ -81,6 +85,11 @@ export default function Integrations() {
               </Form.Item>)}
           <Typography.Paragraph type="secondary">Địa chỉ webhook khai báo ở {edit.name}:</Typography.Paragraph>
           <Typography.Text code copyable className="webhook-url">{webhook(edit)}</Typography.Text>
+          {OAUTH_ADAPTERS[edit.id] && <>
+            <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Địa chỉ callback (Redirect URI) khai báo trong ứng dụng {edit.name}:</Typography.Paragraph>
+            <Typography.Text code copyable className="oauth-callback">{oauthCallback(edit.id)}</Typography.Text>
+            <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>Lưu xong, bấm "Kết nối {OAUTH_ADAPTERS[edit.id]}" ở mục Kênh chat để đăng nhập và cấp quyền.</Typography.Paragraph>
+          </>}
         </>}
       </FormDrawer>
 

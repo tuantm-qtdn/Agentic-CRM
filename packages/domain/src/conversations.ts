@@ -19,6 +19,8 @@ export const MessageAttachment = z.object({
   mime: z.string().max(120).optional(),
   thumbnail: z.string().url().max(2000).optional(),
   lat: z.number().optional(), lng: z.number().optional(),
+  /** Tệp nhân viên tải lên (kho tệp của CRM); url là link công khai có chữ ký cho kênh tải về */
+  attachmentId: z.string().uuid().optional(),
 });
 export type MessageAttachment = z.infer<typeof MessageAttachment>;
 
@@ -175,7 +177,9 @@ export async function handoffToHuman(tx: Tx, tenantId: string, conversationId: s
 
 export async function listConversations(tx: Tx, q: { status?: string; limit?: number }, access?: DataAccess) {
   let qb = tx.selectFrom('conversations').innerJoin('contacts', 'contacts.id', 'conversations.contact_id')
-    .select(['conversations.id', 'conversations.channel', 'conversations.status', 'conversations.last_message_at', 'conversations.assignee_id', 'contacts.id as contact_id', 'contacts.full_name']);
+    .leftJoin('channel_accounts', 'channel_accounts.id', 'conversations.channel_account_id')
+    .select(['conversations.id', 'conversations.channel', 'conversations.status', 'conversations.last_message_at', 'conversations.assignee_id', 'contacts.id as contact_id', 'contacts.full_name',
+      'channel_accounts.name as account_name']);
   if (q.status) qb = qb.where('conversations.status', '=', q.status);
   qb = qb.where(contactScope(access));
   return qb.orderBy('conversations.last_message_at', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();

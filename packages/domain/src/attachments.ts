@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Actor } from '@crm/contracts';
 import { newId, type Tx } from '@crm/db';
 import { audit } from './audit';
 import { invalid, notFound } from './errors';
 
-export const AttachmentEntities = ['contact', 'company', 'lead', 'deal', 'order', 'task'] as const;
+export const AttachmentEntities = ['contact', 'company', 'lead', 'deal', 'order', 'task', 'conversation'] as const;
 export type AttachmentEntity = (typeof AttachmentEntities)[number];
 
 /** Kho tệp. 'db' lưu trong Postgres (demo, tệp nhỏ); 's3' (S3/MinIO/Supabase Storage) dùng cho staging/production. */
@@ -80,6 +80,29 @@ export async function readAttachment(tx: Tx, id: string, store: FileStore) {
   const data = await store.get(tx, r.tenant_id, r.storage_key);
   if (!data) throw notFound('nội dung tệp');
   return { meta: toAttachment(r), data };
+}
+
+/**
+ * Link tải tệp công khai có chữ ký và hạn dùng: Zalo, Facebook tải ảnh/tệp nhân viên gửi cho khách qua link này (M4).
+ * Mã hóa: tenantId.attachmentId.hạn(giây) + 16 byte HMAC-SHA256.
+ */
+export function fileLinkToken(secret: string, tenantId: string, attachmentId: string, expiresAt: Date) {
+  const body = `${tenantId}.${attachmentId}.${Math.floor(expiresAt.getTime() / 1000)}`;
+  const sig = createHmac('sha256', secret).update(`file:${body}`).digest().subarray(0, 16);
+  return `${Buffer.from(body).toString('base64url')}.${sig.toString('base64url')}`;
+}
+
+export function verifyFileLinkToken(secret: string, token: string, now = new Date()): { tenantId: string; attachmentId: string } {
+  const [b, s] = token.split('.');
+  const bad = () => notFound('tệp');
+  if (!b || !s) throw bad();
+  const body = Buffer.from(b, 'base64url').toString();
+  const expect = createHmac('sha256', secret).update(`file:${body}`).digest().subarray(0, 16);
+  const got = Buffer.from(s, 'base64url');
+  if (got.length !== expect.length || !timingSafeEqual(got, expect)) throw bad();
+  const [tenantId, attachmentId, exp] = body.split('.');
+  if (!tenantId || !attachmentId || !exp || Number(exp) * 1000 < now.getTime()) throw bad();
+  return { tenantId, attachmentId };
 }
 
 /** Xóa mềm (giữ nội dung để khôi phục/kiểm tra); nhật ký ghi lại ai xóa. */

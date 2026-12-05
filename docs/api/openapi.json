@@ -1481,7 +1481,8 @@
                 "lead",
                 "deal",
                 "order",
-                "task"
+                "task",
+                "conversation"
               ]
             }
           },
@@ -1939,6 +1940,325 @@
             }
           }
         },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels": {
+      "get": {
+        "operationId": "channels_list",
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Tài khoản kênh chat (không trả token)",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "channel": {
+                        "type": "string"
+                      },
+                      "adapter": {
+                        "type": "string"
+                      },
+                      "external_id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "branch_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "branch_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "settings": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      "token_expires_at": {},
+                      "last_error": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "avatar_url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "channel",
+                      "adapter",
+                      "external_id",
+                      "name",
+                      "branch_id",
+                      "branch_name",
+                      "status",
+                      "settings",
+                      "token_expires_at",
+                      "last_error",
+                      "avatar_url"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels/{id}": {
+      "patch": {
+        "operationId": "channels_update",
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Đổi tên, gán chi nhánh, sửa cấu hình kênh (cửa sổ gửi, lời chào, AI, giao diện webchat)",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels/{id}/disconnect": {
+      "post": {
+        "operationId": "channels_disconnect",
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Ngắt kết nối kênh (xóa token, giữ lịch sử hội thoại)",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels/connect/{adapter}": {
+      "get": {
+        "operationId": "channels_connect",
+        "tags": [
+          "Channels"
+        ],
+        "summary": "URL ủy quyền để kết nối Zalo OA hoặc Fanpage",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
+        "parameters": [
+          {
+            "name": "adapter",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "redirectUri": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "redirectUri"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels/oauth/{adapter}/callback": {
+      "get": {
+        "operationId": "channelOAuth_callback",
+        "tags": [
+          "ChannelOAuth"
+        ],
+        "summary": "callback",
+        "security": [],
+        "parameters": [
+          {
+            "name": "adapter",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels/webchat": {
+      "post": {
+        "operationId": "channels_webchat",
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Tạo webchat nhúng trên web cửa hàng; trả mã nhúng",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
         "responses": {
           "201": {
             "description": "Thành công"
@@ -4202,6 +4522,42 @@
         }
       }
     },
+    "/api/v1/conversations/{id}": {
+      "get": {
+        "operationId": "conversations_detail",
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "detail",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conversations/{id}/messages": {
       "get": {
         "operationId": "conversations_messages",
@@ -6330,6 +6686,42 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{id}/resend": {
+      "post": {
+        "operationId": "conversations_resend",
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "resend",
+        "description": "Quyền cần có: `conversation:reply`",
+        "x-permission": "conversation:reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Thành công"
           },
           "default": {
             "description": "Lỗi",
@@ -10453,6 +10845,49 @@
         }
       }
     },
+    "/api/v1/public/files/{token}/{name}": {
+      "get": {
+        "operationId": "publicFiles_file",
+        "tags": [
+          "PublicFiles"
+        ],
+        "summary": "file",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/public/forms/{tenantId}/{formId}": {
       "post": {
         "operationId": "webForm_submit",
@@ -13476,6 +13911,158 @@
         ],
         "responses": {
           "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webchat/{tenantId}/{key}/config": {
+      "get": {
+        "operationId": "webchat_config",
+        "tags": [
+          "Webchat"
+        ],
+        "summary": "config",
+        "security": [],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webchat/{tenantId}/{key}/messages": {
+      "post": {
+        "operationId": "webchat_send",
+        "tags": [
+          "Webchat"
+        ],
+        "summary": "send",
+        "security": [],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "webchat_poll",
+        "tags": [
+          "Webchat"
+        ],
+        "summary": "poll",
+        "security": [],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webchat/widget.js": {
+      "get": {
+        "operationId": "webchat_widget",
+        "tags": [
+          "Webchat"
+        ],
+        "summary": "widget",
+        "security": [],
+        "responses": {
+          "200": {
             "description": "Thành công"
           },
           "default": {

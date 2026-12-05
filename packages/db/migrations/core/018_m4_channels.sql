@@ -48,3 +48,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS messages_inbound_external_uq ON messages (tena
 CREATE INDEX IF NOT EXISTS messages_external_idx ON messages (tenant_id, external_id) WHERE external_id IS NOT NULL;
 
 GRANT SELECT, INSERT, UPDATE ON channel_accounts TO crm_app;
+
+-- Tệp nhân viên gửi cho khách trong hội thoại (ảnh, báo giá PDF)
+ALTER TABLE attachments DROP CONSTRAINT IF EXISTS attachments_entity_check;
+ALTER TABLE attachments ADD CONSTRAINT attachments_entity_check
+  CHECK (entity IN ('contact', 'company', 'lead', 'deal', 'order', 'task', 'conversation'));

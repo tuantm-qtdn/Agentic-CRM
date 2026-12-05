@@ -25,7 +25,7 @@ export const DEFAULT_SEND_WINDOW: Record<string, { hours: number | null; humanHo
 
 /** Cấu hình của một tài khoản kênh (lưu jsonb). */
 export const ChannelSettings = z.object({
-  /** Giờ còn gửi được kể từ tin cuối của khách; null = không giới hạn; bỏ trống = theo chính sách kênh */
+  /** Giờ còn gửi được kể từ tin cuối của khách; bỏ trống (hoặc gửi null để xóa) = theo chính sách kênh */
   sendWindowHours: z.number().int().min(1).max(24 * 365).nullable().optional(),
   /** Messenger: nhân viên còn trả lời được tới số giờ này bằng thẻ HUMAN_AGENT */
   humanWindowHours: z.number().int().min(1).max(24 * 30).nullable().optional(),
@@ -51,8 +51,9 @@ export function channelSettings(raw: unknown): ChannelSettings {
  */
 export function sendWindow(p: { channel: string; lastInboundAt: Date | string | null; settings?: ChannelSettings; byHuman: boolean; now?: Date }) {
   const def = DEFAULT_SEND_WINDOW[p.channel] ?? { hours: null, humanHours: null };
-  const hours = p.settings?.sendWindowHours !== undefined ? p.settings.sendWindowHours : def.hours;
-  const humanHours = p.settings?.humanWindowHours !== undefined ? p.settings.humanWindowHours : def.humanHours;
+  // Webchat không giới hạn; kênh khác chỉnh được số giờ nhưng không bỏ được hạn của nền tảng
+  const hours = def.hours === null ? null : (p.settings?.sendWindowHours ?? def.hours);
+  const humanHours = p.settings?.humanWindowHours ?? def.humanHours;
   if (hours === null) return { open: true, until: null as Date | null, humanAgent: false };
   if (!p.lastInboundAt) return { open: false, until: null as Date | null, humanAgent: false };
   const now = (p.now ?? new Date()).getTime();
@@ -86,17 +87,20 @@ async function assertBranch(tx: Tx, branchId: string | null | undefined) {
 
 /** Ghi tài khoản kênh vừa ủy quyền (OA, Fanpage). Kết nối lại cùng OA thì cập nhật token, giữ chi nhánh và cấu hình. */
 export async function saveConnectedAccount(tx: Tx, tenantId: string, a: {
-  channel: ChatChannel; adapter: string; externalId: string; name: string; avatarUrl?: string | null; secretEnc: string; tokenExpiresAt?: string | null; branchId?: string | null;
+  channel: ChatChannel; adapter: string; externalId: string; name: string; avatarUrl?: string | null; tokenExpiresAt?: string | null; branchId?: string | null;
+  /** Mã hóa token theo mã tài khoản (AAD riêng từng tài khoản) */
+  seal: (accountId: string) => string;
 }, actor: Actor) {
   await assertBranch(tx, a.branchId);
   const existing = await tx.selectFrom('channel_accounts').select(['id', 'branch_id']).where('channel', '=', a.channel).where('external_id', '=', a.externalId).executeTakeFirst();
+  const id = existing?.id ?? newId();
   const values = {
-    adapter: a.adapter, name: a.name, avatar_url: a.avatarUrl ?? null, secret_enc: a.secretEnc, token_expires_at: a.tokenExpiresAt ?? null,
+    adapter: a.adapter, name: a.name, avatar_url: a.avatarUrl ?? null, secret_enc: a.seal(id), token_expires_at: a.tokenExpiresAt ?? null,
     status: 'connected', last_error: null, updated_at: new Date(),
   };
   const row = existing
-    ? await tx.updateTable('channel_accounts').set({ ...values, branch_id: a.branchId !== undefined ? a.branchId : existing.branch_id }).where('id', '=', existing.id).returning(['id', 'name']).executeTakeFirstOrThrow()
-    : await tx.insertInto('channel_accounts').values({ tenant_id: tenantId, id: newId(), channel: a.channel, external_id: a.externalId, branch_id: a.branchId ?? null, ...values })
+    ? await tx.updateTable('channel_accounts').set({ ...values, branch_id: a.branchId !== undefined ? a.branchId : existing.branch_id }).where('id', '=', id).returning(['id', 'name']).executeTakeFirstOrThrow()
+    : await tx.insertInto('channel_accounts').values({ tenant_id: tenantId, id, channel: a.channel, external_id: a.externalId, branch_id: a.branchId ?? null, ...values })
       .returning(['id', 'name']).executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, existing ? 'channel.reconnect' : 'channel.connect', 'channel_accounts', row.id, null, { channel: a.channel, adapter: a.adapter, externalId: a.externalId, name: a.name });
   return row;
@@ -123,7 +127,8 @@ export async function createWebchat(tx: Tx, tenantId: string, raw: unknown, acto
 export const UpdateChannelInput = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   branchId: z.string().uuid().nullable().optional(),
-  settings: ChannelSettings.partial().optional(),
+  /** Một phần cấu hình; khóa gửi null hoặc chuỗi rỗng = bỏ cấu hình riêng (kiểm lại cả bộ bằng ChannelSettings) */
+  settings: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** Đổi tên, gán chi nhánh (Q1), sửa cấu hình kênh. */
@@ -132,7 +137,10 @@ export async function updateChannelAccount(tx: Tx, tenantId: string, id: string,
   const cur = await tx.selectFrom('channel_accounts').selectAll().where('id', '=', id).executeTakeFirst();
   if (!cur) throw notFound('tài khoản kênh');
   if (input.branchId !== undefined) await assertBranch(tx, input.branchId);
-  const settings = input.settings ? ChannelSettings.parse({ ...channelSettings(cur.settings), ...input.settings }) : undefined;
+  // Giá trị null = bỏ cấu hình riêng, quay về mặc định của kênh
+  const merged: Record<string, unknown> = { ...channelSettings(cur.settings), ...input.settings };
+  for (const k of Object.keys(merged)) if (merged[k] === null || merged[k] === '') delete merged[k];
+  const settings = input.settings ? ChannelSettings.parse(merged) : undefined;
   await tx.updateTable('channel_accounts').set({
     ...(input.name ? { name: input.name } : {}), ...(input.branchId !== undefined ? { branch_id: input.branchId } : {}),
     ...(settings ? { settings: json(settings) } : {}), updated_at: new Date(),

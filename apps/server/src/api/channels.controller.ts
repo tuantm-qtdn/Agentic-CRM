@@ -1,0 +1,257 @@
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Param, Patch, Post, Query, Redirect, StreamableFile } from '@nestjs/common';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { Principal } from '@crm/auth';
+import { withTenant, type Db } from '@crm/db';
+import {
+  addIdentity, CHAT_CHANNELS, createWebchat, disconnectChannelAccount, getAttachment, invalid, listChannelAccounts, messagePreview, normalizeVnPhone,
+  notFound, readAttachment, recordInbound, saveConnectedAccount, updateChannelAccount, verifyFileLinkToken, webchatByKey,
+} from '@crm/domain';
+import { openSecrets, sealSecrets, secretKeyConfigured, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
+import { channelSecretAad, integrationContext } from '@crm/workers';
+import { actorOf, ApiDoc, Auth, CONFIG, DB, Public, RequirePermission, type AppConfig } from '@crm/nest-common';
+import { z } from 'zod';
+import { TenantController } from './base.js';
+import { API_PREFIX } from './openapi.js';
+import { INTEGRATIONS } from '../tokens.js';
+import { fileStores } from '../files.js';
+import { fileLinkSecret } from '../file-links.js';
+import { WEBCHAT_WIDGET_JS } from '../webchat-widget.js';
+import { Ok } from './schemas.js';
+
+const UUID = /^[0-9a-f-]{36}$/i;
+const STATE_AAD = 'channel-oauth-state';
+const STATE_TTL_MS = 15 * 60_000;
+const stores = fileStores();
+
+const apiBase = (cfg: AppConfig) => `${cfg.PUBLIC_BASE_URL.replace(/\/$/, '')}/${API_PREFIX}`;
+const redirectUri = (cfg: AppConfig, adapter: string) => `${apiBase(cfg)}/channels/oauth/${adapter}/callback`;
+const webIntegrations = (cfg: AppConfig, q: Record<string, string>) => `${cfg.WEB_BASE_URL.replace(/\/$/, '')}/integrations?${new URLSearchParams(q)}`;
+
+const ConnectQuery = z.object({ branchId: z.string().uuid().optional() });
+const ChannelRow = z.object({
+  id: z.string(), channel: z.string(), adapter: z.string(), external_id: z.string(), name: z.string(), branch_id: z.string().nullable(), branch_name: z.string().nullable(),
+  status: z.string(), settings: z.record(z.string(), z.unknown()), token_expires_at: z.unknown(), last_error: z.string().nullable(), avatar_url: z.string().nullable(),
+});
+
+/** M4: tài khoản kênh chat của cửa hàng (Zalo OA, Fanpage, webchat). Chủ cửa hàng tự kết nối bằng ủy quyền, không nhập token tay. */
+@Controller('channels')
+export class ChannelsController extends TenantController {
+  constructor(@Inject(DB) db: Db, @Inject(CONFIG) private readonly cfg: AppConfig, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) { super(db); }
+
+  @Get() @RequirePermission('conversation:read')
+  @ApiDoc({ summary: 'Tài khoản kênh chat (không trả token)', response: z.array(ChannelRow) })
+  list(@Auth() p: Principal) {
+    return this.tx(p, async (tx) => (await listChannelAccounts(tx)).map((a) => ({ ...a, embed: a.channel === 'webchat' ? this.embed(p.tenantId, a.external_id) : undefined })));
+  }
+
+  /** Mã nhúng webchat: dán trước thẻ đóng body của web cửa hàng. */
+  private embed(tenantId: string, key: string) {
+    return `<script src="${apiBase(this.cfg)}/webchat/widget.js" data-tenant="${tenantId}" data-key="${key}" async></script>`;
+  }
+
+  @Post('webchat') @RequirePermission('integration:configure')
+  @ApiDoc({ summary: 'Tạo webchat nhúng trên web cửa hàng; trả mã nhúng' })
+  webchat(@Auth() p: Principal, @Body() body: unknown) {
+    return this.tx(p, async (tx) => {
+      const r = await createWebchat(tx, p.tenantId, body, actorOf(p));
+      return { ...r, embed: this.embed(p.tenantId, r.external_id) };
+    });
+  }
+
+  @Patch(':id') @RequirePermission('integration:configure')
+  @ApiDoc({ summary: 'Đổi tên, gán chi nhánh, sửa cấu hình kênh (cửa sổ gửi, lời chào, AI, giao diện webchat)' })
+  update(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
+    return this.tx(p, (tx) => updateChannelAccount(tx, p.tenantId, id, body, actorOf(p)));
+  }
+
+  @Post(':id/disconnect') @RequirePermission('integration:configure')
+  @ApiDoc({ summary: 'Ngắt kết nối kênh (xóa token, giữ lịch sử hội thoại)', response: Ok })
+  disconnect(@Auth() p: Principal, @Param('id') id: string) {
+    return this.tx(p, (tx) => disconnectChannelAccount(tx, p.tenantId, id, actorOf(p)));
+  }
+
+  /**
+   * Bắt đầu kết nối OA/Fanpage: trả URL trang ủy quyền của Zalo/Facebook. State được mã hóa (chống giả mạo, hết hạn 15 phút)
+   * và mang mã PKCE, nên callback không cần phiên đăng nhập.
+   */
+  @Get('connect/:adapter') @RequirePermission('integration:configure')
+  @ApiDoc({ summary: 'URL ủy quyền để kết nối Zalo OA hoặc Fanpage', query: ConnectQuery, response: z.object({ url: z.string(), redirectUri: z.string() }) })
+  connect(@Auth() p: Principal, @Param('adapter') adapterId: string, @Query() query: Record<string, string>) {
+    const q = ConnectQuery.parse(query);
+    const adapter = this.oauthAdapter(adapterId);
+    if (!secretKeyConfigured()) throw new BadRequestException('Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY)');
+    return this.tx(p, async (tx) => {
+      const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', adapterId).where('enabled', '=', true).executeTakeFirst();
+      if (!cfg) throw invalid(`Nhập thông tin ứng dụng ${adapter.displayName} ở mục Tích hợp trước khi kết nối`);
+      const ctx = integrationContext(p.tenantId, cfg);
+      const verifier = randomBytes(32).toString('base64url');
+      const state = sealSecrets({
+        tenantId: p.tenantId, userId: p.userId, adapter: adapterId, branchId: q.branchId ?? '', verifier, exp: String(Date.now() + STATE_TTL_MS), nonce: randomUUID(),
+      }, STATE_AAD);
+      const codeChallenge = createHash('sha256').update(verifier).digest('base64url');
+      const uri = redirectUri(this.cfg, adapterId);
+      return { url: adapter.oauth!.authorizeUrl(ctx, { redirectUri: uri, state, codeChallenge }), redirectUri: uri };
+    });
+  }
+
+  private oauthAdapter(adapterId: string) {
+    let a: MessagingProvider;
+    try { a = this.reg.get<MessagingProvider>('messaging', adapterId); } catch { throw notFound('kênh'); }
+    if (!a.oauth || !(CHAT_CHANNELS as readonly string[]).includes(a.channel)) throw invalid(`${a.displayName} không kết nối bằng ủy quyền`);
+    return a;
+  }
+}
+
+/** Callback ủy quyền từ Zalo/Facebook (trình duyệt của chủ cửa hàng chuyển về đây, không mang token đăng nhập CRM). */
+@Controller('channels/oauth')
+export class ChannelOAuthController {
+  constructor(@Inject(DB) private readonly db: Db, @Inject(CONFIG) private readonly cfg: AppConfig, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) {}
+
+  @Public() @Get(':adapter/callback') @Redirect()
+  async callback(@Param('adapter') adapterId: string, @Query() query: Record<string, string>) {
+    const fail = (msg: string) => ({ url: webIntegrations(this.cfg, { channel: 'error', message: msg.slice(0, 200) }) });
+    let st: Record<string, string>;
+    try { st = openSecrets(String(query.state ?? ''), STATE_AAD); } catch { return fail('Phiên kết nối không hợp lệ, thử lại'); }
+    if (st.adapter !== adapterId || !UUID.test(st.tenantId ?? '') || Number(st.exp) < Date.now()) return fail('Phiên kết nối đã hết hạn, thử lại');
+    if (query.error || !query.code) return fail(query.error_description || query.error_reason || 'Chưa cấp quyền cho CRM');
+    let adapter: MessagingProvider;
+    try { adapter = this.reg.get<MessagingProvider>('messaging', adapterId); } catch { return fail('Kênh không tồn tại'); }
+    if (!adapter.oauth) return fail('Kênh không kết nối bằng ủy quyền');
+    try {
+      const names = await withTenant(this.db, st.tenantId!, async (tx) => {
+        const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', adapterId).executeTakeFirst();
+        if (!cfg) throw invalid('Chưa cấu hình ứng dụng');
+        const ctx = integrationContext(st.tenantId!, cfg);
+        const accounts = await adapter.oauth!.exchange(ctx, { code: query.code!, redirectUri: redirectUri(this.cfg, adapterId), codeVerifier: st.verifier!, query });
+        const actor = { type: 'user' as const, id: st.userId! };
+        const out: string[] = [];
+        for (const a of accounts) {
+          await saveConnectedAccount(tx, st.tenantId!, {
+            channel: adapter.channel as 'zalo' | 'messenger', adapter: adapterId, externalId: a.externalId, name: a.name, avatarUrl: a.avatarUrl ?? null,
+            tokenExpiresAt: a.expiresAt ?? null, branchId: st.branchId || undefined, seal: (id) => sealSecrets(a.secrets, channelSecretAad(st.tenantId!, id)),
+          }, actor);
+          out.push(a.name);
+        }
+        return out;
+      });
+      if (!names.length) return fail('Không có trang/OA nào được cấp quyền');
+      return { url: webIntegrations(this.cfg, { channel: 'connected', names: names.join(', ').slice(0, 300) }) };
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : 'Kết nối thất bại');
+    }
+  }
+}
+
+// ===================== Webchat công khai =====================
+
+const VisitorId = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, 'Mã khách không hợp lệ');
+const WebchatSend = z.object({
+  visitorId: VisitorId,
+  text: z.string().trim().min(1, 'Nhập nội dung').max(2000),
+  name: z.string().trim().max(120).optional(),
+  phone: z.string().trim().max(20).optional(),
+});
+const WebchatPoll = z.object({ visitorId: VisitorId, after: z.string().datetime().optional() });
+
+/** Giới hạn đơn giản theo khách: tối đa 20 tin/phút (chống spam vào hộp thư). */
+const rate = new Map<string, number[]>();
+function allow(key: string, max = 20, windowMs = 60_000) {
+  const now = Date.now();
+  const hits = (rate.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (hits.length >= max) return false;
+  hits.push(now);
+  rate.set(key, hits);
+  if (rate.size > 50_000) rate.clear();
+  return true;
+}
+
+/** API cho widget webchat trên web cửa hàng (không đăng nhập; mở CORS không kèm cookie). */
+@Controller('webchat')
+export class WebchatController {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  @Public() @Get('widget.js') @Header('Content-Type', 'application/javascript; charset=utf-8') @Header('Cache-Control', 'public, max-age=300')
+  widget() { return WEBCHAT_WIDGET_JS; }
+
+  private guard(tenantId: string) { if (!UUID.test(tenantId)) throw notFound('webchat'); }
+
+  @Public() @Get(':tenantId/:key/config')
+  async config(@Param('tenantId') tenantId: string, @Param('key') key: string) {
+    this.guard(tenantId);
+    return withTenant(this.db, tenantId, async (tx) => {
+      const a = await webchatByKey(tx, key);
+      const store = await tx.selectFrom('tenants').select('name').executeTakeFirst();
+      return {
+        title: a.settings.widgetTitle || store?.name || a.name, color: a.settings.widgetColor ?? '#1677ff',
+        greeting: a.settings.greeting ?? 'Xin chào! Cửa hàng có thể giúp gì cho anh/chị?', askPhone: a.settings.askPhone,
+      };
+    });
+  }
+
+  @Public() @Post(':tenantId/:key/messages') @HttpCode(200)
+  async send(@Param('tenantId') tenantId: string, @Param('key') key: string, @Body() body: unknown) {
+    this.guard(tenantId);
+    const b = WebchatSend.parse(body);
+    if (!allow(`${tenantId}:${b.visitorId}`)) throw invalid('Gửi quá nhanh, vui lòng chờ một chút');
+    return withTenant(this.db, tenantId, async (tx) => {
+      const a = await webchatByKey(tx, key);
+      const r = await recordInbound(tx, tenantId, {
+        channel: 'webchat', externalUserId: b.visitorId, externalMessageId: `wc-${randomUUID()}`, text: b.text, displayName: b.name || undefined, accountExternalId: a.external_id,
+      });
+      const phone = b.phone ? normalizeVnPhone(b.phone) : null;
+      if (phone) {
+        await tx.updateTable('contacts').set({ phone }).where('id', '=', r.contactId).where('phone', 'is', null).execute();
+        await addIdentity(tx, tenantId, r.contactId, 'phone', phone);
+      }
+      if (b.name) await tx.updateTable('contacts').set({ full_name: b.name }).where('id', '=', r.contactId).where('full_name', 'like', 'Khách%').execute();
+      return { id: r.messageId };
+    });
+  }
+
+  /** Widget hỏi tin mới (vài giây một lần). Tin cửa hàng gửi mà khách đã tải về thì đánh dấu đã xem. */
+  @Public() @Get(':tenantId/:key/messages')
+  async poll(@Param('tenantId') tenantId: string, @Param('key') key: string, @Query() query: Record<string, string>) {
+    this.guard(tenantId);
+    const q = WebchatPoll.parse(query);
+    return withTenant(this.db, tenantId, async (tx) => {
+      const a = await webchatByKey(tx, key);
+      const ident = await tx.selectFrom('contact_identities').select('contact_id').where('kind', '=', 'webchat').where('value', '=', q.visitorId).executeTakeFirst();
+      if (!ident) return { items: [] };
+      let qb = tx.selectFrom('messages').innerJoin('conversations', 'conversations.id', 'messages.conversation_id')
+        .select(['messages.id', 'messages.direction', 'messages.text', 'messages.kind', 'messages.attachments', 'messages.created_at', 'messages.status'])
+        .where('conversations.contact_id', '=', ident.contact_id).where('conversations.channel_account_id', '=', a.id)
+        .where((eb) => eb.or([eb('messages.direction', '=', 'in'), eb('messages.status', 'in', ['sent', 'seen'])]));
+      if (q.after) qb = qb.where('messages.created_at', '>', new Date(q.after));
+      const rows = (await qb.orderBy('messages.created_at', 'desc').limit(100).execute()).reverse();
+      const unseen = rows.filter((m) => m.direction === 'out' && m.status === 'sent').map((m) => m.id);
+      if (unseen.length) await tx.updateTable('messages').set({ status: 'seen', seen_at: new Date() }).where('id', 'in', unseen).execute();
+      return {
+        items: rows.map((m) => ({
+          id: m.id, from: m.direction === 'in' ? 'visitor' : 'store', text: m.text || messagePreview({ text: m.text, kind: m.kind }), kind: m.kind,
+          attachments: (Array.isArray(m.attachments) ? m.attachments : []) as unknown[], at: m.created_at,
+        })),
+      };
+    });
+  }
+}
+
+// ===================== Link tệp công khai =====================
+
+/** Zalo/Facebook tải ảnh, tệp nhân viên gửi cho khách qua link có chữ ký và hạn dùng (không lộ tệp khác). */
+@Controller('public/files')
+export class PublicFilesController {
+  constructor(@Inject(DB) private readonly db: Db, @Inject(CONFIG) private readonly cfg: AppConfig) {}
+
+  @Public() @Get(':token/:name') @Header('X-Content-Type-Options', 'nosniff') @Header('Cache-Control', 'private, max-age=3600')
+  async file(@Param('token') token: string) {
+    const secret = fileLinkSecret(this.cfg);
+    if (!secret) throw notFound('tệp');
+    const t = verifyFileLinkToken(secret, token);
+    const { meta, data } = await withTenant(this.db, t.tenantId, async (tx) => {
+      const m = await getAttachment(tx, t.attachmentId);
+      return readAttachment(tx, t.attachmentId, stores.forRead(m.storage));
+    });
+    const inline = /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(meta.content_type);
+    return new StreamableFile(data, { type: meta.content_type, length: data.length, disposition: `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(meta.file_name)}` });
+  }
+}
