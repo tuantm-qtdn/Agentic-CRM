@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, DatePicker, Descriptions, Empty, Form, Input, List, Modal, Space, Tag, Typography } from 'antd'
+import { Button, DatePicker, Descriptions, Empty, Form, Input, Modal, Space, Tag, Typography } from 'antd'
 import { FileAddOutlined, QrcodeOutlined, ShoppingCartOutlined, CheckSquareOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { api, call } from '../../api'
@@ -58,13 +58,18 @@ export function CustomerPanel({ contactId, channel, onComposer }: { contactId: s
         {can(me, 'order:write') && <Button size="small" icon={<ShoppingCartOutlined />} onClick={() => setModal('order')}>Tạo đơn</Button>}
         {can(me, 'task:write') && <Button size="small" icon={<CheckSquareOutlined />} onClick={() => { form.resetFields(); setModal('task') }}>Tạo việc</Button>}
       </Space>
-      {orders.data && <List size="small" header={<b>Đơn gần đây</b>} dataSource={orders.data.items} locale={{ emptyText: 'Chưa có đơn' }} className="panel-orders"
-        renderItem={(o) => (
-          <List.Item actions={due.includes(o) ? [<Button key="qr" size="small" icon={<QrcodeOutlined />} onClick={() => sendQr(o)}>Gửi QR</Button>] : []}>
-            <List.Item.Meta title={<Link to={`/orders?open=${o.id}`}>{o.code}</Link>}
-              description={<Space size={4} wrap><StatusTag map={ORDER_STATUS} value={o.status} /><StatusTag map={PAYMENT_STATUS} value={o.payment_status} /><span>{vnd(o.total_vnd)}</span></Space>} />
-          </List.Item>
-        )} />}
+      {orders.data && <div className="panel-orders" style={{ marginTop: 12 }}>
+        <b>Đơn gần đây</b>
+        {orders.data.items.length === 0 ? <div style={{ color: 'var(--muted)', fontSize: 12, padding: '6px 0' }}>Chưa có đơn</div> : orders.data.items.map((o) => (
+          <div key={o.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: '1px solid var(--line2)' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Link to={`/orders?open=${o.id}`}>{o.code}</Link>
+              <div><Space size={4} wrap><StatusTag map={ORDER_STATUS} value={o.status} /><StatusTag map={PAYMENT_STATUS} value={o.payment_status} /><span>{vnd(o.total_vnd)}</span></Space></div>
+            </div>
+            {due.includes(o) && <Button size="small" icon={<QrcodeOutlined />} onClick={() => sendQr(o)}>Gửi QR</Button>}
+          </div>
+        ))}
+      </div>}
 
       <Modal title="Tạo lead từ hội thoại" open={modal === 'lead'} okText="Tạo lead" cancelText="Hủy" onCancel={() => setModal(null)} destroyOnHidden
         onOk={async () => {
