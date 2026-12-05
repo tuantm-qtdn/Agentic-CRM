@@ -1486,6 +1486,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contacts/{id}/surveys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Khảo sát đã gửi cho khách và điểm khách chấm
+         * @description Quyền cần có: `contact:read`
+         */
+        get: operations["surveys_contact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contacts/{id}/tasks": {
         parameters: {
             query?: never;
@@ -4048,6 +4068,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/surveys/{tenantId}/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** get */
+        get: operations["publicSurvey_get"];
+        put?: never;
+        /** Khách gửi điểm 0–10 và góp ý */
+        post: operations["publicSurvey_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/unsubscribe": {
         parameters: {
             query?: never;
@@ -4715,6 +4753,90 @@ export interface paths {
          * @description Quyền cần có: `product:manage`
          */
         post: operations["products_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/surveys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Khảo sát NPS kèm điểm NPS, số lời mời, tỷ lệ trả lời (có sẵn một khảo sát mặc định)
+         * @description Quyền cần có: `report:read`
+         */
+        get: operations["surveys_list"];
+        put?: never;
+        /**
+         * Tạo khảo sát
+         * @description Quyền cần có: `campaign:manage`
+         */
+        post: operations["surveys_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/surveys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa khảo sát
+         * @description Quyền cần có: `campaign:manage`
+         */
+        put: operations["surveys_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/surveys/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Báo cáo khảo sát: NPS, tỷ lệ trả lời, theo tuần, góp ý gần đây
+         * @description Quyền cần có: `report:read`
+         */
+        get: operations["surveys_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/surveys/{id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi lời mời khảo sát cho một khách qua SMS hoặc email (cần đồng ý nhận tin chăm sóc)
+         * @description Quyền cần có: `conversation:reply`
+         */
+        post: operations["surveys_send"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8802,6 +8924,35 @@ export interface operations {
         };
     };
     sms_byContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    surveys_contact: {
         parameters: {
             query?: never;
             header?: never;
@@ -14058,6 +14209,73 @@ export interface operations {
             };
         };
     };
+    publicSurvey_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publicSurvey_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    score: number;
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     public_info: {
         parameters: {
             query: {
@@ -15823,6 +16041,195 @@ export interface operations {
             };
         };
     };
+    surveys_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    surveys_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    question: string;
+                    /** @default  */
+                    followUp?: string;
+                    /** @default  */
+                    thankYou?: string;
+                    inviteText: string;
+                    /** @default true */
+                    detractorTask?: boolean;
+                    /** @default true */
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    surveys_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    question: string;
+                    /** @default  */
+                    followUp?: string;
+                    /** @default  */
+                    thankYou?: string;
+                    inviteText: string;
+                    /** @default true */
+                    detractorTask?: boolean;
+                    /** @default true */
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    surveys_report: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    surveys_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    contactId: string;
+                    /** @enum {string} */
+                    channel: "sms" | "email";
+                    ref?: {
+                        type: string;
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     tasks_list: {
         parameters: {
             query?: {
@@ -17113,7 +17520,7 @@ export interface operations {
                         nodes: {
                             id: string;
                             /** @enum {string} */
-                            type: "trigger" | "condition" | "wait" | "approval" | "update_contact" | "assign_owner" | "create_task" | "notify" | "send_message" | "create_lead" | "move_deal_stage";
+                            type: "trigger" | "condition" | "wait" | "approval" | "update_contact" | "assign_owner" | "create_task" | "notify" | "send_message" | "create_lead" | "move_deal_stage" | "send_sms" | "send_email" | "send_survey";
                             name?: string;
                             /**
                              * @default {
@@ -17221,7 +17628,7 @@ export interface operations {
                         nodes: {
                             id: string;
                             /** @enum {string} */
-                            type: "trigger" | "condition" | "wait" | "approval" | "update_contact" | "assign_owner" | "create_task" | "notify" | "send_message" | "create_lead" | "move_deal_stage";
+                            type: "trigger" | "condition" | "wait" | "approval" | "update_contact" | "assign_owner" | "create_task" | "notify" | "send_message" | "create_lead" | "move_deal_stage" | "send_sms" | "send_email" | "send_survey";
                             name?: string;
                             /**
                              * @default {
@@ -17429,7 +17836,7 @@ export interface operations {
                         nodes: {
                             id: string;
                             /** @enum {string} */
-                            type: "trigger" | "condition" | "wait" | "approval" | "update_contact" | "assign_owner" | "create_task" | "notify" | "send_message" | "create_lead" | "move_deal_stage";
+                            type: "trigger" | "condition" | "wait" | "approval" | "update_contact" | "assign_owner" | "create_task" | "notify" | "send_message" | "create_lead" | "move_deal_stage" | "send_sms" | "send_email" | "send_survey";
                             name?: string;
                             /**
                              * @default {
@@ -17566,7 +17973,7 @@ export interface operations {
                         nodes: {
                             id: string;
                             /** @enum {string} */
-                            type: "trigger" | "condition" | "wait" | "approval" | "update_contact" | "assign_owner" | "create_task" | "notify" | "send_message" | "create_lead" | "move_deal_stage";
+                            type: "trigger" | "condition" | "wait" | "approval" | "update_contact" | "assign_owner" | "create_task" | "notify" | "send_message" | "create_lead" | "move_deal_stage" | "send_sms" | "send_email" | "send_survey";
                             name?: string;
                             /**
                              * @default {

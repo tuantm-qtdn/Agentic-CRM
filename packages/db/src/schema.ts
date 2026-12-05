@@ -173,6 +173,15 @@ export interface CampaignRecipientsTable extends TenantScoped {
   campaign_id: string; contact_id: string; variant: Generated<string>; status: Generated<string>; message_id?: string | null; unsubscribe_url?: string | null;
   error?: string | null; processed_at?: TsOpt;
 }
+/** M10 khảo sát NPS (migration 033). */
+export interface SurveysTable extends TenantScoped {
+  name: string; question: string; follow_up: Generated<string>; thank_you: Generated<string>; invite_text: string; detractor_task: Generated<boolean>; active: Generated<boolean>;
+  created_by?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface SurveyResponsesTable extends TenantScoped {
+  survey_id: string; contact_id: string; token: string; channel: string; message_id?: string | null; ref_type?: string | null; ref_id?: string | null;
+  score?: number | null; comment?: string | null; sent_at: Generated<Date>; answered_at?: TsOpt;
+}
 export interface CustomerNotificationsTable extends TenantScoped {
   contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
   external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
@@ -328,6 +337,8 @@ export interface Database {
   email_messages: EmailMessagesTable;
   campaigns: CampaignsTable;
   campaign_recipients: CampaignRecipientsTable;
+  surveys: SurveysTable;
+  survey_responses: SurveyResponsesTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;

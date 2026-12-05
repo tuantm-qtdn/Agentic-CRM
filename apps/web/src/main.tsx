@@ -13,6 +13,7 @@ import { ErrorBoundary, installErrorReporting } from './errorReporting'
 import { FeedbackBinder } from './feedback'
 
 const Unsubscribe = lazy(() => import('./pages/Unsubscribe'))
+const Survey = lazy(() => import('./pages/Survey'))
 
 dayjs.locale('vi')
 installErrorReporting()
@@ -22,8 +23,9 @@ createRoot(document.getElementById('root')!).render(
     <AntApp>
       <FeedbackBinder />
       <BrowserRouter>
-        {/* Trang hủy nhận tin công khai: không qua đăng nhập */}
-        {location.pathname === '/unsubscribe' ? <Suspense fallback={null}><Unsubscribe /></Suspense> : (
+        {/* Trang hủy nhận tin, khảo sát công khai: không qua đăng nhập */}
+        {location.pathname === '/unsubscribe' ? <Suspense fallback={null}><Unsubscribe /></Suspense>
+          : location.pathname === '/survey' ? <Suspense fallback={null}><Survey /></Suspense> : (
           <AuthProvider>
             <ErrorBoundary><App /></ErrorBoundary>
           </AuthProvider>

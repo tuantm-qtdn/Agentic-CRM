@@ -304,6 +304,18 @@ export async function testWorkflow(tx: Tx, id: string, input: z.infer<typeof Tes
         if (!(await canContact(tx, facts.contact.id, conv.channel, cfg.purpose))) { step.status = 'blocked'; step.detail = `Khách chưa đồng ý nhận tin qua ${conv.channel}`; break; }
         step.detail = `Gửi qua ${conv.channel}`; step.output = render(cfg.text ?? '', facts); break;
       }
+      case 'send_sms': case 'send_email': case 'send_survey': {
+        if (!facts.contact) { step.status = 'blocked'; step.detail = 'Không có khách để gửi'; break; }
+        const ch = node.type === 'send_sms' ? 'sms' : node.type === 'send_email' ? 'email' : (cfg.channel ?? 'sms');
+        const tpl = node.type === 'send_survey' ? null : await tx.selectFrom(ch === 'sms' ? 'sms_templates' : 'email_templates').select(['name', 'purpose']).where('id', '=', cfg.templateId ?? '00000000-0000-0000-0000-000000000000').executeTakeFirst();
+        if (node.type !== 'send_survey' && !tpl) { step.status = 'blocked'; step.detail = 'Chọn mẫu tin'; break; }
+        const purpose = (tpl?.purpose ?? 'care') as 'transactional' | 'care' | 'marketing';
+        const addr = ch === 'sms' ? facts.contact.phone : facts.contact.email;
+        if (!addr) { step.status = 'blocked'; step.detail = `Khách chưa có ${ch === 'sms' ? 'SĐT' : 'email'}`; break; }
+        if (!(await canContact(tx, facts.contact.id, ch, purpose))) { step.status = 'blocked'; step.detail = `Khách chưa đồng ý nhận ${ch === 'sms' ? 'SMS' : 'email'} ${purpose === 'marketing' ? 'quảng cáo' : purpose === 'care' ? 'chăm sóc' : ''}`.trim(); break; }
+        step.detail = node.type === 'send_survey' ? `Gửi lời mời khảo sát qua ${ch === 'sms' ? 'SMS' : 'email'}` : `Gửi ${ch === 'sms' ? 'SMS' : 'email'} mẫu "${tpl!.name}"`;
+        break;
+      }
       case 'update_contact': step.detail = [cfg.addTags?.length && `Gắn nhãn ${cfg.addTags.join(', ')}`, cfg.removeTags?.length && `Gỡ nhãn ${cfg.removeTags.join(', ')}`].filter(Boolean).join('; ') || 'Cập nhật khách'; break;
       case 'create_task': step.detail = `Tạo việc "${render(cfg.title ?? '', facts)}"`; break;
       case 'notify': step.detail = `Thông báo "${render(cfg.title ?? '', facts)}"`; break;
@@ -374,16 +386,24 @@ export function workflowCatalog() {
 
 /** Dữ liệu chọn trong trình dựng (người, nhóm, vai trò, giai đoạn, phân khúc): quản lý dựng workflow không cần quyền quản trị người dùng. */
 export async function workflowPickers(tx: Tx, userId: string) {
-  const [users, teams, roles, stages, segments] = await Promise.all([
+  const [users, teams, roles, stages, segments, smsTemplates, emailTemplates, surveys] = await Promise.all([
     tx.selectFrom('users').select(['id', 'full_name', 'role', 'team_id']).where('status', 'not in', ['locked', 'left', 'expired']).orderBy('full_name').execute(),
     tx.selectFrom('teams').select(['id', 'name']).orderBy('name').execute(),
     tx.selectFrom('roles').select(['key', 'name']).execute(),
     tx.selectFrom('pipeline_stages as s').innerJoin('pipelines as p', 'p.id', 's.pipeline_id').select(['s.id', 's.name', 'p.name as pipeline_name', 's.position']).orderBy('p.name').orderBy('s.position').execute(),
     tx.selectFrom('segments').select(['id', 'name']).where((eb) => eb.or([eb('shared', '=', true), eb('created_by', '=', userId)])).orderBy('name').execute(),
+    tx.selectFrom('sms_templates').select(['id', 'name', 'purpose', 'body']).where('active', '=', true).orderBy('name').execute(),
+    tx.selectFrom('email_templates').select(['id', 'name', 'purpose', 'subject', 'body']).where('active', '=', true).orderBy('name').execute(),
+    tx.selectFrom('surveys').select(['id', 'name']).where('active', '=', true).orderBy('name').execute(),
   ]);
+  // Tham số {ten} của mẫu (trừ shop, name tự điền); tự tách để không import sms.ts (tránh vòng import)
+  const params = (...parts: string[]) => [...new Set([...parts.join(' ').matchAll(/\{([a-z_][a-z0-9_]*)\}/gi)].map((m) => m[1]!))].filter((k) => k !== 'shop' && k !== 'name');
   const roleKeys = [...new Set([...Object.keys(SYSTEM_ROLES).filter((k) => k !== 'agent' && k !== 'workflow'), ...roles.map((r) => r.key)])];
   return {
     users, teams, stages, segments,
+    smsTemplates: smsTemplates.map((t) => ({ id: t.id, name: t.name, purpose: t.purpose, params: params(t.body) })),
+    emailTemplates: emailTemplates.map((t) => ({ id: t.id, name: t.name, purpose: t.purpose, params: params(t.subject, t.body) })),
+    surveys,
     roles: roleKeys.map((k) => ({ key: k, name: roles.find((r) => r.key === k)?.name ?? SYSTEM_ROLES[k as keyof typeof SYSTEM_ROLES]?.name ?? k })),
   };
 }

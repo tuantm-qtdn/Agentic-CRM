@@ -25,6 +25,7 @@ export const SUBJECT_OF: Record<TriggerKind, 'contact' | 'lead' | 'deal' | 'orde
 export const NODE_TYPES = [
   'trigger', 'condition', 'wait', 'approval',
   'update_contact', 'assign_owner', 'create_task', 'notify', 'send_message', 'create_lead', 'move_deal_stage',
+  'send_sms', 'send_email', 'send_survey',
 ] as const;
 export type NodeType = (typeof NODE_TYPES)[number];
 
@@ -45,6 +46,9 @@ export const NODE_CATALOG: Record<NodeType, { label: string; group: 'trigger' | 
   send_message: { label: 'Gửi tin cho khách', group: 'action', risk: 'medium', permission: 'conversation:reply', outputs: ['next'], needsContact: true },
   create_lead: { label: 'Tạo lead', group: 'action', risk: 'medium', permission: 'lead:write', outputs: ['next'], needsContact: true },
   move_deal_stage: { label: 'Đổi giai đoạn cơ hội', group: 'action', risk: 'medium', permission: 'deal:write', outputs: ['next'] },
+  send_sms: { label: 'Gửi SMS theo mẫu', group: 'action', risk: 'medium', permission: 'conversation:reply', outputs: ['next'], needsContact: true },
+  send_email: { label: 'Gửi email theo mẫu', group: 'action', risk: 'medium', permission: 'conversation:reply', outputs: ['next'], needsContact: true },
+  send_survey: { label: 'Gửi khảo sát hài lòng (NPS)', group: 'action', risk: 'medium', permission: 'conversation:reply', outputs: ['next'], needsContact: true },
 };
 
 export const OUTPUT_LABEL: Record<string, string> = { next: 'Tiếp', yes: 'Đúng', no: 'Sai', approved: 'Duyệt', rejected: 'Từ chối', timeout: 'Quá hạn' };
@@ -133,6 +137,10 @@ export const SendMessageConfig = z.object({
   purpose: z.enum(['transactional', 'care', 'marketing']),
   text: text(2000).min(1),
 });
+/** M10 hành trình: gửi SMS/email theo mẫu; tham số được điền {{contact.full_name}}... từ lần chạy. Đồng ý nhận tin theo mục đích của mẫu. */
+export const SendSmsConfig = z.object({ templateId: uuid, params: z.record(z.string().max(40), text(500)).default({}) });
+export const SendEmailConfig = z.object({ templateId: uuid, params: z.record(z.string().max(40), text(500)).default({}) });
+export const SendSurveyConfig = z.object({ surveyId: uuid, channel: z.enum(['sms', 'email']).default('sms') });
 export const CreateLeadConfig = z.object({ source: text(30).min(1).default('workflow') });
 export const MoveDealStageConfig = z.object({ stageId: uuid });
 
@@ -140,6 +148,7 @@ export const NODE_CONFIG: Record<NodeType, z.ZodType> = {
   trigger: TriggerConfig, condition: ConditionConfig, wait: WaitConfig, approval: ApprovalConfig,
   update_contact: UpdateContactConfig, assign_owner: AssignOwnerConfig, create_task: CreateTaskConfig, notify: NotifyConfig,
   send_message: SendMessageConfig, create_lead: CreateLeadConfig, move_deal_stage: MoveDealStageConfig,
+  send_sms: SendSmsConfig, send_email: SendEmailConfig, send_survey: SendSurveyConfig,
 };
 
 export const WorkflowNode = z.object({

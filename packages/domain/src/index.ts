@@ -51,3 +51,4 @@ export * from './sms';
 export * from './email';
 export * from './knowledge';
 export * from './campaigns';
+export * from './surveys';
