@@ -13,7 +13,7 @@ const KINDS: IntegrationKind[] = ['messaging', 'voice', 'sms', 'email', 'payment
 const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
- * Cổng nhận webhook từ Zalo OA, Messenger, tổng đài, SMS, email, cổng thanh toán.
+ * Cổng nhận webhook từ Zalo OA, Messenger, Instagram, WhatsApp, Telegram, tổng đài, SMS, email, cổng thanh toán.
  * Xác thực chữ ký bằng adapter → ghi DB + outbox trong một transaction → trả 200 nhanh.
  * Production: ingest chạy nhiều replica sau Ingress, chịu được đỉnh tải livestream/flash sale.
  */
@@ -50,7 +50,7 @@ export class IngestController {
 
   private async messaging(tx: Tx, tenantId: string, a: MessagingProvider, ctx: AdapterContext, raw: RawWebhookInput) {
     if (!a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook');
-    const items = a.parseWebhook(raw);
+    const items = a.parseWebhook(raw, ctx);
     let fresh = 0;
     for (const m of items) {
       const r = await recordInbound(tx, tenantId, { ...m, channel: a.channel, attachments: m.attachments as MessageAttachment[] | undefined });
@@ -58,7 +58,7 @@ export class IngestController {
     }
     // Khách đã xem tin (Zalo: theo mã tin; Messenger: theo mốc thời gian)
     let seen = 0;
-    for (const e of a.parseSeen?.(raw) ?? []) seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at });
+    for (const e of a.parseSeen?.(raw, ctx) ?? []) seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at });
     return { received: items.length, fresh, seen };
   }
 

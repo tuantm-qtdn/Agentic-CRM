@@ -6,8 +6,8 @@ import { z } from 'zod';
 import { audit } from './audit';
 import { invalid, notFound } from './errors';
 
-/** Kênh chat của hộp thư (M4). Instagram, WhatsApp, Telegram mở ở bước sau. */
-export const CHAT_CHANNELS = ['zalo', 'messenger', 'webchat'] as const;
+/** Kênh chat của hộp thư (M4). */
+export const CHAT_CHANNELS = ['zalo', 'messenger', 'webchat', 'instagram', 'whatsapp', 'telegram'] as const;
 export type ChatChannel = (typeof CHAT_CHANNELS)[number];
 export const CHANNEL_NAME: Record<string, string> = { zalo: 'Zalo OA', messenger: 'Messenger', webchat: 'Webchat', instagram: 'Instagram', whatsapp: 'WhatsApp', telegram: 'Telegram' };
 
@@ -15,19 +15,24 @@ export const CHANNEL_NAME: Record<string, string> = { zalo: 'Zalo OA', messenger
  * Cửa sổ gửi mặc định theo chính sách kênh (I03). Cửa hàng chỉnh trong cấu hình tài khoản kênh, không cứng trong code.
  * - Zalo OA: tin tư vấn trong 7 ngày (168 giờ) kể từ lần khách tương tác cuối.
  * - Messenger: 24 giờ; nhân viên trả lời được tới 7 ngày bằng thẻ HUMAN_AGENT.
- * - Webchat: không giới hạn.
+ * - Instagram: như Messenger (24 giờ, nhân viên tới 7 ngày bằng HUMAN_AGENT).
+ * - WhatsApp: 24 giờ; ngoài 24 giờ phải dùng mẫu tin đã duyệt (chưa hỗ trợ nên khóa ô nhập).
+ * - Webchat, Telegram: không giới hạn.
  */
 export const DEFAULT_SEND_WINDOW: Record<string, { hours: number | null; humanHours: number | null }> = {
   zalo: { hours: 168, humanHours: null },
   messenger: { hours: 24, humanHours: 168 },
   webchat: { hours: null, humanHours: null },
+  instagram: { hours: 24, humanHours: 168 },
+  whatsapp: { hours: 24, humanHours: null },
+  telegram: { hours: null, humanHours: null },
 };
 
 /** Cấu hình của một tài khoản kênh (lưu jsonb). */
 export const ChannelSettings = z.object({
   /** Giờ còn gửi được kể từ tin cuối của khách; bỏ trống (hoặc gửi null để xóa) = theo chính sách kênh */
   sendWindowHours: z.number().int().min(1).max(24 * 365).nullable().optional(),
-  /** Messenger: nhân viên còn trả lời được tới số giờ này bằng thẻ HUMAN_AGENT */
+  /** Messenger, Instagram: nhân viên còn trả lời được tới số giờ này bằng thẻ HUMAN_AGENT */
   humanWindowHours: z.number().int().min(1).max(24 * 30).nullable().optional(),
   /** Câu chào khi khách nhắn lần đầu (cho biết đang chat với trợ lý AI nếu AI bật) */
   greeting: z.string().trim().max(500).optional(),
@@ -53,7 +58,8 @@ export function sendWindow(p: { channel: string; lastInboundAt: Date | string | 
   const def = DEFAULT_SEND_WINDOW[p.channel] ?? { hours: null, humanHours: null };
   // Webchat không giới hạn; kênh khác chỉnh được số giờ nhưng không bỏ được hạn của nền tảng
   const hours = def.hours === null ? null : (p.settings?.sendWindowHours ?? def.hours);
-  const humanHours = p.settings?.humanWindowHours ?? def.humanHours;
+  // Thẻ HUMAN_AGENT chỉ có ở kênh của Meta hỗ trợ (Messenger, Instagram); WhatsApp ngoài 24 giờ phải dùng mẫu tin
+  const humanHours = def.humanHours === null ? null : (p.settings?.humanWindowHours ?? def.humanHours);
   if (hours === null) return { open: true, until: null as Date | null, humanAgent: false };
   if (!p.lastInboundAt) return { open: false, until: null as Date | null, humanAgent: false };
   const now = (p.now ?? new Date()).getTime();

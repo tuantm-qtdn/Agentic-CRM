@@ -75,7 +75,7 @@ export const RISK: Record<string, [string, string]> = {
   low: ['Thấp', 'green'], medium: ['Trung bình', 'gold'], high: ['Cao', 'red'], critical: ['Nghiêm trọng', 'magenta'],
 }
 export const CHANNEL_LABEL: Record<string, string> = {
-  zalo: 'Zalo OA', facebook: 'Facebook', messenger: 'Messenger', web: 'Web chat', email: 'Email', sms: 'SMS', voice: 'Tổng đài', demo: 'Demo',
+  zalo: 'Zalo OA', facebook: 'Facebook', messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Web chat', webchat: 'Webchat', email: 'Email', sms: 'SMS', voice: 'Tổng đài', demo: 'Demo',
 }
 
 export function StatusTag({ map, value }: { map: Record<string, [string, string]>; value?: string | null }) {

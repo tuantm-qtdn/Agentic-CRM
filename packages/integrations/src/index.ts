@@ -7,6 +7,7 @@ export * from './adapters/tingee';
 export * from './secrets';
 export * from './adapters/generic';
 export * from './adapters/messaging';
+export * from './adapters/messaging-more';
 
 import { IntegrationRegistry } from './registry';
 import { MockEmail, MockMessaging, MockPayment, MockSms, MockVoice } from './adapters/mock';
@@ -15,6 +16,7 @@ import { VnpayPayment } from './adapters/vnpay';
 import { TingeePayment } from './adapters/tingee';
 import { GenericHttpSms, GenericWebhookVoice, SmtpEmail } from './adapters/generic';
 import { MessengerMessaging, WebchatMessaging, ZaloOaMessaging } from './adapters/messaging';
+import { InstagramMessaging, TelegramMessaging, WhatsAppMessaging } from './adapters/messaging-more';
 
 /** Registry mặc định với toàn bộ adapter có trong MVP. */
 export function createDefaultRegistry(): IntegrationRegistry {
@@ -24,6 +26,12 @@ export function createDefaultRegistry(): IntegrationRegistry {
     .register(new WebchatMessaging())
     .register(new ZaloOaMessaging())
     .register(new MessengerMessaging())
+    .register(new MockMessaging('instagram'))
+    .register(new MockMessaging('whatsapp'))
+    .register(new MockMessaging('telegram'))
+    .register(new InstagramMessaging())
+    .register(new WhatsAppMessaging())
+    .register(new TelegramMessaging())
     .register(new MockVoice())
     .register(new GenericWebhookVoice())
     .register(new MockSms())

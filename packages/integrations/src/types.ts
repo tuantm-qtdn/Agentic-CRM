@@ -29,8 +29,8 @@ export interface Adapter {
   readonly configFields?: ConfigField[];
 }
 
-// ---- Messaging: Zalo OA, Messenger, webchat ----
-export type ChatChannel = 'zalo' | 'messenger' | 'webchat';
+// ---- Messaging: Zalo OA, Messenger, Instagram, WhatsApp, Telegram, webchat ----
+export type ChatChannel = 'zalo' | 'messenger' | 'webchat' | 'instagram' | 'whatsapp' | 'telegram';
 export type MessageKind = 'text' | 'image' | 'file' | 'sticker' | 'location' | 'video' | 'audio';
 /** Tệp/ảnh/sticker/vị trí kèm tin. URL là của kênh (Zalo, Facebook) hoặc tệp đã tải lên kho của CRM. */
 export interface Attachment { type: MessageKind; url?: string; name?: string; size?: number; mime?: string; thumbnail?: string; lat?: number; lng?: number }
@@ -39,6 +39,8 @@ export interface InboundMessage {
   /** Mã OA/Fanpage nhận tin: để ghép đúng tài khoản kênh (I01) và chi nhánh */
   accountExternalId?: string;
   kind?: MessageKind; attachments?: Attachment[];
+  /** Kênh lộ SĐT của khách (WhatsApp): dùng để ghép vào hồ sơ khách đã có */
+  phone?: string;
 }
 /** Sự kiện trạng thái từ kênh: khách đã xem tin */
 export interface SeenEvent { externalUserId: string; accountExternalId?: string; externalMessageIds: string[]; at: string }
@@ -58,9 +60,15 @@ export interface MessagingProvider extends Adapter {
   readonly channel: ChatChannel;
   send(ctx: AdapterContext, p: SendInput): Promise<{ externalMessageId: string }>;
   verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean;
-  parseWebhook(req: RawWebhookInput): InboundMessage[];
-  parseSeen?(req: RawWebhookInput): SeenEvent[];
+  /** ctx: cấu hình của tenant (Telegram cần mã bot để biết tin về bot nào) */
+  parseWebhook(req: RawWebhookInput, ctx?: AdapterContext): InboundMessage[];
+  parseSeen?(req: RawWebhookInput, ctx?: AdapterContext): SeenEvent[];
   readonly oauth?: OAuthProvider;
+  /**
+   * Kết nối bằng thông tin chủ cửa hàng đã nhập ở trang Tích hợp (không qua trang ủy quyền): kiểm tra token,
+   * đăng ký webhook về địa chỉ của CRM, trả tài khoản kênh (WhatsApp: số điện thoại; Telegram: bot).
+   */
+  connect?(ctx: AdapterContext, p: { webhookUrl: string }): Promise<ConnectedAccount[]>;
 }
 
 // ---- Voice: tổng đài ----

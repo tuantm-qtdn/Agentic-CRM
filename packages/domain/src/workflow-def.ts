@@ -123,7 +123,7 @@ export const CreateTaskConfig = z.object({ title: text(200).min(3), dueInMinutes
 export const NotifyConfig = z.object({ to: Recipient, title: text(200).min(3), body: text(1000).optional() });
 export const SendMessageConfig = z.object({
   /** Kênh trò chuyện với khách; auto: kênh khách nhắn gần nhất */
-  channel: z.enum(['auto', 'zalo', 'messenger', 'webchat']).default('auto'),
+  channel: z.enum(['auto', 'zalo', 'messenger', 'webchat', 'instagram', 'whatsapp', 'telegram']).default('auto'),
   /** L02: kiểm tra đồng ý theo mục đích. Giao dịch: tin về đơn của chính khách */
   purpose: z.enum(['transactional', 'care', 'marketing']),
   text: text(2000).min(1),

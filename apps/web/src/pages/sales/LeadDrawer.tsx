@@ -16,7 +16,7 @@ export type SalesPickers = {
 }
 
 export const LEAD_SOURCES = [
-  ['manual', 'Nhập tay'], ['referral', 'Giới thiệu'], ['web_form', 'Form web'], ['phone', 'Điện thoại'], ['zalo', 'Zalo'], ['messenger', 'Messenger'],
+  ['manual', 'Nhập tay'], ['referral', 'Giới thiệu'], ['web_form', 'Form web'], ['phone', 'Điện thoại'], ['zalo', 'Zalo'], ['messenger', 'Messenger'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp'], ['telegram', 'Telegram'],
   ['webchat', 'Chat web'], ['store', 'Tại cửa hàng'], ['email', 'Email'], ['import', 'Nhập file'], ['api', 'API'], ['workflow', 'Tự động hóa'],
 ].map(([value, label]) => ({ value: value!, label: label! }))
 const SOURCE_LABEL = Object.fromEntries(LEAD_SOURCES.map((s) => [s.value, s.label]))

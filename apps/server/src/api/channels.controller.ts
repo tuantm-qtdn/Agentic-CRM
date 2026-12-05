@@ -4,7 +4,7 @@ import type { Principal } from '@crm/auth';
 import { withTenant, type Db } from '@crm/db';
 import {
   addIdentity, CHAT_CHANNELS, createWebchat, disconnectChannelAccount, getAttachment, invalid, listChannelAccounts, messagePreview, normalizeVnPhone,
-  notFound, readAttachment, recordInbound, saveConnectedAccount, updateChannelAccount, verifyFileLinkToken, webchatByKey,
+  notFound, readAttachment, recordInbound, saveConnectedAccount, updateChannelAccount, verifyFileLinkToken, webchatByKey, type ChatChannel,
 } from '@crm/domain';
 import { openSecrets, sealSecrets, secretKeyConfigured, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 import { channelSecretAad, integrationContext } from '@crm/workers';
@@ -33,7 +33,7 @@ const ChannelRow = z.object({
   status: z.string(), settings: z.record(z.string(), z.unknown()), token_expires_at: z.unknown(), last_error: z.string().nullable(), avatar_url: z.string().nullable(),
 });
 
-/** M4: tài khoản kênh chat của cửa hàng (Zalo OA, Fanpage, webchat). Chủ cửa hàng tự kết nối bằng ủy quyền, không nhập token tay. */
+/** M4: tài khoản kênh chat của cửa hàng (Zalo OA, Fanpage, Instagram, WhatsApp, Telegram, webchat). Chủ cửa hàng tự kết nối bằng ủy quyền, không nhập token tay. */
 @Controller('channels')
 export class ChannelsController extends TenantController {
   constructor(@Inject(DB) db: Db, @Inject(CONFIG) private readonly cfg: AppConfig, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) { super(db); }
@@ -94,6 +94,40 @@ export class ChannelsController extends TenantController {
     });
   }
 
+  /**
+   * Kết nối kênh bằng thông tin đã nhập ở trang Tích hợp (WhatsApp: token System User; Telegram: mã bot):
+   * CRM kiểm tra token, tự đăng ký webhook nếu kênh cho phép, rồi thêm tài khoản kênh.
+   */
+  @Post('connect/:adapter/direct') @RequirePermission('integration:configure') @HttpCode(200)
+  @ApiDoc({ summary: 'Kết nối WhatsApp hoặc Telegram bằng thông tin đã nhập ở Tích hợp', query: ConnectQuery })
+  async connectDirect(@Auth() p: Principal, @Param('adapter') adapterId: string, @Query() query: Record<string, string>) {
+    const q = ConnectQuery.parse(query);
+    let a: MessagingProvider;
+    try { a = this.reg.get<MessagingProvider>('messaging', adapterId); } catch { throw notFound('kênh'); }
+    if (!a.connect || !(CHAT_CHANNELS as readonly string[]).includes(a.channel)) throw invalid(`${a.displayName} kết nối bằng nút ủy quyền, không kết nối trực tiếp`);
+    if (!secretKeyConfigured()) throw new BadRequestException('Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY)');
+    const cfg = await this.tx(p, (tx) => tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', adapterId).where('enabled', '=', true).executeTakeFirst());
+    if (!cfg) throw invalid(`Nhập thông tin ${a.displayName} ở mục Tích hợp trước khi kết nối`);
+    const ctx = integrationContext(p.tenantId, cfg);
+    // Gọi dịch vụ ngoài bên ngoài transaction
+    let accounts;
+    try {
+      accounts = await a.connect(ctx, { webhookUrl: `${this.cfg.PUBLIC_BASE_URL.replace(/\/$/, '')}/webhooks/messaging/${adapterId}/${p.tenantId}` });
+    } catch (e) {
+      throw invalid(`Không kết nối được ${a.displayName}: ${e instanceof Error ? e.message : 'lỗi không rõ'}`);
+    }
+    return this.tx(p, async (tx) => {
+      const out = [];
+      for (const acc of accounts) {
+        out.push(await saveConnectedAccount(tx, p.tenantId, {
+          channel: a.channel as ChatChannel, adapter: adapterId, externalId: acc.externalId, name: acc.name, avatarUrl: acc.avatarUrl ?? null,
+          tokenExpiresAt: acc.expiresAt ?? null, branchId: q.branchId, seal: (id) => sealSecrets(acc.secrets, channelSecretAad(p.tenantId, id)),
+        }, actorOf(p)));
+      }
+      return { accounts: out };
+    });
+  }
+
   private oauthAdapter(adapterId: string) {
     let a: MessagingProvider;
     try { a = this.reg.get<MessagingProvider>('messaging', adapterId); } catch { throw notFound('kênh'); }
@@ -127,7 +161,7 @@ export class ChannelOAuthController {
         const out: string[] = [];
         for (const a of accounts) {
           await saveConnectedAccount(tx, st.tenantId!, {
-            channel: adapter.channel as 'zalo' | 'messenger', adapter: adapterId, externalId: a.externalId, name: a.name, avatarUrl: a.avatarUrl ?? null,
+            channel: adapter.channel as ChatChannel, adapter: adapterId, externalId: a.externalId, name: a.name, avatarUrl: a.avatarUrl ?? null,
             tokenExpiresAt: a.expiresAt ?? null, branchId: st.branchId || undefined, seal: (id) => sealSecrets(a.secrets, channelSecretAad(st.tenantId!, id)),
           }, actor);
           out.push(a.name);

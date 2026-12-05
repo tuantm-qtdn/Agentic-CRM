@@ -55,7 +55,7 @@ export const SalesSettings = z.object({
     hot: z.number().int().min(1).max(100).default(70),
     warm: z.number().int().min(0).max(99).default(40),
     sources: z.record(z.string(), z.number().int().min(0).max(50)).default({
-      referral: 25, web_form: 20, phone: 20, zalo: 15, messenger: 15, webchat: 15, store: 15, manual: 10, email: 10, api: 10, import: 5, workflow: 5,
+      referral: 25, web_form: 20, phone: 20, zalo: 15, messenger: 15, instagram: 15, whatsapp: 15, telegram: 15, webchat: 15, store: 15, manual: 10, email: 10, api: 10, import: 5, workflow: 5,
     }),
     phone: z.number().int().min(0).max(50).default(15),
     email: z.number().int().min(0).max(50).default(5),
@@ -118,7 +118,7 @@ export async function updateSalesSettings(tx: Tx, tenantId: string, patch: z.inf
 
 /** Tên nguồn hiển thị trong lý do chấm điểm. */
 export const SOURCE_LABEL: Record<string, string> = {
-  manual: 'nhập tay', referral: 'giới thiệu', web_form: 'form web', phone: 'điện thoại', zalo: 'Zalo', messenger: 'Messenger', webchat: 'chat web',
+  manual: 'nhập tay', referral: 'giới thiệu', web_form: 'form web', phone: 'điện thoại', zalo: 'Zalo', messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp', telegram: 'Telegram', webchat: 'chat web',
   store: 'tại cửa hàng', email: 'email', import: 'nhập file', api: 'API', workflow: 'tự động hóa',
 };
 export type ScorePart = { label: string; points: number };

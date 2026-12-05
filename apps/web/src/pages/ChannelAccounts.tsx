@@ -13,10 +13,18 @@ type Account = {
   id: string; channel: string; adapter: string; external_id: string; name: string; branch_id: string | null; branch_name: string | null
   status: 'connected' | 'error' | 'disconnected'; settings: Settings; last_error: string | null; embed?: string
 }
-const CHANNEL: Record<string, [string, string]> = { zalo: ['Zalo OA', 'blue'], messenger: ['Messenger', 'geekblue'], webchat: ['Webchat', 'cyan'] }
+const CHANNEL: Record<string, [string, string]> = {
+  zalo: ['Zalo OA', 'blue'], messenger: ['Messenger', 'geekblue'], webchat: ['Webchat', 'cyan'], instagram: ['Instagram', 'magenta'], whatsapp: ['WhatsApp', 'green'], telegram: ['Telegram', 'purple'],
+}
 const STATUS: Record<string, [string, string]> = { connected: ['Đang kết nối', 'green'], error: ['Lỗi, cần kết nối lại', 'red'], disconnected: ['Đã ngắt', 'default'] }
 /** Adapter kết nối bằng ủy quyền: địa chỉ callback khai báo trong ứng dụng Zalo/Facebook. */
-export const OAUTH_ADAPTERS: Record<string, string> = { 'zalo-oa': 'Zalo OA', facebook: 'Fanpage Facebook' }
+export const OAUTH_ADAPTERS: Record<string, string> = { 'zalo-oa': 'Zalo OA', facebook: 'Fanpage Facebook', instagram: 'Instagram' }
+/** Adapter kết nối bằng thông tin đã nhập ở Tích hợp (token, mã bot): CRM kiểm tra và tự đăng ký webhook nếu được. */
+export const DIRECT_ADAPTERS: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram' }
+const WINDOW_HINT: Record<string, string> = {
+  zalo: 'Zalo OA: tin tư vấn trong 7 ngày (168 giờ).', messenger: 'Messenger: 24 giờ.', instagram: 'Instagram: 24 giờ.',
+  whatsapp: 'WhatsApp: 24 giờ; ngoài 24 giờ phải dùng mẫu tin đã duyệt.',
+}
 export const oauthCallback = (adapter: string) => `${API_URL}/api/v1/channels/oauth/${adapter}/callback`
 
 /** M4: kênh chat của cửa hàng. Kết nối OA/Fanpage bằng nút ủy quyền (không dán token), gán chi nhánh, chỉnh cửa sổ gửi và webchat. */
@@ -40,6 +48,11 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const connect = async (adapter: string) => {
+    if (DIRECT_ADAPTERS[adapter]) {
+      const r = await call(api.post(`/channels/connect/${adapter}/direct`), `Đã kết nối ${DIRECT_ADAPTERS[adapter]}`)
+      if (r) void list.reload()
+      return
+    }
     const r = await call(api.get(`/channels/connect/${adapter}`))
     if (r?.url) location.href = r.url
   }
@@ -49,7 +62,7 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
   return (
     <Card size="small" title="Kênh chat của hộp thư" className="channel-accounts"
       extra={<Space wrap>
-        {Object.entries(OAUTH_ADAPTERS).map(([id, name]) => (
+        {Object.entries({ ...OAUTH_ADAPTERS, ...DIRECT_ADAPTERS }).map(([id, name]) => (
           <Tooltip key={id} title={ready[id] ? '' : `Nhập thông tin ứng dụng ${name} ở bảng Nhắn tin bên dưới trước`}>
             <Button size="small" icon={<LinkOutlined />} disabled={!ready[id]} onClick={() => connect(id)}>Kết nối {name}</Button>
           </Tooltip>
@@ -57,7 +70,7 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
         <Button size="small" icon={<PlusOutlined />} onClick={() => setAddWeb(true)}>Thêm webchat</Button>
       </Space>}>
       <Table size="small" rowKey="id" pagination={false} loading={list.loading && !list.data} dataSource={list.data}
-        locale={{ emptyText: 'Chưa có kênh. Kết nối Zalo OA, Fanpage hoặc thêm webchat để khách nhắn vào hộp thư.' }}
+        locale={{ emptyText: 'Chưa có kênh. Kết nối Zalo OA, Fanpage, Instagram, WhatsApp, Telegram hoặc thêm webchat để khách nhắn vào hộp thư.' }}
         columns={[
           { title: 'Kênh', dataIndex: 'name', render: (v, a) => <Space orientation="vertical" size={0}>
             <Space size={6}><Tag color={CHANNEL[a.channel]?.[1]}>{CHANNEL[a.channel]?.[0] ?? a.channel}</Tag><b>{v}</b></Space>
@@ -70,7 +83,7 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
           { title: 'Trạng thái', dataIndex: 'status', width: 170, render: (v) => <Tag color={STATUS[v]?.[1]}>{STATUS[v]?.[0] ?? v}</Tag> },
           { width: 260, align: 'right', render: (_, a) => <Space>
             {a.channel === 'webchat' && a.embed && <Button size="small" onClick={() => setEmbed(a.embed)}>Mã nhúng</Button>}
-            {a.status !== 'connected' && OAUTH_ADAPTERS[a.adapter] && <Button size="small" type="primary" onClick={() => connect(a.adapter)}>Kết nối lại</Button>}
+            {a.status !== 'connected' && (OAUTH_ADAPTERS[a.adapter] || DIRECT_ADAPTERS[a.adapter]) && <Button size="small" type="primary" onClick={() => connect(a.adapter)}>Kết nối lại</Button>}
             <Button size="small" onClick={() => setEdit(a)}>Cấu hình</Button>
             {a.status !== 'disconnected' && <Popconfirm title={`Ngắt kết nối ${a.name}?`} description="Khách nhắn vào kênh này sẽ không về hộp thư nữa. Lịch sử vẫn giữ." okText="Ngắt"
               onConfirm={() => call(api.post(`/channels/${a.id}/disconnect`), 'Đã ngắt kết nối').then(list.reload)}>
@@ -102,12 +115,12 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
           void list.reload()
         }}>
         <Form.Item name="name" label="Tên hiển thị" rules={[{ required: true, message: 'Nhập tên' }]}><Input maxLength={120} /></Form.Item>
-        {edit?.channel !== 'webchat' && <>
+        {edit && WINDOW_HINT[edit.channel] && <>
           <Form.Item name="sendWindowHours" label="Còn nhắn được cho khách trong (giờ, kể từ tin cuối của khách)"
-            extra={edit?.channel === 'zalo' ? 'Zalo OA: tin tư vấn trong 7 ngày (168 giờ). Bỏ trống = theo chính sách kênh.' : 'Messenger: 24 giờ. Bỏ trống = theo chính sách kênh.'}>
+            extra={`${WINDOW_HINT[edit.channel]} Bỏ trống = theo chính sách kênh.`}>
             <InputNumber min={1} max={8760} style={{ width: 160 }} />
           </Form.Item>
-          {edit?.channel === 'messenger' && <Form.Item name="humanWindowHours" label="Nhân viên còn trả lời được tới (giờ, thẻ HUMAN_AGENT)" extra="Facebook cho phép tối đa 7 ngày (168 giờ).">
+          {(edit.channel === 'messenger' || edit.channel === 'instagram') && <Form.Item name="humanWindowHours" label="Nhân viên còn trả lời được tới (giờ, thẻ HUMAN_AGENT)" extra="Facebook cho phép tối đa 7 ngày (168 giờ).">
             <InputNumber min={1} max={168} style={{ width: 160 }} />
           </Form.Item>}
         </>}
@@ -118,7 +131,7 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
           <Form.Item name="widgetColor" label="Màu (#RRGGBB)" rules={[{ pattern: /^#[0-9a-fA-F]{6}$/, message: 'Màu dạng #RRGGBB' }]}><Input maxLength={7} style={{ width: 140 }} /></Form.Item>
           <Form.Item name="askPhone" label="Hỏi tên và số điện thoại" valuePropName="checked"><Switch /></Form.Item>
         </>}
-        {edit?.channel !== 'webchat' && <Alert type="info" showIcon title="Hết thời hạn nhắn thì ô trả lời bị khóa; chờ khách nhắn lại hoặc liên hệ qua SMS, ZNS." />}
+        {edit && WINDOW_HINT[edit.channel] && <Alert type="info" showIcon title="Hết thời hạn nhắn thì ô trả lời bị khóa; chờ khách nhắn lại hoặc liên hệ qua SMS, ZNS." />}
       </FormDrawer>
     </Card>
   )

@@ -141,6 +141,34 @@ export class ZaloOaMessaging implements MessagingProvider {
 
 // ===================== Facebook Messenger =====================
 
+export const metaGraph = (ctx: AdapterContext, path: string) => `https://graph.facebook.com/${String(ctx.settings.graphVersion ?? 'v23.0')}${path}`;
+
+/** Đăng nhập Facebook: đổi mã lấy token người dùng dài hạn rồi đọc các Fanpage người đó quản lý (token Fanpage không hết hạn). */
+export async function metaUserPages(ctx: AdapterContext, p: { code: string; redirectUri: string }, fields: string) {
+  const f = ctx.fetch ?? fetch;
+  const appId = String(ctx.settings.appId ?? ''), secret = ctx.secrets.appSecret ?? '';
+  const get = async <T>(path: string) => {
+    const res = await f(metaGraph(ctx, path));
+    const b = await readJson<T & { error?: { message: string } }>(res);
+    if (!res.ok || b.error) throw new Error(`Facebook lỗi: ${b.error?.message ?? res.status}`);
+    return b;
+  };
+  const short = await get<{ access_token: string }>(`/oauth/access_token?${new URLSearchParams({ client_id: appId, client_secret: secret, redirect_uri: p.redirectUri, code: p.code })}`);
+  const long = await get<{ access_token: string }>(`/oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: appId, client_secret: secret, fb_exchange_token: short.access_token })}`);
+  type Page = { id: string; name: string; access_token: string; picture?: { data?: { url?: string } }; instagram_business_account?: { id: string; username?: string; profile_picture_url?: string } };
+  const pages = await get<{ data: Page[] }>(`/me/accounts?${new URLSearchParams({ fields, access_token: long.access_token })}`);
+  return pages.data ?? [];
+}
+
+/** Chữ ký webhook của Meta (Messenger, Instagram, WhatsApp): X-Hub-Signature-256 = sha256=HMAC(appSecret, rawBody). */
+export function verifyMetaSignature(ctx: AdapterContext, req: RawWebhookInput) {
+  const sig = req.headers['x-hub-signature-256'];
+  if (!sig || !req.rawBody || !ctx.secrets.appSecret) return false;
+  return safeEq(sig, 'sha256=' + createHmac('sha256', ctx.secrets.appSecret).update(req.rawBody).digest('hex'));
+}
+
+export async function readJsonBody<T>(res: Response): Promise<T> { return readJson<T>(res); }
+
 const FB_KIND: Record<string, MessageKind> = { image: 'image', video: 'video', audio: 'audio', file: 'file', location: 'location' };
 
 /** Facebook Messenger qua Graph API: kết nối Fanpage bằng Facebook Login, đăng ký webhook cho trang, gửi qua Send API. */
@@ -154,7 +182,7 @@ export class MessengerMessaging implements MessagingProvider {
     { key: 'appSecret', label: 'App Secret', secret: true, required: true },
   ];
 
-  private graph(ctx: AdapterContext, path: string) { return `https://graph.facebook.com/${String(ctx.settings.graphVersion ?? 'v23.0')}${path}`; }
+  private graph(ctx: AdapterContext, path: string) { return metaGraph(ctx, path); }
 
   async send(ctx: AdapterContext, p: SendInput) {
     const f = ctx.fetch ?? fetch;
@@ -179,11 +207,7 @@ export class MessengerMessaging implements MessagingProvider {
   }
 
   /** X-Hub-Signature-256 = sha256=HMAC(appSecret, rawBody). */
-  verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean {
-    const sig = req.headers['x-hub-signature-256'];
-    if (!sig || !req.rawBody || !ctx.secrets.appSecret) return false;
-    return safeEq(sig, 'sha256=' + createHmac('sha256', ctx.secrets.appSecret).update(req.rawBody).digest('hex'));
-  }
+  verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean { return verifyMetaSignature(ctx, req); }
 
   parseWebhook(req: RawWebhookInput): InboundMessage[] {
     type FbMsg = { sender: { id: string }; recipient?: { id: string }; timestamp: number; message?: { mid: string; text?: string; is_echo?: boolean; sticker_id?: number; attachments?: { type: string; payload?: { url?: string; coordinates?: { lat: number; long: number } } }[] } };
@@ -226,21 +250,11 @@ export class MessengerMessaging implements MessagingProvider {
     },
     exchange: async (ctx, p) => {
       const f = ctx.fetch ?? fetch;
-      const appId = String(ctx.settings.appId ?? ''), secret = ctx.secrets.appSecret ?? '';
-      const get = async <T>(path: string) => {
-        const res = await f(this.graph(ctx, path));
-        const b = await readJson<T & { error?: { message: string } }>(res);
-        if (!res.ok || b.error) throw new Error(`Facebook lỗi: ${b.error?.message ?? res.status}`);
-        return b;
-      };
-      const short = await get<{ access_token: string }>(`/oauth/access_token?${new URLSearchParams({ client_id: appId, client_secret: secret, redirect_uri: p.redirectUri, code: p.code })}`);
-      // Token người dùng dài hạn: token Fanpage lấy từ đó không hết hạn
-      const long = await get<{ access_token: string }>(`/oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: appId, client_secret: secret, fb_exchange_token: short.access_token })}`);
-      const pages = await get<{ data: { id: string; name: string; access_token: string; picture?: { data?: { url?: string } } }[] }>(`/me/accounts?${new URLSearchParams({ fields: 'id,name,access_token,picture', access_token: long.access_token })}`);
+      const pages = await metaUserPages(ctx, p, 'id,name,access_token,picture');
       const out: ConnectedAccount[] = [];
-      for (const pg of pages.data ?? []) {
+      for (const pg of pages) {
         // Đăng ký nhận webhook tin nhắn của trang cho ứng dụng
-        const res = await f(this.graph(ctx, `/${pg.id}/subscribed_apps?${new URLSearchParams({ subscribed_fields: 'messages,message_reads', access_token: pg.access_token })}`), { method: 'POST' });
+        const res = await f(metaGraph(ctx, `/${pg.id}/subscribed_apps?${new URLSearchParams({ subscribed_fields: 'messages,message_reads', access_token: pg.access_token })}`), { method: 'POST' });
         if (!res.ok) throw new Error(`Không đăng ký được webhook cho trang ${pg.name}`);
         out.push({ externalId: pg.id, name: pg.name, avatarUrl: pg.picture?.data?.url, secrets: { pageAccessToken: pg.access_token } });
       }

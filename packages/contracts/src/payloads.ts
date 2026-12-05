@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ChannelKind = z.enum(['zalo', 'messenger', 'webchat', 'sms', 'email', 'voice']);
+export const ChannelKind = z.enum(['zalo', 'messenger', 'webchat', 'instagram', 'whatsapp', 'telegram', 'sms', 'email', 'voice']);
 export type ChannelKind = z.infer<typeof ChannelKind>;
 
 export const RawWebhookSchema = z.object({
