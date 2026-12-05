@@ -14,6 +14,7 @@ export * from './commerce';
 export * from './products';
 export * from './orders';
 export * from './quotes';
+export * from './payments';
 export * from './conversations';
 export * from './consent';
 export * from './agents';

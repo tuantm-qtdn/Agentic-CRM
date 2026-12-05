@@ -24,6 +24,9 @@ export const Topics = {
   QuoteUpdated: 'commerce.quote.updated.v1',
   PaymentSucceeded: 'payment.txn.succeeded.v1',
   PaymentFailed: 'payment.txn.failed.v1',
+  PaymentRefunded: 'payment.txn.refunded.v1',
+  /** Tiền về tài khoản nhưng chưa khớp được đơn (cần nhân viên xử lý) */
+  BankTransactionUnmatched: 'payment.bank_txn.unmatched.v1',
   VoiceCallStarted: 'voice.call.started.v1',
   VoiceCallEnded: 'voice.call.ended.v1',
   VoiceCallMissed: 'voice.call.missed.v1',

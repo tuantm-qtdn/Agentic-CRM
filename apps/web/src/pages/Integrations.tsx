@@ -1,50 +1,91 @@
 import { useState } from 'react'
-import { Card, Col, Input, Modal, Row, Switch, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Col, Form, Input, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { API_URL, api, call } from '../api'
+import { useAuth } from '../auth'
 import { PageTitle } from '../components/common'
+import { FormDrawer } from '../templates'
 import { useLoad } from '../useLoad'
 
-type Adapter = { kind: string; id: string; name: string }
-type Cfg = { id: string; kind: string; adapter: string; enabled: boolean; secret_ref: string | null }
+type Field = { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; options?: { value: string; label: string }[] }
+type Adapter = { kind: string; id: string; name: string; fields: Field[] }
+type Cfg = { id: string; kind: string; adapter: string; enabled: boolean; settings: Record<string, unknown>; secret_ref: string | null; secret_hint: string | null }
 const KIND: Record<string, string> = { messaging: 'Nhắn tin (Zalo, Messenger)', voice: 'Tổng đài', sms: 'SMS Brandname', email: 'Email marketing', payment: 'Thanh toán' }
 
-/** Integration Hub: tổng đài, SMS, email, Zalo/Messenger, thanh toán. Secret nằm ở Vault/biến môi trường, không lưu trong CRM. */
+/**
+ * Integration Hub: tổng đài, SMS, email, Zalo/Messenger, thanh toán. Adapter có ô cấu hình thì chủ cửa hàng tự nhập;
+ * secret (Client ID, Secret Token...) được mã hóa trên máy chủ, chỉ hiện 4 ký tự cuối, không bao giờ trả lại trình duyệt.
+ */
 export default function Integrations() {
+  const { me } = useAuth()
   const adapters = useLoad<Adapter[]>('/integrations/adapters')
-  const configs = useLoad<Cfg[]>('/integrations')
+  const configs = useLoad<{ secretStorage: boolean; items: Cfg[] }>('/integrations')
   const [ask, setAsk] = useState<Adapter>()
+  const [edit, setEdit] = useState<Adapter>()
   const [secretRef, setSecretRef] = useState('')
-  const on = (a: Adapter) => configs.data?.find((c) => c.kind === a.kind && c.adapter === a.id && c.enabled)
-  const save = (a: Adapter, enabled: boolean, ref?: string) => call(api.put('/integrations', { kind: a.kind, adapter: a.id, enabled, secretRef: ref }), enabled ? 'Đã bật' : 'Đã tắt').then(configs.reload)
+  const cfg = (a: Adapter) => configs.data?.items.find((c) => c.kind === a.kind && c.adapter === a.id)
+  const save = (a: Adapter, enabled: boolean, extra: Record<string, unknown> = {}) =>
+    call(api.put('/integrations', { kind: a.kind, adapter: a.id, enabled, settings: cfg(a)?.settings ?? {}, ...extra }), enabled ? 'Đã bật' : 'Đã tắt').then(configs.reload)
   const toggle = (a: Adapter, enabled: boolean) => {
-    if (enabled && !a.id.startsWith('mock')) { setSecretRef(''); setAsk(a) } else void save(a, enabled)
+    if (!enabled || a.id.startsWith('mock')) return void save(a, enabled)
+    if (a.fields.length) return setEdit(a)
+    setSecretRef(cfg(a)?.secret_ref ?? ''); setAsk(a)
   }
   const kinds = [...new Set(adapters.data?.map((a) => a.kind))]
+  const webhook = (a: Adapter) => `${API_URL}/webhooks/${a.kind}/${a.id}/${me?.tenantId ?? '{tenantId}'}`
+  const c = edit && cfg(edit)
   return (
     <>
-      <PageTitle title="Tích hợp" sub="Mỗi loại có adapter giả lập để chạy demo. Bật adapter thật và khai báo nơi chứa secret khi có hợp đồng với nhà cung cấp." />
+      <PageTitle title="Tích hợp" sub="Mỗi loại có adapter giả lập để chạy demo. Bật adapter thật và nhập thông tin kết nối khi có hợp đồng với nhà cung cấp." />
+      {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+        title="Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY): chưa nhập được Client ID, Secret Token trên trang này." />}
       <Row gutter={[16, 16]}>
         {kinds.map((k) => (
           <Col key={k} xs={24} xl={12}>
             <Card size="small" title={KIND[k] ?? k}>
-              <Table size="small" rowKey="id" pagination={false} showHeader={false} dataSource={adapters.data?.filter((a) => a.kind === k)}
+              <Table size="small" rowKey="id" pagination={false} showHeader={false} dataSource={adapters.data?.filter((a) => a.kind === k)} className={`integrations-${k}`}
                 columns={[
-                  { dataIndex: 'name' },
-                  { dataIndex: 'id', render: (v) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{v}</Typography.Text> },
-                  { width: 120, align: 'right', render: (_, a) => <Switch checked={!!on(a)} checkedChildren="Bật" unCheckedChildren="Tắt" onChange={(v) => toggle(a, v)} /> },
+                  { dataIndex: 'name', render: (v, a) => <>{v}{cfg(a)?.secret_hint && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Đã lưu {cfg(a)!.secret_hint}</div>}</> },
+                  { dataIndex: 'id', width: 90, render: (v) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{v}</Typography.Text> },
+                  { width: 200, align: 'right', render: (_, a) => <Space>
+                    {a.fields.length > 0 && <Button size="small" onClick={() => setEdit(a)}>Cấu hình</Button>}
+                    <Switch checked={!!cfg(a)?.enabled} checkedChildren="Bật" unCheckedChildren="Tắt" onChange={(v) => toggle(a, v)} aria-label={`Bật ${a.name}`} />
+                  </Space> },
                 ]} />
             </Card>
           </Col>
         ))}
         <Col span={24}>
           <Card size="small" title="Webhook nhận sự kiện">
-            <Typography.Text code copyable>{`POST ${API_URL}/webhooks/{kind}/{adapter}/{tenantId}`}</Typography.Text>
-            <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Ví dụ tổng đài báo cuộc gọi nhỡ, cổng thanh toán báo đã trả tiền, Zalo OA đẩy tin nhắn.</Typography.Paragraph>
+            <Typography.Text code copyable>{`POST ${API_URL}/webhooks/{kind}/{adapter}/${me?.tenantId ?? '{tenantId}'}`}</Typography.Text>
+            <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Ví dụ tổng đài báo cuộc gọi nhỡ, cổng thanh toán báo tiền về, Zalo OA đẩy tin nhắn.</Typography.Paragraph>
           </Card>
         </Col>
       </Row>
+
+      <FormDrawer title={edit ? `Cấu hình ${edit.name}` : ''} open={!!edit} onClose={() => setEdit(undefined)} width={560} okText="Lưu và bật"
+        initialValues={edit ? Object.fromEntries(edit.fields.filter((f) => !f.secret).map((f) => [f.key, c?.settings?.[f.key] ?? f.options?.[0]?.value])) : {}}
+        onSubmit={async (v: any) => {
+          const settings = Object.fromEntries(edit!.fields.filter((f) => !f.secret).map((f) => [f.key, v[f.key] ?? '']))
+          const secrets = Object.fromEntries(edit!.fields.filter((f) => f.secret && v[f.key]).map((f) => [f.key, v[f.key]]))
+          await api.put('/integrations', { kind: edit!.kind, adapter: edit!.id, enabled: true, settings, ...(Object.keys(secrets).length ? { secrets } : {}) })
+          void configs.reload()
+        }}>
+        {edit && <>
+          {edit.fields.map((f) => f.secret
+            ? <Form.Item key={f.key} name={f.key} label={f.label} rules={[{ required: f.required && !c?.secret_hint?.includes(`${f.key}:`), message: `Nhập ${f.label}` }]}
+                extra={c?.secret_hint?.includes(`${f.key}:`) ? 'Đã lưu; bỏ trống để giữ nguyên' : 'Mã hóa trước khi lưu, không hiển thị lại'}>
+                <Input.Password autoComplete="new-password" maxLength={4000} />
+              </Form.Item>
+            : <Form.Item key={f.key} name={f.key} label={f.label} rules={[{ required: f.required, message: `Nhập ${f.label}` }]}>
+                {f.options ? <Select options={f.options} /> : <Input placeholder={f.placeholder} maxLength={200} />}
+              </Form.Item>)}
+          <Typography.Paragraph type="secondary">Địa chỉ webhook khai báo ở {edit.name}:</Typography.Paragraph>
+          <Typography.Text code copyable className="webhook-url">{webhook(edit)}</Typography.Text>
+        </>}
+      </FormDrawer>
+
       <Modal title={`Bật ${ask?.name ?? ''}`} open={!!ask} okText="Bật" cancelText="Hủy" onCancel={() => setAsk(undefined)}
-        onOk={() => { if (ask) void save(ask, true, secretRef || undefined); setAsk(undefined) }}>
+        onOk={() => { if (ask) void save(ask, true, { secretRef: secretRef || undefined }); setAsk(undefined) }}>
         <Typography.Paragraph>Nhập <b>tên</b> biến môi trường hoặc đường dẫn Vault chứa secret (không nhập secret ở đây).</Typography.Paragraph>
         <Input value={secretRef} onChange={(e) => setSecretRef(e.target.value)} placeholder="vd ZALO_OA_SHOP1" />
         <Tag style={{ marginTop: 8 }}>{ask?.kind}</Tag>

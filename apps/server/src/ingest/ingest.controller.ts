@@ -1,10 +1,11 @@
 import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withTenant, type Db, type Tx } from '@crm/db';
-import { addTimeline, findOrCreateByIdentity, markOrderPaid, normalizeVnPhone, recordInbound } from '@crm/domain';
+import { addTimeline, findOrCreateByIdentity, markOrderPaid, normalizeVnPhone, receiveBankTransaction, recordInbound } from '@crm/domain';
 import type { AdapterContext, AnyProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { DB, Public } from '@crm/nest-common';
+import { integrationContext } from '@crm/workers';
 import type { Request } from 'express';
 import { INTEGRATIONS } from '../tokens.js';
 
@@ -54,12 +55,24 @@ export class IngestController {
     return { received: items.length };
   }
 
+  /**
+   * Thanh toán: cổng có mã đơn (VNPay) ghi thẳng vào đơn; tiền về tài khoản (Tingee, đối soát) đi qua sổ giao dịch ngân hàng
+   * để tự khớp đơn hoặc chờ nhân viên khớp tay. Trả body xác nhận theo yêu cầu từng cổng.
+   */
   private async payment(tx: Tx, tenantId: string, a: PaymentProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+    const hs = a.handshake?.(ctx, raw);
+    if (hs) return hs;
     const r = a.verifyWebhook(ctx, raw);
     if (!r) throw new BadRequestException('Webhook thanh toán không hợp lệ');
-    if (!r.success) return { ok: true, success: false };
-    const res = await markOrderPaid(tx, tenantId, { orderCode: r.orderCode, provider: a.id, providerTxnId: r.providerTxnId, amountVnd: r.amountVnd }, { type: 'integration', id: a.id });
-    return { ok: true, ...res };
+    const ack = a.ackBody ?? { ok: true };
+    if (!r.success && r.amountVnd > 0) return ack;
+    const actor = { type: 'integration' as const, id: a.id };
+    if (r.orderCode && !r.content && !r.billId) {
+      await markOrderPaid(tx, tenantId, { orderCode: r.orderCode, provider: a.id, providerTxnId: r.providerTxnId, amountVnd: r.amountVnd }, actor);
+      return ack;
+    }
+    await receiveBankTransaction(tx, tenantId, { provider: a.id, ...r }, actor);
+    return ack;
   }
 
   /** Tổng đài: cuộc gọi đến/nhỡ tự ghép khách theo SĐT và ghi lên timeline; gọi nhỡ phát sự kiện để agent gọi lại/nhắn tin. */
@@ -84,11 +97,7 @@ export class IngestController {
 
 async function contextFor(tx: Tx, tenantId: string, kind: string, adapter: string): Promise<AdapterContext | null> {
   const c = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', kind).where('adapter', '=', adapter).where('enabled', '=', true).executeTakeFirst();
-  if (!c) return null;
-  const raw = c.secret_ref ? process.env[c.secret_ref] : undefined;
-  let secrets: Record<string, string> = {};
-  if (raw) { try { secrets = JSON.parse(raw); } catch { secrets = { value: raw }; } }
-  return { tenantId, settings: (c.settings ?? {}) as Record<string, unknown>, secrets };
+  return c ? integrationContext(tenantId, c) : null;
 }
 
 const lower = (h: Request['headers']): Record<string, string> =>

@@ -33,20 +33,26 @@ export function buildVietQrPayload(p: { bankBin: string; accountNo: string; amou
 export class VietQrPayment implements PaymentProvider {
   readonly kind = 'payment' as const;
   readonly id = 'vietqr';
-  readonly displayName = 'VietQR chuyển khoản';
+  readonly displayName = 'VietQR chuyển khoản (QR tĩnh)';
+  readonly configFields = [
+    { key: 'bankBin', label: 'Mã BIN ngân hàng', required: true, placeholder: 'VD 970436 (Vietcombank)' },
+    { key: 'accountNo', label: 'Số tài khoản nhận', required: true },
+    { key: 'accountName', label: 'Tên chủ tài khoản' },
+    { key: 'webhookSecret', label: 'Secret webhook đối soát (nếu dùng dịch vụ đối soát riêng)', secret: true },
+  ];
 
   async createPayment(ctx: AdapterContext, input: CreatePaymentInput) {
     const bankBin = String(ctx.settings.bankBin ?? '');
     const accountNo = String(ctx.settings.accountNo ?? '');
-    if (!bankBin || !accountNo) throw new Error('Thiếu cấu hình bankBin/accountNo cho VietQR');
+    if (!bankBin || !accountNo) throw new Error('Chưa cấu hình ngân hàng và số tài khoản cho VietQR');
     return { qrPayload: buildVietQrPayload({ bankBin, accountNo, amountVnd: input.amountVnd, addInfo: input.orderCode }) };
   }
 
   /** Webhook dạng chuẩn hóa từ dịch vụ đối soát: { orderCode, amountVnd, txnId }. */
   verifyWebhook(ctx: AdapterContext, req: { headers: Record<string, string>; body: unknown }): PaymentResult | null {
-    if (req.headers['x-webhook-secret'] !== ctx.secrets.webhookSecret) return null;
-    const b = req.body as { orderCode?: string; amountVnd?: number; txnId?: string };
-    if (!b.orderCode || !b.txnId || typeof b.amountVnd !== 'number') return null;
-    return { orderCode: b.orderCode, amountVnd: b.amountVnd, providerTxnId: b.txnId, success: true };
+    if (!ctx.secrets.webhookSecret || req.headers['x-webhook-secret'] !== ctx.secrets.webhookSecret) return null;
+    const b = req.body as { orderCode?: string; amountVnd?: number; txnId?: string; content?: string };
+    if (!b.txnId || typeof b.amountVnd !== 'number') return null;
+    return { orderCode: b.orderCode, amountVnd: b.amountVnd, providerTxnId: b.txnId, content: b.content ?? b.orderCode, success: true };
   }
 }

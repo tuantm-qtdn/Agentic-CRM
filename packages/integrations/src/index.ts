@@ -3,6 +3,8 @@ export * from './registry';
 export * from './adapters/mock';
 export * from './adapters/vietqr';
 export * from './adapters/vnpay';
+export * from './adapters/tingee';
+export * from './secrets';
 export * from './adapters/generic';
 export * from './adapters/messaging';
 
@@ -10,6 +12,7 @@ import { IntegrationRegistry } from './registry';
 import { MockEmail, MockMessaging, MockPayment, MockSms, MockVoice } from './adapters/mock';
 import { VietQrPayment } from './adapters/vietqr';
 import { VnpayPayment } from './adapters/vnpay';
+import { TingeePayment } from './adapters/tingee';
 import { GenericHttpSms, GenericWebhookVoice, SmtpEmail } from './adapters/generic';
 import { MessengerMessaging, ZaloOaMessaging } from './adapters/messaging';
 
@@ -29,5 +32,6 @@ export function createDefaultRegistry(): IntegrationRegistry {
     .register(new SmtpEmail())
     .register(new MockPayment())
     .register(new VietQrPayment())
-    .register(new VnpayPayment());
+    .register(new VnpayPayment())
+    .register(new TingeePayment());
 }
