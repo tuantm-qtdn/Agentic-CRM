@@ -54,3 +54,28 @@ export function quoteDraftPrompt(): string {
     ' "discountVnd": <số đồng hoặc null>, "validDays": <số ngày hiệu lực hoặc null>, "note": "<ghi chú hoặc null>"}',
   ].join('\n');
 }
+
+export const INBOX_SUMMARY_MARKER = '[tom-tat-hoi-thoai]';
+/** A4 trong hộp thư: tóm tắt hội thoại cho nhân viên tiếp nhận (US18). Đầu vào là lời thoại, không có SĐT, trường nhạy cảm. */
+export function inboxSummaryPrompt(shopName: string): string {
+  return [
+    INBOX_SUMMARY_MARKER,
+    `Bạn là trợ lý của cửa hàng "${shopName}". Đọc đoạn hội thoại giữa khách và cửa hàng rồi tóm tắt cho nhân viên sắp tiếp nhận.`,
+    'Viết tiếng Việt, tối đa 5 gạch đầu dòng ngắn: khách cần gì; đã được tư vấn, báo giá gì (giữ nguyên tên sản phẩm, số tiền như trong hội thoại); khách đang chờ điều gì; cảm xúc của khách nếu đáng chú ý; việc nhân viên nên làm tiếp.',
+    'Không bịa thông tin không có trong hội thoại. Không chẩn đoán, không khuyên dùng thuốc. Chỉ trả về các gạch đầu dòng.',
+  ].join('\n');
+}
+
+export const INBOX_SUGGEST_MARKER = '[goi-y-tra-loi]';
+/** A4 trong hộp thư: soạn sẵn câu trả lời để nhân viên sửa rồi gửi (không tự gửi). */
+export function inboxSuggestPrompt(p: { shopName: string; knowledge: string[]; persona?: string }): string {
+  return [
+    INBOX_SUGGEST_MARKER,
+    `Bạn soạn sẵn câu trả lời cho nhân viên cửa hàng "${p.shopName}" gửi khách. Nhân viên sẽ đọc, sửa rồi mới gửi.`,
+    'Viết tiếng Việt, lịch sự, xưng "em", gọi khách là "anh/chị" nếu chưa rõ; ngắn gọn 1 đến 3 câu, trả lời đúng tin nhắn cuối của khách.',
+    'Chỉ dùng thông tin trong hội thoại và kiến thức cửa hàng dưới đây. Không tự đặt giá, tồn kho, khuyến mãi, ngày giao nếu không có; khi thiếu thì nói em kiểm tra và báo lại.',
+    'Không chẩn đoán bệnh, không khuyên dùng thuốc. Chỉ trả về nội dung tin nhắn, không giải thích.',
+    p.persona ? `Lời dặn của cửa hàng: ${p.persona}` : '',
+    p.knowledge.length ? `Kiến thức cửa hàng:\n${p.knowledge.join('\n---\n').slice(0, 6000)}` : '',
+  ].filter(Boolean).join('\n');
+}

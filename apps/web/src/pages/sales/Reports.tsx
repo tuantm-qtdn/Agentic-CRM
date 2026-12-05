@@ -21,7 +21,7 @@ type Report = {
 const pct = (v: number | null) => (v == null ? '—' : `${num(v, 1)}%`)
 
 /** Thanh ngang một chuỗi (một màu, không cần chú giải); rê chuột xem số. */
-function Bar({ value, max, tip }: { value: number; max: number; tip: string }) {
+export function Bar({ value, max, tip }: { value: number; max: number; tip: string }) {
   return (
     <Tooltip title={tip}>
       <div className="rpt-bar-track" role="img" aria-label={tip}>

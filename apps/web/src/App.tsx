@@ -22,6 +22,7 @@ const AppearanceModal = lazy(() => import('./appearanceModal'))
 const Overview = lazy(() => import('./pages/Overview'))
 const Inbox = lazy(() => import('./pages/Inbox'))
 const InboxSettings = lazy(() => import('./pages/inbox/InboxSettings'))
+const InboxReport = lazy(() => import('./pages/inbox/InboxReport'))
 const NewStore = lazy(() => import('./pages/NewStore'))
 const Contacts = lazy(() => import('./pages/Contacts'))
 const ContactDetail = lazy(() => import('./pages/ContactDetail'))
@@ -337,6 +338,7 @@ export default function App() {
               <Route path="/" element={can(me, 'report:read') ? <Overview /> : <Navigate replace to={home === '/' ? '/inbox' : home} />} />
               <Route path="/inbox" element={<Inbox />} />
               <Route path="/inbox/settings" element={<InboxSettings />} />
+              <Route path="/inbox/report" element={<InboxReport />} />
               <Route path="/new-store" element={<NewStore />} />
               <Route path="/contacts" element={<Contacts />} />
               <Route path="/contacts/:id" element={<ContactDetail />} />

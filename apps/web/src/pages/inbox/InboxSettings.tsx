@@ -15,6 +15,7 @@ type Settings = {
   assignment: { mode: 'none' | 'round_robin' | 'least_loaded'; teamId: string | null; preferContactOwner: boolean }
   sla: { enabled: boolean; firstResponseMinutes: number; nextResponseMinutes: number; businessHoursOnly: boolean; remindAssignee: boolean; escalateMultiplier: number; escalateManagers: boolean }
   autoCloseHours: number; reopenDays: number; autoReturnToAiMinutes: number | null
+  outOfHours: { enabled: boolean; message: string; onlyWhenNoAi: boolean; repeatHours: number }
 }
 
 function Labels() {
@@ -81,7 +82,7 @@ function SlaSettings() {
   const mode = Form.useWatch(['assignment', 'mode'], form)
   if (!data.data) return null
   return (
-    <Card size="small" title="Giao hội thoại, hạn phản hồi, tự đóng" className="inbox-sla">
+    <Card size="small" title="Giao hội thoại, hạn phản hồi, tự đóng, ngoài giờ" className="inbox-sla">
       <Space style={{ marginBottom: 12 }} wrap>
         <span>Áp dụng cho:</span>
         <Select style={{ width: 240 }} value={scope} onChange={setScope} aria-label="Phạm vi cấu hình"
@@ -90,7 +91,7 @@ function SlaSettings() {
         {scope !== 'common' && own && <Popconfirm title="Bỏ cấu hình riêng, dùng cấu hình chung?" onConfirm={() => call(api.delete(`/inbox/settings/${scope}`), 'Đã bỏ cấu hình riêng').then(data.reload)}><Button size="small">Dùng cấu hình chung</Button></Popconfirm>}
       </Space>
       <Form key={scope + JSON.stringify(current)} form={form} layout="vertical" name="inbox-sla" initialValues={current} style={{ maxWidth: 640 }}
-        onFinish={async (v) => { const r = await call(api.put(`/inbox/settings/${scope}`, { ...current, ...v, assignment: { ...current?.assignment, ...v.assignment }, sla: { ...current?.sla, ...v.sla } }), 'Đã lưu cấu hình hộp thư'); if (r) void data.reload() }}>
+        onFinish={async (v) => { const r = await call(api.put(`/inbox/settings/${scope}`, { ...current, ...v, assignment: { ...current?.assignment, ...v.assignment }, sla: { ...current?.sla, ...v.sla }, outOfHours: { ...current?.outOfHours, ...v.outOfHours } }), 'Đã lưu cấu hình hộp thư'); if (r) void data.reload() }}>
         <Typography.Title level={5}>Giao hội thoại mới</Typography.Title>
         <Form.Item name={['assignment', 'preferContactOwner']} label="Khách đã có người phụ trách thì giao thẳng cho người đó" valuePropName="checked"><Switch /></Form.Item>
         <Form.Item name={['assignment', 'mode']} label="Cách giao">
@@ -114,6 +115,14 @@ function SlaSettings() {
           <Form.Item name="reopenDays" label="Khách nhắn lại trong (ngày) thì mở lại hội thoại cũ"><InputNumber min={0} max={90} /></Form.Item>
           <Form.Item name="autoReturnToAiMinutes" label="Tự trả lại AI sau (phút nhân viên không trả lời, trống = tắt)"><InputNumber min={5} max={1440} /></Form.Item>
         </Space>
+        <Typography.Title level={5}>Tin nhắn ngoài giờ</Typography.Title>
+        <Typography.Paragraph type="secondary">Khách nhắn ngoài giờ mở cửa (cài ở Cài đặt cửa hàng) thì gửi tin báo khi nào nhân viên trả lời. Biến: <code>{'{ten_cua_hang}'}</code>, <code>{'{gio_mo_cua}'}</code> (ví dụ "8:00 sáng mai").</Typography.Paragraph>
+        <Form.Item name={['outOfHours', 'enabled']} label="Bật tin nhắn ngoài giờ" valuePropName="checked"><Switch /></Form.Item>
+        <Form.Item name={['outOfHours', 'message']} label="Nội dung" rules={[{ required: true, message: 'Nhập nội dung' }]}><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
+        <Space wrap>
+          <Form.Item name={['outOfHours', 'onlyWhenNoAi']} label="Chỉ gửi khi AI không trả lời thay" valuePropName="checked"><Switch /></Form.Item>
+          <Form.Item name={['outOfHours', 'repeatHours']} label="Mỗi hội thoại gửi tối đa 1 lần trong (giờ)"><InputNumber min={1} max={72} /></Form.Item>
+        </Space>
         <Button type="primary" htmlType="submit">Lưu</Button>
       </Form>
     </Card>
@@ -131,7 +140,7 @@ export default function InboxSettingsPage() {
       <Tabs items={[
         { key: 'canned', label: 'Trả lời mẫu', children: <CannedList /> },
         { key: 'labels', label: 'Nhãn', children: <Labels /> },
-        ...(manage ? [{ key: 'sla', label: 'Giao và hạn phản hồi', children: <SlaSettings /> }] : []),
+        ...(manage ? [{ key: 'sla', label: 'Giao, hạn phản hồi, ngoài giờ', children: <SlaSettings /> }] : []),
       ]} />
     </>
   )

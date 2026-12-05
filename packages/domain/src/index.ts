@@ -42,3 +42,4 @@ export * from './inbox';
 export * from './industry';
 export * from './sample-data';
 export * from './unit-holds';
+export * from './inbox-ai';

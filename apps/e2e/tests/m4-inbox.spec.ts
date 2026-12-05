@@ -72,6 +72,51 @@ test('cài đặt hộp thư: mở được các thẻ trả lời mẫu, nhãn,
   await expect(page.getByRole('tab', { name: /Trả lời mẫu/ })).toBeVisible();
   await page.getByRole('tab', { name: /Nhãn/ }).click();
   await expect(page.getByRole('tab', { name: /Nhãn/ })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('tab', { name: /Giao và hạn phản hồi/ }).click();
+  await page.getByRole('tab', { name: /Giao, hạn phản hồi/ }).click();
   await expect(page.getByText('Không tự giao, nhân viên tự nhận').first()).toBeVisible();
+});
+
+test('AI trong hộp thư: tóm tắt khi tiếp quản, sửa tóm tắt, gợi ý trả lời; báo cáo hộp thư; cài tin ngoài giờ', async ({ page, request, consoleErrors: _ }) => {
+  const token = await tokenFor(request);
+  const api = apiAs(request, token);
+  const tag = uniq();
+  await api.patch('/agents/copilot', { autonomy: 'draft' });
+  try {
+    const sim = await api.post('/dev/simulate-inbound', { externalUserId: `khach-ai-${tag}`, displayName: `Chị Lan ${tag}`, text: `Em muốn đổi size áo ${tag}` });
+    await loginPage(page, token);
+    await page.goto(`/inbox?c=${sim.conversationId}`);
+    await expect(page.locator('.inbox-chat').getByText(`Em muốn đổi size áo ${tag}`)).toBeVisible();
+
+    // Tiếp quản: hiện ô tóm tắt, bấm AI tóm tắt thì có nội dung
+    await page.getByRole('button', { name: 'Tiếp quản' }).click();
+    await expect(page.locator('.conv-summary')).toBeVisible();
+    await page.locator('.ai-summary-btn').click();
+    await expect(page.locator('.conv-summary-text')).not.toBeEmpty();
+
+    // Sửa tóm tắt bằng tay
+    await page.getByRole('button', { name: 'Sửa tóm tắt' }).click();
+    await page.getByRole('textbox', { name: 'Tóm tắt' }).fill(`Khách cần đổi size ${tag}`);
+    await page.locator('.conv-summary').getByRole('button', { name: 'Lưu' }).click();
+    await expect(page.locator('.conv-summary-text')).toContainText(`Khách cần đổi size ${tag}`);
+    expect((await api.get(`/conversations/${sim.conversationId}`)).summary).toBe(`Khách cần đổi size ${tag}`);
+
+    // Gợi ý trả lời: chỉ điền vào ô soạn, chưa gửi
+    const before = (await api.get(`/conversations/${sim.conversationId}/messages`)).length;
+    await page.locator('.ai-suggest-btn').click();
+    await expect(page.locator('.reply-input')).not.toHaveValue('');
+    expect((await api.get(`/conversations/${sim.conversationId}/messages`)).length).toBe(before);
+
+    // Báo cáo hộp thư
+    await page.getByRole('link', { name: /Báo cáo/ }).click();
+    await expect(page).toHaveURL(/\/inbox\/report/);
+    await expect(page.getByText('AI tự xử lý').first()).toBeVisible();
+    await expect(page.locator('.rpt-channel')).toBeVisible();
+
+    // Cài tin nhắn ngoài giờ
+    await page.goto('/inbox/settings');
+    await page.getByRole('tab', { name: /Giao, hạn phản hồi/ }).click();
+    await expect(page.getByRole('heading', { name: 'Tin nhắn ngoài giờ' })).toBeVisible();
+  } finally {
+    await api.patch('/agents/copilot', { autonomy: 'off' });
+  }
 });
