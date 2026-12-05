@@ -517,6 +517,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/industries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Danh mục ngành để chọn khi đăng ký */
+        get: operations["auth_industries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -597,6 +614,23 @@ export interface paths {
         put?: never;
         /** Tự đăng ký cửa hàng mới (khi bật SELF_SIGNUP) */
         post: operations["auth_signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/signup-enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** signupEnabled */
+        get: operations["auth_signupEnabled"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3365,6 +3399,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/industry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gói ngành của cửa hàng (tên gọi, màn chính, phiên bản) */
+        get: operations["settings_industry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/industry/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Áp bổ sung phiên bản mới của gói ngành
+         * @description Quyền cần có: `settings:manage`
+         */
+        post: operations["settings_upgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/tenant": {
         parameters: {
             query?: never;
@@ -3375,7 +3446,7 @@ export interface paths {
         /** Thông tin cửa hàng hiện tại */
         get: operations["settings_tenant"];
         /**
-         * Sửa thông tin cửa hàng: tên, ngành, liên hệ, múi giờ, giờ làm việc
+         * Sửa thông tin cửa hàng: tên, liên hệ, múi giờ, giờ làm việc (ngành cố định từ lúc đăng ký)
          * @description Quyền cần có: `settings:manage`
          */
         put: operations["settings_update"];
@@ -4085,6 +4156,8 @@ export interface operations {
                     required?: boolean;
                     /** @default 0 */
                     position?: number;
+                    /** @default false */
+                    sensitive?: boolean;
                 };
             };
         };
@@ -4927,6 +5000,40 @@ export interface operations {
             };
         };
     };
+    auth_industries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        name: string;
+                        description: string;
+                        version: number;
+                    }[];
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     auth_me: {
         parameters: {
             query?: never;
@@ -5089,14 +5196,45 @@ export interface operations {
                 "application/json": {
                     name: string;
                     phone?: string | null;
-                    industry?: string | null;
                     ownerName?: string;
+                    /**
+                     * @default retail
+                     * @enum {string}
+                     */
+                    industry?: "retail" | "spa" | "real_estate" | "furniture" | "clinic";
                 };
             };
         };
         responses: {
             /** @description Thành công */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    auth_signupEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11205,6 +11343,87 @@ export interface operations {
             };
         };
     };
+    settings_industry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        industry: string;
+                        name: string;
+                        description: string;
+                        version: number;
+                        appliedVersion: number | null;
+                        appliedAt: string | null;
+                        updateAvailable: boolean;
+                        labels: {
+                            [key: string]: string;
+                        };
+                        ui: {
+                            home: string;
+                            calendarColumns?: string;
+                        };
+                        leadSources: {
+                            code: string;
+                            label: string;
+                        }[];
+                        taskTypes: {
+                            key: string;
+                            name: string;
+                            appointment: boolean;
+                        }[];
+                        reports: string[];
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    settings_upgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     settings_tenant: {
         parameters: {
             query?: never;
@@ -11227,7 +11446,7 @@ export interface operations {
                         name: string;
                         plan: string;
                         status: string;
-                        industry: string | null;
+                        industry: string;
                         phone: string | null;
                         address: string | null;
                         timezone: string;
@@ -11290,7 +11509,6 @@ export interface operations {
             content: {
                 "application/json": {
                     name?: string;
-                    industry?: string | null;
                     phone?: string | null;
                     address?: string | null;
                     timezone?: string;
@@ -11342,7 +11560,7 @@ export interface operations {
                         name: string;
                         plan: string;
                         status: string;
-                        industry: string | null;
+                        industry: string;
                         phone: string | null;
                         address: string | null;
                         timezone: string;

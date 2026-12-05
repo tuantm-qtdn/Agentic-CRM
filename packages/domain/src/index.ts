@@ -39,3 +39,4 @@ export * from './workflows';
 export * from './sales-ai';
 export * from './channels';
 export * from './inbox';
+export * from './industry';

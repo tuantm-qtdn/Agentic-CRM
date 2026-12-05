@@ -10,7 +10,7 @@ interface TenantScoped { tenant_id: string; id: Id }
 
 export interface TenantsTable {
   id: Id; slug: string; name: string; plan: Generated<string>; cell: Generated<string>; status: Generated<string>; created_at: Generated<Date>;
-  external_ref: Generated<string | null>; industry: Generated<string | null>; phone: Generated<string | null>; address: Generated<string | null>;
+  external_ref: Generated<string | null>; industry: Generated<string>; phone: Generated<string | null>; address: Generated<string | null>;
   timezone: Generated<string>; business_hours: Generated<Json>; trial_ends_at: TsOpt; updated_at: Generated<Date>;
   auto_merge_duplicates: Generated<boolean>;
   workflow_max_active: Generated<number | null>; pipeline_max: Generated<number | null>; workflow_max_runs_month: Generated<number | null>;
@@ -160,7 +160,7 @@ export interface NotificationsTable extends TenantScoped { user_id: string; titl
 export interface DataAccessLogsTable extends TenantScoped { user_id: string; contact_id: string | null; action: string; detail: Generated<Json>; at: Generated<Date> }
 export interface CustomFieldDefsTable extends TenantScoped {
   entity: string; key: string; label: string; type: string; options: Generated<Json>;
-  required: Generated<boolean>; position: Generated<number>; updated_at: Generated<Date>;
+  required: Generated<boolean>; position: Generated<number>; updated_at: Generated<Date>; sensitive: Generated<boolean>;
 }
 export interface AttachmentsTable extends TenantScoped {
   entity: string; entity_id: string; file_name: string; content_type: string; size_bytes: number | string; sha256: string;
@@ -175,7 +175,9 @@ export interface ContactMergesTable extends TenantScoped { kept_id: string; merg
 export interface AttachmentBlobsTable { tenant_id: string; key: string; data: Buffer }
 export interface AuditLogsTable extends TenantScoped { actor_type: string; actor_id: string; action: string; entity: string; entity_id: string | null; before: Json | null; after: Json | null; at: Generated<Date> }
 export interface AgentConfigsTable extends TenantScoped { agent_key: string; autonomy: Generated<string>; persona: Generated<string>; settings: Generated<Json> }
-export interface KnowledgeDocsTable extends TenantScoped { title: string; content: string; created_at: Generated<Date> }
+export interface KnowledgeDocsTable extends TenantScoped { title: string; content: string; created_at: Generated<Date>; is_template: Generated<boolean> }
+/** Gói ngành đã áp (migration 020). */
+export interface IndustryPackApplicationsTable extends TenantScoped { industry: string; version: number; added: Generated<Json>; applied_by: string | null; applied_at: Generated<Date> }
 export interface AgentRunsTable extends TenantScoped { agent_key: string; trigger: string; status: Generated<string>; input: Generated<Json>; output: Json | null; tokens_in: Generated<number>; tokens_out: Generated<number>; provider: string | null; started_at: Generated<Date>; finished_at: Ts | null }
 export interface AgentStepsTable extends TenantScoped { run_id: string; seq: number; kind: string; name: string | null; input: Json | null; output: Json | null; at: Generated<Date> }
 export interface ApprovalRequestsTable extends TenantScoped {
@@ -190,6 +192,7 @@ export interface ProcessedEventsTable { tenant_id: string; consumer: string; eve
 
 export interface Database {
   tenants: TenantsTable;
+  industry_pack_applications: IndustryPackApplicationsTable;
   accounts: AccountsTable;
   service_keys: ServiceKeysTable;
   branches: BranchesTable;

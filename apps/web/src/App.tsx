@@ -4,7 +4,7 @@ import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd
 import {
   ApartmentOutlined, ApiOutlined, BellOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
-  SearchOutlined, SettingOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
+  SearchOutlined, SettingOutlined, ShopOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, switchTenant } from './api'
@@ -21,6 +21,7 @@ const AppearanceModal = lazy(() => import('./appearanceModal'))
 const Overview = lazy(() => import('./pages/Overview'))
 const Inbox = lazy(() => import('./pages/Inbox'))
 const InboxSettings = lazy(() => import('./pages/inbox/InboxSettings'))
+const NewStore = lazy(() => import('./pages/NewStore'))
 const Contacts = lazy(() => import('./pages/Contacts'))
 const ContactDetail = lazy(() => import('./pages/ContactDetail'))
 const Companies = lazy(() => import('./pages/Companies'))
@@ -153,26 +154,29 @@ function CommandPalette({ open, onClose, entries }: { open: boolean; onClose: ()
 }
 
 /** Menu theo quyền của vai trò (mã quyền từ @crm/auth). */
-function buildMenu(me: any): MenuNode[] {
+/** Tên gọi theo ngành (gói ngành): BĐS gọi sản phẩm là "Căn, lô"... */
+type Labels = Partial<Record<'products' | 'deals' | 'orders' | 'contacts' | 'leads', string>>
+
+function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
   const has = (p: string) => can(me, p)
   return [
     ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }] : []),
     ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }] : []),
     ...(has('contact:read') ? [{ key: 'grp-customers', icon: <TeamOutlined />, label: 'Khách hàng', children: [
-      { key: '/contacts', label: 'Danh sách khách' },
+      { key: '/contacts', label: labels.contacts ? `Danh sách ${labels.contacts.toLowerCase()}` : 'Danh sách khách' },
       { key: '/companies', label: 'Công ty' },
       ...(has('contact:merge') ? [{ key: '/duplicates', label: 'Gộp hồ sơ trùng' }] : []),
       ...(has('privacy:handle') ? [{ key: '/privacy', label: 'Yêu cầu về dữ liệu cá nhân' }] : []),
     ] }] : []),
     ...(has('lead:read') || has('deal:read') ? [{ key: 'grp-sales', icon: <FundOutlined />, label: 'Bán hàng', children: [
       ...(has('lead:read') ? [{ key: '/sales/leads', label: 'Lead' }] : []),
-      ...(has('deal:read') ? [{ key: '/sales/pipeline', label: 'Cơ hội (pipeline)' }] : []),
+      ...(has('deal:read') ? [{ key: '/sales/pipeline', label: `${labels.deals ?? 'Cơ hội'} (pipeline)` }] : []),
       ...(has('report:read') ? [{ key: '/sales/reports', label: 'Báo cáo bán hàng' }] : []),
     ] }] : []),
     ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
-      { key: '/orders', label: 'Đơn hàng' },
+      { key: '/orders', label: labels.orders ?? 'Đơn hàng' },
       { key: '/sales/quotes', label: 'Báo giá' },
-      { key: '/products', label: 'Sản phẩm & tồn kho' },
+      { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
       ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
     ] }] : []),
     ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }] : []),
@@ -204,6 +208,14 @@ export default function App() {
   // Các cửa hàng của tài khoản: có từ 2 trở lên thì hiện mục chuyển cửa hàng
   const [stores, setStores] = useState<Membership[]>([])
   useEffect(() => { if (me?.kind === 'user') api.get('/auth/memberships').then((r) => setStores(r.data)).catch(() => {}) }, [me?.tenantId])
+  // Gói ngành: tên gọi trên menu; tự đăng ký bật thì có mục tạo cửa hàng mới
+  const [labels, setLabels] = useState<Labels>({})
+  const [canSignup, setCanSignup] = useState(false)
+  useEffect(() => {
+    if (me?.kind !== 'user') return
+    api.get('/settings/industry').then((r) => setLabels(r.data?.labels ?? {})).catch(() => {})
+    api.get('/auth/signup-enabled').then((r) => setCanSignup(!!r.data?.enabled)).catch(() => {})
+  }, [me?.tenantId])
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen(true) } }
     document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h)
@@ -226,7 +238,7 @@ export default function App() {
       <Route path="/quotes/:id/print" element={<QuotePrint />} />
     </Routes></Suspense>
   )
-  const items = buildMenu(me)
+  const items = buildMenu(me, labels)
   const flat: any[] = flatten(items)
   // Mục menu khớp dài nhất với đường dẫn hiện tại: /contacts/abc → "Khách hàng"
   const path = loc.pathname
@@ -267,6 +279,7 @@ export default function App() {
             // Đổi cửa hàng: nhớ lựa chọn rồi tải lại từ trang chủ để không còn dữ liệu của cửa hàng cũ
             onClick: () => { if (m.tenantId !== me.tenantId) { switchTenant(m.tenantId); window.location.href = '/' } },
           })) }] : []),
+          ...(canSignup ? [{ key: 'newstore', icon: <ShopOutlined />, label: 'Tạo cửa hàng mới', onClick: () => nav('/new-store') }] : []),
           { key: 'nf', type: 'group', label: 'Định dạng số', children: ([['vi', '1.234.567,89 (phẩy thập phân)'], ['en', '1,234,567.89 (chấm thập phân)']] as const).map(([k, l]) => ({
             key: `nf_${k}`, icon: getNumFmt() === k ? <CheckOutlined style={{ color: 'var(--p)' }} /> : <span style={{ display: 'inline-block', width: 14 }} />, label: l,
             onClick: () => { if (getNumFmt() !== k) { setNumFmt(k); window.location.reload() } },
@@ -322,6 +335,7 @@ export default function App() {
               <Route path="/" element={can(me, 'report:read') ? <Overview /> : <Navigate replace to={home === '/' ? '/inbox' : home} />} />
               <Route path="/inbox" element={<Inbox />} />
               <Route path="/inbox/settings" element={<InboxSettings />} />
+              <Route path="/new-store" element={<NewStore />} />
               <Route path="/contacts" element={<Contacts />} />
               <Route path="/contacts/:id" element={<ContactDetail />} />
               <Route path="/companies" element={<Companies />} />

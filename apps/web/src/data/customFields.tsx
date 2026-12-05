@@ -3,7 +3,7 @@ import dayjs from 'dayjs'
 import type { ListColumn } from '../templates'
 import { useLoad } from '../useLoad'
 
-export type CustomFieldDef = { id: string; entity: string; key: string; label: string; type: 'text' | 'number' | 'date' | 'select' | 'multiselect' | 'boolean'; options: string[]; required: boolean; position: number }
+export type CustomFieldDef = { id: string; entity: string; key: string; label: string; type: 'text' | 'number' | 'date' | 'select' | 'multiselect' | 'boolean'; options: string[]; required: boolean; position: number; sensitive?: boolean }
 
 export const FIELD_TYPE_LABEL: Record<CustomFieldDef['type'], string> = {
   text: 'Chữ', number: 'Số', date: 'Ngày', select: 'Chọn một', multiselect: 'Chọn nhiều', boolean: 'Có/Không',
