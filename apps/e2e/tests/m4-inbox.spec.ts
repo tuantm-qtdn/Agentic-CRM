@@ -38,7 +38,9 @@ test('hộp thư làm việc nhóm: nhận, tiếp quản, ghi chú @, trả l�
   await expect(page.getByText(new RegExp(`Chào Anh Minh ${tag}, em là`))).toBeVisible();
 
   // Gắn nhãn
+  // Gõ để lọc: danh sách nhãn dài thì chỉ vẽ phần đang thấy
   await page.locator('.label-select').click();
+  await page.locator('.label-select input').fill(`VIP ${tag}`);
   await page.locator('.ant-select-item-option', { hasText: `VIP ${tag}` }).click();
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await api.get(`/conversations/${sim.conversationId}`)).labels.map((l: { id: string }) => l.id)).toContain(label.id);

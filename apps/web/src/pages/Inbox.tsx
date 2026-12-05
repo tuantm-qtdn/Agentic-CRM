@@ -164,7 +164,7 @@ export default function Inbox() {
         </Popconfirm>}
         {reply && cur.status === 'closed' && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/reopen`), 'Đã mở lại')}>Mở lại</Button>}
       </Space>}>
-      {cur && reply && <Select mode="multiple" size="small" placeholder="Gắn nhãn" className="label-select" style={{ marginBottom: 8 }} value={cur.labels.map((l) => l.id)} aria-label="Nhãn hội thoại"
+      {cur && reply && <Select mode="multiple" size="small" placeholder="Gắn nhãn" className="label-select" optionFilterProp="label" style={{ marginBottom: 8 }} value={cur.labels.map((l) => l.id)} aria-label="Nhãn hội thoại"
         options={(labels.data ?? []).map((l) => ({ value: l.id, label: l.name }))} maxTagCount="responsive"
         onChange={(labelIds) => act(api.put(`/conversations/${cur.id}/labels`, { labelIds }))} />}
       {cur?.handoff_reason && cur.mode === 'human' && <Alert type="info" showIcon style={{ marginBottom: 8 }} title={`AI chuyển nhân viên: ${cur.handoff_reason}`} />}
