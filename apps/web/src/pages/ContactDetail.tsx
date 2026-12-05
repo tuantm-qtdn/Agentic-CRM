@@ -17,6 +17,7 @@ import { message } from '../feedback'
 import { ConsentPanel, DsrCreateDrawer } from '../data/privacy'
 import { ContactAppointments, ContactTasks } from './tasks/ContactTasks'
 import { CallButton, ContactCalls } from './calls/shared'
+import { ContactSms, SmsButton } from './sms/shared'
 
 const ACTOR: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống', workflow: 'Workflow' }
 
@@ -89,6 +90,7 @@ export default function ContactDetail() {
       <DetailPage title={data?.full_name} sub={data?.summary} loading={loading} error={error}
         actions={data && !anonymized && <Space>
           {data.phone && <CallButton contactId={id!} />}
+          {data.phone && <SmsButton contactId={id!} onSent={reload} />}
           {can(me, 'workflow:run') && <RunWorkflowButton contactId={id!} onDone={reload} />}
           {can(me, 'privacy:handle') && <Button icon={<SafetyOutlined />} onClick={() => setDsr(true)}>Yêu cầu của khách</Button>}
           {can(me, 'contact:write') && <Button icon={<EditOutlined />} onClick={() => setEdit(true)}>Sửa</Button>}
@@ -97,7 +99,7 @@ export default function ContactDetail() {
           { key: 'overview', label: 'Tổng quan', children: overview },
           { key: 'consents', label: 'Đồng ý nhận tin', children: <ConsentPanel contactId={id!} canWrite={can(me, 'contact:write') && !anonymized} onChanged={reload} /> },
           { key: 'orders', label: 'Đơn hàng', children: <ContactOrders contactId={id!} /> },
-          ...(can(me, 'conversation:read') ? [{ key: 'calls', label: 'Cuộc gọi', children: <ContactCalls contactId={id!} /> }] : []),
+          ...(can(me, 'conversation:read') ? [{ key: 'calls', label: 'Cuộc gọi', children: <ContactCalls contactId={id!} /> }, { key: 'sms', label: 'SMS', children: <ContactSms contactId={id!} /> }] : []),
           ...(can(me, 'task:read') ? [{ key: 'tasks', label: 'Việc', children: <ContactTasks contactId={id!} /> }, { key: 'appointments', label: 'Lịch hẹn', children: <ContactAppointments contactId={id!} /> }] : []),
           { key: 'files', label: 'Tệp đính kèm', children: <Attachments entity="contact" entityId={id!} canWrite={can(me, 'contact:write')} /> },
           { key: 'history', label: 'Lịch sử thay đổi', children: <ContactHistory contactId={id!} /> },

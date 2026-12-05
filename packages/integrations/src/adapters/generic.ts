@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AdapterContext, ConfigField, EmailMessage, EmailProvider, RawWebhookInput, SmsProvider, SmsStatusEvent, VoiceEvent, VoiceProvider,
+  AdapterContext, ConfigField, EmailMessage, InboundSms, EmailProvider, RawWebhookInput, SmsProvider, SmsStatusEvent, VoiceEvent, VoiceProvider,
 } from '../types';
 
 /**
@@ -11,22 +11,41 @@ export class GenericHttpSms implements SmsProvider {
   readonly kind = 'sms' as const;
   readonly id = 'generic-http';
   readonly displayName = 'SMS qua HTTP (chung)';
+  readonly configFields: ConfigField[] = [
+    { key: 'endpoint', label: 'URL API gửi tin của nhà cung cấp', required: true, placeholder: 'https://sms.example.vn/api/send' },
+    { key: 'brandname', label: 'Brandname đã đăng ký', required: true, placeholder: 'SHOPABC' },
+    { key: 'apiKey', label: 'API key', secret: true, required: true },
+    { key: 'webhookToken', label: 'Mã xác thực webhook (header x-webhook-token)', secret: true },
+  ];
 
-  async send(ctx: AdapterContext, p: { to: string; text: string; brandname?: string; templateId?: string }) {
+  verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean {
+    const want = ctx.secrets.webhookToken;
+    return !want || req.headers['x-webhook-token'] === want;
+  }
+
+  async send(ctx: AdapterContext, p: { to: string; text: string; brandname?: string; templateId?: string; unicode?: boolean }) {
     const f = ctx.fetch ?? fetch;
     const res = await f(String(ctx.settings.endpoint), {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${ctx.secrets.apiKey}` },
-      body: JSON.stringify({ to: p.to, text: p.text, brandname: p.brandname ?? ctx.settings.brandname, templateId: p.templateId }),
+      body: JSON.stringify({ to: p.to, text: p.text, brandname: p.brandname ?? ctx.settings.brandname, templateId: p.templateId, unicode: !!p.unicode }),
     });
     if (!res.ok) throw new Error(`Gửi SMS lỗi HTTP ${res.status}`);
     const body = (await res.json().catch(() => ({}))) as { messageId?: string; id?: string };
     return { messageId: body.messageId ?? body.id ?? randomUUID() };
   }
 
+  /** Báo trạng thái: { messageId, status: sent|delivered|failed, error? } (một hoặc mảng) */
   parseWebhook(req: RawWebhookInput): SmsStatusEvent[] {
-    const b = req.body as { messageId: string; status: SmsStatusEvent['status'] };
-    return b?.messageId ? [{ messageId: b.messageId, status: b.status, at: new Date().toISOString() }] : [];
+    const list = (Array.isArray(req.body) ? req.body : [req.body]) as { messageId?: string; status?: string; error?: string; at?: string; type?: string }[];
+    return list.filter((b) => b?.messageId && b.type !== 'inbound' && ['sent', 'delivered', 'failed'].includes(String(b.status)))
+      .map((b) => ({ messageId: String(b.messageId), status: b.status as SmsStatusEvent['status'], error: b.error, at: b.at ?? new Date().toISOString() }));
+  }
+
+  /** Tin khách nhắn lại: { type: 'inbound', from, text } */
+  parseInbound(req: RawWebhookInput): InboundSms[] {
+    const list = (Array.isArray(req.body) ? req.body : [req.body]) as { type?: string; from?: string; text?: string; at?: string }[];
+    return list.filter((b) => b?.type === 'inbound' && b.from && typeof b.text === 'string').map((b) => ({ from: String(b.from), text: String(b.text), at: b.at ?? new Date().toISOString() }));
   }
 }
 

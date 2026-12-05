@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AdapterContext, Attachment, ChatChannel, MessageKind, SeenEvent, SendInput, EmailMessage, EmailProvider, InboundMessage, MessagingProvider, PaymentProvider,
-  RawWebhookInput, SmsProvider, VoiceProvider, CreatePaymentInput, PaymentResult, VoiceEvent,
+  RawWebhookInput, SmsProvider, SmsStatusEvent, InboundSms, VoiceProvider, CreatePaymentInput, PaymentResult, VoiceEvent,
 } from '../types';
 
 /** Adapter giả lập: dùng cho dev, test và demo khi chưa có tài khoản nhà cung cấp thật. */
@@ -60,11 +60,21 @@ export class MockSms implements SmsProvider {
   readonly id = 'mock';
   readonly displayName = 'SMS giả lập';
   readonly sent: SentRecord[] = [];
+  /** Đặt chuỗi lỗi để giả lập nhà mạng từ chối gửi */
+  failWith: string | null = null;
   async send(_ctx: AdapterContext, p: { to: string; text: string }) {
-    this.sent.push({ kind: 'sms', ...p });
-    return { messageId: randomUUID() };
+    if (this.failWith) throw new Error(this.failWith);
+    this.sent.push({ kind: 'sms', to: p.to, text: p.text });
+    return { messageId: `mock-${randomUUID()}` };
   }
-  parseWebhook() { return []; }
+  parseWebhook(req: RawWebhookInput): SmsStatusEvent[] {
+    const list = (Array.isArray(req.body) ? req.body : [req.body]) as Partial<SmsStatusEvent & { type: string }>[];
+    return list.filter((b) => b?.messageId && b.status && b.type !== 'inbound').map((b) => ({ messageId: b.messageId!, status: b.status!, error: b.error, at: b.at ?? new Date().toISOString() }));
+  }
+  parseInbound(req: RawWebhookInput): InboundSms[] {
+    const list = (Array.isArray(req.body) ? req.body : [req.body]) as { type?: string; from?: string; text?: string; at?: string }[];
+    return list.filter((b) => b?.type === 'inbound' && b.from).map((b) => ({ from: b.from!, text: b.text ?? '', at: b.at ?? new Date().toISOString() }));
+  }
 }
 
 export class MockEmail implements EmailProvider {

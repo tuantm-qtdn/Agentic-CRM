@@ -143,6 +143,15 @@ export interface CallsTable extends TenantScoped {
   started_at: Generated<Date>; answered_at?: TsOpt; ended_at?: TsOpt; duration_sec?: number | null; recording_url?: string | null; outcome?: string | null; note?: string | null; error?: string | null;
   callback_task_id?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
 }
+export interface SmsTemplatesTable extends TenantScoped {
+  code: string; name: string; body: string; purpose: Generated<string>; unicode: Generated<boolean>; provider_template_id?: string | null; active: Generated<boolean>;
+  created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface SmsMessagesTable extends TenantScoped {
+  contact_id?: string | null; to_phone: string; template_id?: string | null; text: string; purpose: string; segments: Generated<number>; status: Generated<string>;
+  provider?: string | null; external_id?: string | null; error?: string | null; ref_type?: string | null; ref_id?: string | null; source: Generated<string>;
+  created_by?: string | null; created_at: Generated<Date>; sent_at?: TsOpt; delivered_at?: TsOpt;
+}
 export interface CustomerNotificationsTable extends TenantScoped {
   contact_id: string; channel: string; template: string; params: Generated<Json>; to_phone: string | null; status: Generated<string>; provider: string | null;
   external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
@@ -282,6 +291,8 @@ export interface Database {
   appointments: AppointmentsTable;
   customer_notifications: CustomerNotificationsTable;
   calls: CallsTable;
+  sms_templates: SmsTemplatesTable;
+  sms_messages: SmsMessagesTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;
