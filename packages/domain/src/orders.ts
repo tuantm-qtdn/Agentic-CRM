@@ -10,6 +10,7 @@ import { paginate, type ListQuery, type Page } from './list';
 import { normalizeVnPhone } from './phone';
 import { checkQuantity, defaultBranchId, getCommerceSettings, stockForOrder } from './products';
 import { contactScope, type DataAccess } from './scope';
+import { claimHoldsForOrder } from './unit-holds';
 
 // ===================== Tính tiền (L01, L02) =====================
 
@@ -261,7 +262,10 @@ export async function confirmOrder(tx: Tx, tenantId: string, id: string, actor: 
   const o = await scopedOrder(tx, id, opts.access, true);
   if (o.status !== 'draft') throw invalid(`Đơn đang ở trạng thái ${STATUS_LABEL[o.status]}, chỉ xác nhận được đơn nháp`);
   const branchId = await warehouseOf(tx, o);
-  await stockForOrder(tx, tenantId, { orderId: id, orderCode: o.code, branchId, kind: 'reserve', lines: await orderLines(tx, id) }, actor);
+  const lines = await orderLines(tx, id);
+  // Căn, lô đang giữ chỗ cho khách khác thì không cọc được; giữ chỗ của chính khách chuyển thành đã cọc (Q2)
+  await claimHoldsForOrder(tx, tenantId, o, lines.filter((l) => l.trackStock).map((l) => l.productId), actor);
+  await stockForOrder(tx, tenantId, { orderId: id, orderCode: o.code, branchId, kind: 'reserve', lines }, actor);
   await transition(tx, tenantId, o, 'confirmed', actor, { confirmed_at: sql`now()`, branch_id: branchId });
   return getOrder(tx, id, opts.access);
 }

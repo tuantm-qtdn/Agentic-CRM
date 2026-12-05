@@ -44,7 +44,11 @@ export const IndustryPack = z.object({
   workflowTemplates: z.array(z.string()),
   reports: z.array(z.string()),
   /** Ghi chú riêng tư và quy tắc cho AI (phòng khám: không chẩn đoán, không khuyên thuốc) */
-  privacy: z.object({ note: z.string(), aiRule: z.string() }).optional(),
+  privacy: z.object({
+    note: z.string(), aiRule: z.string(),
+    /** Vai trò được cấp thêm quyền xem trường nhạy cảm ngoài chủ, quản lý (phòng khám: bác sĩ dùng vai trò sales; lễ tân support thì không) */
+    sensitiveRoles: z.array(z.enum(['sales', 'support', 'accountant'])).optional(),
+  }).optional(),
   /** Bất động sản: khách đã có sale phụ trách trong N ngày thì lead trùng giao thẳng cho sale đó */
   leadOwnershipProtection: z.object({ enabled: z.boolean(), days: z.number().int().positive(), note: z.string() }).optional(),
   /** Bất động sản: giữ chỗ căn, lô có hạn (Q2), dùng ở bước gói bất động sản */

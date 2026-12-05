@@ -178,6 +178,11 @@ export interface AgentConfigsTable extends TenantScoped { agent_key: string; aut
 export interface KnowledgeDocsTable extends TenantScoped { title: string; content: string; created_at: Generated<Date>; is_template: Generated<boolean> }
 /** Dữ liệu mẫu (migration 021). */
 export interface SampleBatchesTable extends TenantScoped { industry: string; counts: Generated<Json>; created_by: string | null; created_at: Generated<Date>; cleared_by: string | null; cleared_at: TsOpt }
+export interface UnitHoldsTable {
+  tenant_id: string; id: Generated<string>; product_id: string; contact_id: string; deal_id: string | null; held_by: string | null; expires_at: Date;
+  status: Generated<'active' | 'released' | 'expired' | 'converted'>; note: string | null; extended: Generated<number>; order_id: Generated<string | null>;
+  ended_at: Generated<Date | null>; ended_by: Generated<string | null>; end_reason: Generated<string | null>; created_at: Generated<Date>;
+}
 export interface SampleRecordsTable { tenant_id: string; batch_id: string; table_name: string; record_id: string }
 /** Gói ngành đã áp (migration 020). */
 export interface IndustryPackApplicationsTable extends TenantScoped { industry: string; version: number; added: Generated<Json>; applied_by: string | null; applied_at: Generated<Date> }
@@ -198,6 +203,7 @@ export interface Database {
   industry_pack_applications: IndustryPackApplicationsTable;
   sample_batches: SampleBatchesTable;
   sample_records: SampleRecordsTable;
+  unit_holds: UnitHoldsTable;
   accounts: AccountsTable;
   service_keys: ServiceKeysTable;
   branches: BranchesTable;

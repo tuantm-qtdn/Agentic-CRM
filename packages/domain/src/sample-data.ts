@@ -13,6 +13,7 @@ import { recordPayment } from './payments';
 import { createProduct, receiveStock } from './products';
 import { createQuote, rejectQuote } from './quotes';
 import { removeVietnameseTones } from './phone';
+import { holdUnit } from './unit-holds';
 
 /** S06: cửa hàng đã có hơn mốc này khách thật thì không cho nạp mẫu (cấu hình hệ thống, Q5). */
 export const SAMPLE_MAX_REAL_CONTACTS = Number(process.env.SAMPLE_MAX_REAL_CONTACTS ?? 50);
@@ -134,6 +135,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     const extra = [p.durationMin ? `Thời lượng ${p.durationMin} phút` : '', p.sessions ? `Gói ${p.sessions} buổi` : ''].filter(Boolean).join('. ');
     await addProduct({ ...p, trackStock: p.trackStock ?? !!p.stock, description: extra || undefined, stock: p.stock ?? {} });
   }
+  const unitSkus: string[] = [];
   if (s.productsGenerator) {
     const g = s.productsGenerator;
     for (const pj of g.projects) for (const block of pj.blocks) for (const floor of pj.floors) for (const u of pj.unitsPerFloor) {
@@ -143,6 +145,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
         .replace('{direction}', u.direction).replace('{floor}', String(floor)).replace('{no}', u.no).replace('{code}', pj.code).replace('{project}', pj.category).replace('{block}', block);
       // Mỗi căn tồn 1, nằm ở văn phòng bán căn đó (theo đơn mẫu), còn lại ở văn phòng đầu
       const office = (s.orders ?? []).find((o) => o.items.some((i) => i.sku === sku))?.branch ?? Object.keys(branch)[0]!;
+      unitSkus.push(sku);
       await addProduct({ sku, name, category: pj.category, unit: 'căn', priceVnd: price, trackStock: true, stock: { [office]: 1 },
         description: `${pj.category}, block ${block}, tầng ${floor}, ${u.type}, ${u.areaM2} m², hướng ${u.direction}` });
     }
@@ -198,6 +201,12 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     }).where('id', '=', res.lead.id).execute();
   }
 
+  // Giữ chỗ căn (bất động sản): người giữ là nhân viên mẫu phụ trách
+  const addHold = async (sku: string, contactId: string, hours: number, holder: string | undefined, dealId?: string) => {
+    const h = await holdUnit(tx, tenantId, { productId: product[sku]!.id, contactId, dealId, hours, note: 'Dữ liệu mẫu' }, holder ? { type: 'user', id: holder } : actor, { unlimited: true });
+    rec('unit_holds', h.id);
+  };
+
   // Cơ hội: giá trị lấy từ sản phẩm (không ghi số tay khi có sản phẩm)
   const pipeline = await tx.selectFrom('pipelines').select('id').where('tenant_id', '=', tenantId).orderBy('position').executeTakeFirstOrThrow();
   const stages = await tx.selectFrom('pipeline_stages').select(['id', 'name', 'is_won', 'is_lost']).where('pipeline_id', '=', pipeline.id).execute();
@@ -223,6 +232,8 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     if (d.owner && uid(d.owner)) await tx.updateTable('deals').set({ owner_id: uid(d.owner)! }).where('id', '=', id).execute();
     const extra = d.custom ? Object.entries(d.custom).map(([k, v]) => `${pack.customFields.find((f) => f.key === k)?.label ?? k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ') : '';
     await tx.updateTable('deals').set({ created_at: at(d.day), stage_changed_at: at(Math.min(0, d.day + 1)), ...(extra ? { note: extra } : {}) }).where('id', '=', id).execute();
+    // Giao dịch ở bước giữ chỗ: giữ căn cho khách với hạn trong mẫu (Q2)
+    if (d.holdExpiresInHours && d.unitSku && product[d.unitSku]) await addHold(d.unitSku, cid, d.holdExpiresInHours, uid(d.owner), id);
   }
 
   // Báo giá
@@ -282,6 +293,26 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
       let x = r.next(); const paid = mix.find(([, w]) => (x -= w) < 0)?.[0] ?? 'full';
       const day = -r.int(1, g.daysBack);
       await addOrder({ contact: r.pick(generated), day, status: day < -5 ? 'completed' : 'confirmed', paid, items: skus.map((sku) => ({ sku, quantity: 1 })) });
+    }
+  }
+
+  // Giỏ hàng bất động sản: phân trạng thái căn theo statusMix (còn, đang giữ chỗ, đã cọc, đã bán) cho các căn chưa có trong câu chuyện
+  const mix = s.productsGenerator?.statusMix;
+  if (mix && unitSkus.length && generated.length) {
+    const used = new Set([...(s.orders ?? []).flatMap((o) => o.items.map((i) => i.sku)), ...(s.deals ?? []).map((d) => d.unitSku).filter(Boolean) as string[]]);
+    const free = unitSkus.filter((k) => !used.has(k));
+    const sales = s.users.filter((u) => u.role === 'sales').map((u) => uid(u.ref)).filter(Boolean) as string[];
+    // Trộn ổn định theo hạt giống rồi cắt theo tỉ lệ
+    for (let i = free.length - 1; i > 0; i--) { const j = r.int(0, i); [free[i], free[j]] = [free[j]!, free[i]!]; }
+    const n = (share?: number) => Math.round(unitSkus.length * (share ?? 0));
+    for (const sku of free.splice(0, n(mix.sold))) {
+      await addOrder({ contact: r.pick(generated), day: -r.int(30, 200), status: 'completed', paid: 'partial', paidPct: r.pick([30, 50, 70, 95]), items: [{ sku, quantity: 1 }], note: 'Hợp đồng mua bán, thanh toán theo đợt' });
+    }
+    for (const sku of free.splice(0, n(mix.deposited))) {
+      await addOrder({ contact: r.pick(generated), day: -r.int(1, 25), status: 'confirmed', paid: 'partial', paidAmountVnd: r.pick([50, 100, 200]) * 1_000_000, items: [{ sku, quantity: 1 }], note: 'Đặt cọc' });
+    }
+    for (const sku of free.splice(0, n(mix.held))) {
+      await addHold(sku, r.pick(generated), r.int(4, 48), sales.length ? r.pick(sales) : undefined);
     }
   }
 

@@ -94,7 +94,8 @@ export const clinic: IndustryPackFile = {
   "productKind": "Dịch vụ có thời lượng (durationMin), không tồn kho; gói điều trị có số lần hẹn (sessions), thanh toán nhiều đợt; sản phẩm chăm sóc có tồn kho.",
   "privacy": {
     "note": "Thông tin sức khỏe là dữ liệu cá nhân nhạy cảm (Luật 91/2025/QH15, Nghị định 356/2025). Không có trường chẩn đoán, bệnh án, đơn thuốc. Trường sensitive chỉ vai trò được cấp xem, mỗi lần xem ghi data_access_logs, không gửi vào LLM.",
-    "aiRule": "Trợ lý AI không chẩn đoán, không khuyên dùng thuốc; mọi câu hỏi về triệu chứng chuyển nhân viên kèm lời khuyên đến khám hoặc gọi cấp cứu 115 khi khẩn cấp."
+    "aiRule": "Trợ lý AI không chẩn đoán, không khuyên dùng thuốc; mọi câu hỏi về triệu chứng chuyển nhân viên kèm lời khuyên đến khám hoặc gọi cấp cứu 115 khi khẩn cấp.",
+    "sensitiveRoles": ["sales"]
   },
   "customFields": [
     {

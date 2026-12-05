@@ -10,6 +10,7 @@ import { useLoad } from '../useLoad'
 import { FormDrawer, ListPage, useServerList, type ListColumn } from '../templates'
 import { ImportModal } from '../data/ImportModal'
 import { ProductDrawer, ProductFields, StockStateTag, type Category } from './sales/ProductDrawer'
+import { HoldsDrawer, UnitStateTag, useUnitStates } from './sales/UnitHold'
 
 type Counts = { active: number; out: number; low: number; inactive: number; lowStockThreshold: number; branches: { id: string; name: string }[] }
 
@@ -26,7 +27,9 @@ export default function Products() {
   const manage = can(me, 'product:manage')
   const openId = sp.get('open')
   const setOpen = (id: string | null) => setSp((prev) => { const n = new URLSearchParams(prev); if (id) n.set('open', id); else n.delete('open'); return n }, { replace: true })
-  const refresh = () => { void list.reload(); void counts.reload(); void cats.reload() }
+  const units = useUnitStates(((list.data?.items ?? []) as any[]).filter((r) => r.track_stock).map((r) => r.id))
+  const [holdsOpen, setHoldsOpen] = useState(false)
+  const refresh = () => { void list.reload(); void counts.reload(); void cats.reload(); units.reload() }
 
   const columns: ListColumn<any>[] = [
     { key: 'sku', title: 'Mã SKU', dataIndex: 'sku', width: 140, sortable: true },
@@ -40,6 +43,7 @@ export default function Products() {
     { key: 'vat_rate', title: 'VAT', dataIndex: 'vat_rate', align: 'right', width: 70, render: (v) => `${v}%` },
     { key: 'on_hand', title: 'Tồn thực', dataIndex: 'on_hand', align: 'right', width: 100, render: (v, r: any) => r.track_stock ? num(v) : '—' },
     { key: 'reserved', title: 'Đang giữ', dataIndex: 'reserved', align: 'right', width: 100, render: (v, r: any) => r.track_stock ? num(v) : '—' },
+    ...(units.enabled ? [{ key: 'unit_state', title: 'Trạng thái căn', width: 190, render: (_: unknown, r: any) => <UnitStateTag s={units.states[r.id]} /> }] : []),
     { key: 'available', title: 'Có thể bán', dataIndex: 'available', align: 'right', width: 150, sortable: true, render: (v, r: any) => <StockStateTag state={r.stock_state} available={v} /> },
   ]
 
@@ -57,6 +61,7 @@ export default function Products() {
         {chip(`Sắp hết (≤ ${counts.data?.lowStockThreshold ?? 5})`, counts.data?.low, { stock: 'low', status: undefined }, p.stock === 'low')}
         {chip('Hết hàng', counts.data?.out, { stock: 'out', status: undefined }, p.stock === 'out')}
         {chip('Ngừng bán', counts.data?.inactive, { status: 'inactive', stock: undefined }, p.status === 'inactive')}
+        {units.enabled && <Button size="small" className="open-holds" onClick={() => setHoldsOpen(true)}>Căn đang giữ chỗ</Button>}
       </Space>}
         filters={<>
           <Select allowClear placeholder="Danh mục" style={{ width: 160 }} value={p.categoryId} showSearch optionFilterProp="label"
@@ -83,6 +88,7 @@ export default function Products() {
         </Form.Item>
       </FormDrawer>
       <ImportModal kind="product" open={importing} onClose={() => setImporting(false)} onDone={refresh} />
+      <HoldsDrawer open={holdsOpen} onClose={() => setHoldsOpen(false)} onChanged={refresh} />
       <ProductDrawer id={openId} categories={cats.data ?? []} onClose={() => setOpen(null)} onChanged={refresh} />
     </>
   )
