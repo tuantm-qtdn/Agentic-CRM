@@ -15,6 +15,8 @@ export interface TenantsTable {
   auto_merge_duplicates: Generated<boolean>;
   workflow_max_active: Generated<number | null>; pipeline_max: Generated<number | null>; workflow_max_runs_month: Generated<number | null>;
   sales_settings: Generated<Json>; work_settings?: Generated<Json>;
+  /** M8: đơn giá token, hạn mức AI (migration 031) */
+  ai_settings: Generated<Json>;
   commerce_settings: Generated<Json>;
 }
 /** Tài khoản toàn cục (migration 007): một email, có thể là thành viên của nhiều cửa hàng. */
@@ -225,8 +227,16 @@ export interface DuplicateCandidatesTable extends TenantScoped {
 export interface ContactMergesTable extends TenantScoped { kept_id: string; merged_id: string; snapshot: Json; merged_by: string | null; merged_at: Generated<Date>; undo_until: Ts; undone_at: TsOpt }
 export interface AttachmentBlobsTable { tenant_id: string; key: string; data: Buffer }
 export interface AuditLogsTable extends TenantScoped { actor_type: string; actor_id: string; action: string; entity: string; entity_id: string | null; before: Json | null; after: Json | null; at: Generated<Date> }
-export interface AgentConfigsTable extends TenantScoped { agent_key: string; autonomy: Generated<string>; persona: Generated<string>; settings: Generated<Json> }
-export interface KnowledgeDocsTable extends TenantScoped { title: string; content: string; created_at: Generated<Date>; is_template: Generated<boolean> }
+export interface AgentConfigsTable extends TenantScoped {
+  agent_key: string; autonomy: Generated<string>; persona: Generated<string>; settings: Generated<Json>;
+  /** M8 (migration 031) */
+  goal: Generated<string>; tool_rules: Generated<Json>; monthly_token_limit: Generated<string | null>; updated_at: Generated<Date>;
+}
+export interface KnowledgeDocsTable extends TenantScoped {
+  title: string; content: string; created_at: Generated<Date>; is_template: Generated<boolean>;
+  /** M8 (migration 031) */
+  kind: Generated<string>; enabled: Generated<boolean>; file_name: Generated<string | null>; updated_at: Generated<Date>; updated_by: Generated<string | null>;
+}
 /** Dữ liệu mẫu (migration 021). */
 export interface SampleBatchesTable extends TenantScoped { industry: string; counts: Generated<Json>; created_by: string | null; created_at: Generated<Date>; cleared_by: string | null; cleared_at: TsOpt }
 export interface UnitHoldsTable {
@@ -244,6 +254,8 @@ export interface ApprovalRequestsTable extends TenantScoped {
   /** agent | workflow (M18) */
   source: Generated<string>; title: Generated<string | null>; assignee_user_id: Generated<string | null>; assignee_role: Generated<string | null>;
   due_at: TsOpt; node_id: Generated<string | null>; note: Generated<string | null>;
+  /** M8 (migration 031) */
+  agent_key: Generated<string | null>; summary: Generated<string | null>; edited_args: Generated<Json | null>; result: Generated<Json | null>;
 }
 export interface IntegrationConfigsTable extends TenantScoped { kind: string; adapter: string; enabled: Generated<boolean>; settings: Generated<Json>; secret_ref: string | null; secret_enc?: string | null; secret_hint?: string | null; updated_at: Generated<Date> }
 export interface OutboxTable extends TenantScoped { topic: string; key: string; payload: Json; created_at: Generated<Date>; published_at: Ts | null }

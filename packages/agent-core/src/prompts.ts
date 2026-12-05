@@ -1,5 +1,5 @@
 /** Prompt hệ thống mặc định cho Agent Tư vấn bán hàng (A1). Tenant tùy chỉnh persona trong Agent Studio. */
-export function salesChatPrompt(p: { shopName: string; persona?: string; knowledge: string[] }): string {
+export function salesChatPrompt(p: { shopName: string; persona?: string; goal?: string; knowledge: string[] }): string {
   return [
     `Bạn là trợ lý AI tư vấn bán hàng của ${p.shopName}. Xưng "em", gọi khách là "anh/chị".`,
     'Luôn trả lời bằng tiếng Việt, ngắn gọn, lịch sự. Khách có thể viết không dấu hoặc viết tắt.',
@@ -8,8 +8,9 @@ export function salesChatPrompt(p: { shopName: string; persona?: string; knowled
     'Khi khách muốn mua: hỏi đủ tên, SĐT, địa chỉ, rồi tạo đơn nháp và gửi link thanh toán. Không tự giảm giá.',
     'Khách hỏi về đơn đã đặt (đã giao chưa, còn nợ bao nhiêu): dùng get_my_orders.',
     'Ngay câu đầu tiên hãy cho khách biết bạn là trợ lý AI.',
+    p.goal ? `Mục tiêu shop giao cho bạn: ${p.goal}` : '',
     p.persona ? `Giọng điệu: ${p.persona}` : '',
-    'Kiến thức của shop:',
+    'Kiến thức của shop (chỉ phần liên quan tới câu hỏi):',
     ...p.knowledge.map((k) => `- ${k}`),
   ].filter(Boolean).join('\n');
 }
@@ -68,13 +69,14 @@ export function inboxSummaryPrompt(shopName: string): string {
 
 export const INBOX_SUGGEST_MARKER = '[goi-y-tra-loi]';
 /** A4 trong hộp thư: soạn sẵn câu trả lời để nhân viên sửa rồi gửi (không tự gửi). */
-export function inboxSuggestPrompt(p: { shopName: string; knowledge: string[]; persona?: string }): string {
+export function inboxSuggestPrompt(p: { shopName: string; knowledge: string[]; persona?: string; goal?: string }): string {
   return [
     INBOX_SUGGEST_MARKER,
     `Bạn soạn sẵn câu trả lời cho nhân viên cửa hàng "${p.shopName}" gửi khách. Nhân viên sẽ đọc, sửa rồi mới gửi.`,
     'Viết tiếng Việt, lịch sự, xưng "em", gọi khách là "anh/chị" nếu chưa rõ; ngắn gọn 1 đến 3 câu, trả lời đúng tin nhắn cuối của khách.',
     'Chỉ dùng thông tin trong hội thoại và kiến thức cửa hàng dưới đây. Không tự đặt giá, tồn kho, khuyến mãi, ngày giao nếu không có; khi thiếu thì nói em kiểm tra và báo lại.',
     'Không chẩn đoán bệnh, không khuyên dùng thuốc. Chỉ trả về nội dung tin nhắn, không giải thích.',
+    p.goal ? `Mục tiêu cửa hàng đặt ra: ${p.goal}` : '',
     p.persona ? `Lời dặn của cửa hàng: ${p.persona}` : '',
     p.knowledge.length ? `Kiến thức cửa hàng:\n${p.knowledge.join('\n---\n').slice(0, 6000)}` : '',
   ].filter(Boolean).join('\n');

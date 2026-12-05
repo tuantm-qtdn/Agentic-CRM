@@ -336,7 +336,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * runs
+         * Nhật ký lượt chạy agent (lọc theo agent, kết quả, ngày), kèm chi phí ước tính
          * @description Quyền cần có: `agent:read_logs`
          */
         get: operations["agents_runs"];
@@ -368,6 +368,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thống kê agent: lượt chạy, kết quả, token, chi phí theo agent và theo ngày; yêu cầu duyệt
+         * @description Quyền cần có: `agent:read_logs`
+         */
+        get: operations["agents_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents": {
         parameters: {
             query?: never;
@@ -376,7 +396,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * configs
+         * Cấu hình các agent, kèm danh sách công cụ và mức dùng token tháng này
          * @description Quyền cần có: `agent:read_logs`
          */
         get: operations["agents_configs"];
@@ -402,10 +422,54 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * update
+         * Sửa cấu hình agent: mức tự chủ, mục tiêu, giọng điệu, quy tắc từng công cụ, hạn mức token
          * @description Quyền cần có: `agent:configure`
          */
         patch: operations["agents_update"];
+        trace?: never;
+    };
+    "/api/v1/agents/{key}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chạy thử agent trong Studio (không gửi khách, không ghi dữ liệu)
+         * @description Quyền cần có: `agent:configure`
+         */
+        post: operations["agents_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Đơn giá token, hạn mức token tháng của cửa hàng, thời hạn chờ duyệt
+         * @description Quyền cần có: `agent:read_logs`
+         */
+        get: operations["agents_aiSettings"];
+        /**
+         * Sửa đơn giá token, hạn mức token tháng, thời hạn chờ duyệt
+         * @description Quyền cần có: `agent:configure`
+         */
+        put: operations["agents_saveAiSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/appointments": {
@@ -484,7 +548,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * approvals
+         * Hàng chờ duyệt (status=pending) hoặc lịch sử đã quyết (status=decided)
          * @description Quyền cần có: `agent:approve`
          */
         get: operations["agents_approvals"];
@@ -506,7 +570,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * decide
+         * Duyệt (có thể sửa tham số) hoặc từ chối hành động agent đề xuất
          * @description Quyền cần có: `agent:approve`
          */
         post: operations["agents_decide"];
@@ -2453,6 +2517,94 @@ export interface paths {
         get: operations["integrations_adapters"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kho kiến thức của agent (lọc theo loại, tìm theo nội dung)
+         * @description Quyền cần có: `agent:read_logs`
+         */
+        get: operations["agents_knowledge"];
+        put?: never;
+        /**
+         * Thêm mục kiến thức (FAQ, chính sách, bảng giá...)
+         * @description Quyền cần có: `agent:configure`
+         */
+        post: operations["agents_addKnowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * removeKnowledge
+         * @description Quyền cần có: `agent:configure`
+         */
+        delete: operations["agents_removeKnowledge"];
+        options?: never;
+        head?: never;
+        /**
+         * Sửa, bật hoặc tắt mục kiến thức
+         * @description Quyền cần có: `agent:configure`
+         */
+        patch: operations["agents_editKnowledge"];
+        trace?: never;
+    };
+    "/api/v1/knowledge/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải tệp .txt, .md, .csv vào kho kiến thức (tự tách mục theo tiêu đề)
+         * @description Quyền cần có: `agent:configure`
+         */
+        post: operations["agents_importKnowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xem trước: với câu hỏi này agent sẽ đọc những đoạn kiến thức nào
+         * @description Quyền cần có: `agent:read_logs`
+         */
+        post: operations["agents_searchKnowledge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5968,7 +6120,13 @@ export interface operations {
     };
     agents_runs: {
         parameters: {
-            query?: never;
+            query?: {
+                agentKey?: string;
+                status?: "running" | "waiting_approval" | "completed" | "failed" | "handed_off";
+                from?: string;
+                to?: string;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6000,6 +6158,35 @@ export interface operations {
             path: {
                 id: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_stats: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -6058,7 +6245,127 @@ export interface operations {
             };
             cookie?: never;
         };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    autonomy?: "off" | "draft" | "auto_with_approval" | "auto";
+                    persona?: string;
+                    goal?: string;
+                    toolRules?: {
+                        [key: string]: "approve" | "block";
+                    };
+                    monthlyTokenLimit?: number | null;
+                    settings?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    message: string;
+                    /** @default [] */
+                    history?: {
+                        /** @enum {string} */
+                        role: "user" | "assistant";
+                        content: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_aiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_saveAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    priceInPer1M?: number;
+                    priceOutPer1M?: number;
+                    monthlyTokenLimit?: number | null;
+                    approvalHours?: number;
+                };
+            };
+        };
         responses: {
             /** @description Thành công */
             200: {
@@ -6265,7 +6572,10 @@ export interface operations {
     };
     agents_approvals: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "pending" | "approved" | "rejected" | "expired" | "decided";
+                agentKey?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6299,7 +6609,17 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    note?: string;
+                    args?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
         responses: {
             /** @description Thành công */
             201: {
@@ -10231,6 +10551,221 @@ export interface operations {
         responses: {
             /** @description Thành công */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_knowledge: {
+        parameters: {
+            query?: {
+                q?: string;
+                kind?: "faq" | "policy" | "price" | "product" | "other";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_addKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    content: string;
+                    /**
+                     * @default other
+                     * @enum {string}
+                     */
+                    kind?: "faq" | "policy" | "price" | "product" | "other";
+                    /** @default true */
+                    enabled?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_removeKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_editKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    content?: string;
+                    /**
+                     * @default other
+                     * @enum {string}
+                     */
+                    kind?: "faq" | "policy" | "price" | "product" | "other";
+                    /** @default true */
+                    enabled?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_importKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fileName: string;
+                    text: string;
+                    /**
+                     * @default other
+                     * @enum {string}
+                     */
+                    kind?: "faq" | "policy" | "price" | "product" | "other";
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    agents_searchKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    q: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

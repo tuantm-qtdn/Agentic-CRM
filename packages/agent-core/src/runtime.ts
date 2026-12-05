@@ -1,7 +1,7 @@
 import type { AutonomyLevel } from '@crm/contracts';
 import { can, type Principal } from '@crm/auth';
 import type { ChatGateway, LlmTask, Message, ToolCall } from '@crm/llm';
-import { decide, type ToolRegistry } from './tools';
+import { decide, type ToolRegistry, type ToolRuleMap } from './tools';
 
 export interface AgentStep {
   seq: number;
@@ -22,6 +22,10 @@ export interface RunInput {
   allowTools?: string[];
   maxSteps?: number;
   plan?: string;
+  /** Quy tắc riêng từng công cụ (Agent Studio). */
+  toolRules?: ToolRuleMap;
+  /** Chạy thử trong Studio: mọi việc gửi khách, tiền, xóa đều không thực thi (như chế độ nháp). */
+  dryRun?: boolean;
 }
 
 export interface RunResult {
@@ -42,7 +46,7 @@ export async function runAgent(gw: ChatGateway, tools: ToolRegistry, input: RunI
   const usage = { inputTokens: 0, outputTokens: 0 };
   if (input.autonomy === 'off') return { status: 'off', steps, usage };
 
-  const specs = tools.specsFor(input.principal, input.allowTools);
+  const specs = tools.specsFor(input.principal, input.allowTools, input.toolRules);
   const convo: Message[] = [{ role: 'system', content: input.systemPrompt }, ...input.messages];
   let draft = false;
   let provider: string | undefined;
@@ -70,7 +74,9 @@ export async function runAgent(gw: ChatGateway, tools: ToolRegistry, input: RunI
 
     for (const call of calls) {
       const tool = tools.get(call.name);
-      const decision = tool ? decide(input.autonomy, tool.risk, can(input.principal.role, tool.permission)) : 'deny';
+      let decision = tool ? decide(input.autonomy, tool.risk, can(input.principal.role, tool.permission), input.toolRules?.[call.name]) : 'deny';
+      // Chạy thử: chỉ cho đọc; ghi, gửi, tiền đều ghi lại là "sẽ làm" mà không thực thi
+      if (input.dryRun && decision !== 'deny' && tool!.risk !== 'read') decision = 'skip_draft';
       if (decision === 'approve') {
         steps.push({ seq: steps.length, kind: 'approval', name: call.name, input: call.arguments });
         return { status: 'waiting_approval', pendingApproval: { tool: call.name, args: call.arguments, risk: tool!.risk }, steps, usage, provider };
@@ -84,7 +90,7 @@ export async function runAgent(gw: ChatGateway, tools: ToolRegistry, input: RunI
         }
       } else if (decision === 'skip_draft') {
         draft = true;
-        output = { skipped: 'Chế độ nháp: không thực thi, nhân viên sẽ xem và gửi.' };
+        output = { skipped: input.dryRun ? 'Chạy thử: không thực thi, chỉ ghi lại việc agent định làm.' : 'Chế độ nháp: không thực thi, nhân viên sẽ xem và gửi.' };
       } else {
         output = { error: `Không được phép dùng công cụ ${call.name}` };
       }

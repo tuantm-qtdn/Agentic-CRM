@@ -1285,9 +1285,84 @@
         "tags": [
           "Agents"
         ],
-        "summary": "runs",
+        "summary": "Nhật ký lượt chạy agent (lọc theo agent, kết quả, ngày), kèm chi phí ước tính",
         "description": "Quyền cần có: `agent:read_logs`",
         "x-permission": "agent:read_logs",
+        "parameters": [
+          {
+            "name": "agentKey",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "running",
+                "waiting_approval",
+                "completed",
+                "failed",
+                "handed_off"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                }
+              ]
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                }
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Thành công"
@@ -1341,13 +1416,52 @@
         }
       }
     },
+    "/api/v1/agent-stats": {
+      "get": {
+        "operationId": "agents_stats",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Thống kê agent: lượt chạy, kết quả, token, chi phí theo agent và theo ngày; yêu cầu duyệt",
+        "description": "Quyền cần có: `agent:read_logs`",
+        "x-permission": "agent:read_logs",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "operationId": "agents_configs",
         "tags": [
           "Agents"
         ],
-        "summary": "configs",
+        "summary": "Cấu hình các agent, kèm danh sách công cụ và mức dùng token tháng này",
         "description": "Quyền cần có: `agent:read_logs`",
         "x-permission": "agent:read_logs",
         "responses": {
@@ -1373,7 +1487,7 @@
         "tags": [
           "Agents"
         ],
-        "summary": "update",
+        "summary": "Sửa cấu hình agent: mức tự chủ, mục tiêu, giọng điệu, quy tắc từng công cụ, hạn mức token",
         "description": "Quyền cần có: `agent:configure`",
         "x-permission": "agent:configure",
         "parameters": [
@@ -1386,6 +1500,238 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "autonomy": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "draft",
+                      "auto_with_approval",
+                      "auto"
+                    ]
+                  },
+                  "persona": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "goal": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "toolRules": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "enum": [
+                        "approve",
+                        "block"
+                      ]
+                    }
+                  },
+                  "monthlyTokenLimit": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000000000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/{key}/test": {
+      "post": {
+        "operationId": "agents_test",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Chạy thử agent trong Studio (không gửi khách, không ghi dữ liệu)",
+        "description": "Quyền cần có: `agent:configure`",
+        "x-permission": "agent:configure",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "history": {
+                    "default": [],
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "assistant"
+                          ]
+                        },
+                        "content": {
+                          "type": "string",
+                          "maxLength": 2000
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "content"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "message"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai-settings": {
+      "get": {
+        "operationId": "agents_aiSettings",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Đơn giá token, hạn mức token tháng của cửa hàng, thời hạn chờ duyệt",
+        "description": "Quyền cần có: `agent:read_logs`",
+        "x-permission": "agent:read_logs",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "agents_saveAiSettings",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Sửa đơn giá token, hạn mức token tháng, thời hạn chờ duyệt",
+        "description": "Quyền cần có: `agent:configure`",
+        "x-permission": "agent:configure",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "priceInPer1M": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "priceOutPer1M": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "monthlyTokenLimit": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000000000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "approvalHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 168
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Thành công"
@@ -1805,9 +2151,36 @@
         "tags": [
           "Agents"
         ],
-        "summary": "approvals",
+        "summary": "Hàng chờ duyệt (status=pending) hoặc lịch sử đã quyết (status=decided)",
         "description": "Quyền cần có: `agent:approve`",
         "x-permission": "agent:approve",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "pending",
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "expired",
+                "decided"
+              ]
+            }
+          },
+          {
+            "name": "agentKey",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Thành công"
@@ -1831,7 +2204,7 @@
         "tags": [
           "Agents"
         ],
-        "summary": "decide",
+        "summary": "Duyệt (có thể sửa tham số) hoặc từ chối hành động agent đề xuất",
         "description": "Quyền cần có: `agent:approve`",
         "x-permission": "agent:approve",
         "parameters": [
@@ -1844,6 +2217,35 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "approve": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "args": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "approve"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Thành công"
@@ -8884,6 +9286,338 @@
         "x-permission": "integration:configure",
         "responses": {
           "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge": {
+      "get": {
+        "operationId": "agents_knowledge",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Kho kiến thức của agent (lọc theo loại, tìm theo nội dung)",
+        "description": "Quyền cần có: `agent:read_logs`",
+        "x-permission": "agent:read_logs",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "faq",
+                "policy",
+                "price",
+                "product",
+                "other"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "agents_addKnowledge",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Thêm mục kiến thức (FAQ, chính sách, bảng giá...)",
+        "description": "Quyền cần có: `agent:configure`",
+        "x-permission": "agent:configure",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50000
+                  },
+                  "kind": {
+                    "default": "other",
+                    "type": "string",
+                    "enum": [
+                      "faq",
+                      "policy",
+                      "price",
+                      "product",
+                      "other"
+                    ]
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "title",
+                  "content"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}": {
+      "patch": {
+        "operationId": "agents_editKnowledge",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Sửa, bật hoặc tắt mục kiến thức",
+        "description": "Quyền cần có: `agent:configure`",
+        "x-permission": "agent:configure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50000
+                  },
+                  "kind": {
+                    "default": "other",
+                    "type": "string",
+                    "enum": [
+                      "faq",
+                      "policy",
+                      "price",
+                      "product",
+                      "other"
+                    ]
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "agents_removeKnowledge",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "removeKnowledge",
+        "description": "Quyền cần có: `agent:configure`",
+        "x-permission": "agent:configure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/import": {
+      "post": {
+        "operationId": "agents_importKnowledge",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Tải tệp .txt, .md, .csv vào kho kiến thức (tự tách mục theo tiêu đề)",
+        "description": "Quyền cần có: `agent:configure`",
+        "x-permission": "agent:configure",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fileName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 400000
+                  },
+                  "kind": {
+                    "default": "other",
+                    "type": "string",
+                    "enum": [
+                      "faq",
+                      "policy",
+                      "price",
+                      "product",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "fileName",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/search": {
+      "post": {
+        "operationId": "agents_searchKnowledge",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Xem trước: với câu hỏi này agent sẽ đọc những đoạn kiến thức nào",
+        "description": "Quyền cần có: `agent:read_logs`",
+        "x-permission": "agent:read_logs",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "q"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": "Thành công"
           },
           "default": {

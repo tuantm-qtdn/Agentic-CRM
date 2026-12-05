@@ -76,6 +76,7 @@ export const APPROVAL_STATUS: Record<string, [string, string]> = {
 }
 export const RISK: Record<string, [string, string]> = {
   low: ['Thấp', 'green'], medium: ['Trung bình', 'gold'], high: ['Cao', 'red'], critical: ['Nghiêm trọng', 'magenta'],
+  read: ['Chỉ đọc', 'default'], write: ['Ghi nội bộ', 'blue'], send: ['Gửi khách', 'gold'], money: ['Liên quan tiền', 'red'], destructive: ['Xóa dữ liệu', 'magenta'],
 }
 export const CHANNEL_LABEL: Record<string, string> = {
   zalo: 'Zalo OA', facebook: 'Facebook', messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Web chat', webchat: 'Webchat', email: 'Email', sms: 'SMS', voice: 'Tổng đài', demo: 'Demo',
