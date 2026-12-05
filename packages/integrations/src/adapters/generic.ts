@@ -96,6 +96,13 @@ export class SmtpEmail implements EmailProvider {
   readonly kind = 'email' as const;
   readonly id = 'smtp';
   readonly displayName = 'Email SMTP';
+  readonly configFields: ConfigField[] = [
+    { key: 'host', label: 'Máy chủ SMTP', required: true, placeholder: 'smtp.example.vn' },
+    { key: 'port', label: 'Cổng', placeholder: '587' },
+    { key: 'from', label: 'Địa chỉ gửi', required: true, placeholder: 'Shop ABC <cskh@shopabc.vn>' },
+    { key: 'user', label: 'Tài khoản SMTP', secret: true },
+    { key: 'pass', label: 'Mật khẩu SMTP', secret: true },
+  ];
 
   async send(ctx: AdapterContext, msg: EmailMessage) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -112,7 +119,7 @@ export class SmtpEmail implements EmailProvider {
       subject: msg.subject,
       html: msg.html,
       text: msg.text,
-      headers: { 'List-Unsubscribe': String(ctx.settings.unsubscribeUrl ?? '') },
+      headers: msg.unsubscribeUrl ? { 'List-Unsubscribe': `<${msg.unsubscribeUrl}>` } : undefined,
     });
     return { messageId: String(info.messageId) };
   }

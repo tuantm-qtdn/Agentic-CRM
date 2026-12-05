@@ -2,7 +2,7 @@ import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd'
 import {
-  ApartmentOutlined, ApiOutlined, PhoneOutlined, MailOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  ApartmentOutlined, ApiOutlined, PhoneOutlined, MailOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
   SearchOutlined, SettingOutlined, ShopOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
@@ -43,6 +43,7 @@ const Tasks = lazy(() => import('./pages/Tasks'))
 const CalendarPage = lazy(() => import('./pages/Calendar'))
 const CallsPage = lazy(() => import('./pages/Calls'))
 const SmsPage = lazy(() => import('./pages/Sms'))
+const EmailPage = lazy(() => import('./pages/Email'))
 const CallPopup = lazy(() => import('./pages/calls/shared').then((m) => ({ default: m.CallPopup })))
 const TaskReport = lazy(() => import('./pages/tasks/TaskReport'))
 const Agents = lazy(() => import('./pages/ai/Agents'))
@@ -169,7 +170,7 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
   const has = (p: string) => can(me, p)
   return [
     ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }] : []),
-    ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }, { key: '/calls', icon: <PhoneOutlined />, label: 'Cuộc gọi' }, { key: '/sms', icon: <MailOutlined />, label: 'SMS' }] : []),
+    ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }, { key: '/calls', icon: <PhoneOutlined />, label: 'Cuộc gọi' }, { key: '/sms', icon: <CommentOutlined />, label: 'SMS' }, { key: '/email', icon: <MailOutlined />, label: 'Email' }] : []),
     ...(has('contact:read') ? [{ key: 'grp-customers', icon: <TeamOutlined />, label: 'Khách hàng', children: [
       { key: '/contacts', label: labels.contacts ? `Danh sách ${labels.contacts.toLowerCase()}` : 'Danh sách khách' },
       { key: '/companies', label: 'Công ty' },
@@ -364,6 +365,7 @@ export default function App() {
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/calls" element={<CallsPage />} />
               <Route path="/sms" element={<SmsPage />} />
+              <Route path="/email" element={<EmailPage />} />
               <Route path="/ai" element={<Navigate replace to="/ai/agents" />} />
               <Route path="/ai/agents" element={<Agents />} />
               <Route path="/ai/approvals" element={<Approvals />} />

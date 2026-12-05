@@ -98,11 +98,12 @@ export interface SmsProvider extends Adapter {
 }
 
 // ---- Email ----
-export interface EmailMessage { to: string; subject: string; html: string; text?: string; from?: string; tags?: string[] }
-export interface EmailEvent { messageId: string; type: 'delivered' | 'opened' | 'clicked' | 'bounced' | 'unsubscribed'; at: string }
+export interface EmailMessage { to: string; subject: string; html: string; text?: string; from?: string; tags?: string[]; /** Link hủy đăng ký (header List-Unsubscribe) */ unsubscribeUrl?: string }
+export interface EmailEvent { messageId: string; type: 'delivered' | 'opened' | 'clicked' | 'bounced' | 'unsubscribed'; at: string; error?: string }
 export interface EmailProvider extends Adapter {
   readonly kind: 'email';
   send(ctx: AdapterContext, msg: EmailMessage): Promise<{ messageId: string }>;
+  verifyWebhook?(ctx: AdapterContext, req: RawWebhookInput): boolean;
   parseWebhook(req: RawWebhookInput): EmailEvent[];
 }
 

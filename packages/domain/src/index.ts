@@ -48,3 +48,4 @@ export * from './appointments';
 export * from './task-ai';
 export * from './calls';
 export * from './sms';
+export * from './email';
