@@ -42,13 +42,21 @@ export function inScopedContacts(a: DataAccess | undefined, column: string): Whe
   };
 }
 
-/** Công việc: own = việc giao cho mình, branch/team = việc giao cho người cùng chi nhánh/nhóm. */
+/**
+ * Công việc: own = việc giao cho mình, branch/team = việc giao cho người cùng chi nhánh/nhóm.
+ * Luôn thấy việc mình giao (T02) và hàng chờ của nhóm mình (việc giao cho nhóm, chưa ai nhận: T01).
+ */
 export function taskScope(a: DataAccess | undefined): Where {
   return (eb: ExpressionBuilder<any, any>) => {
     if (!limited(a)) return eb.lit(true);
-    if (a.scope === 'branch' && a.branchId) return eb('tasks.assignee_id', 'in', (eb.selectFrom('users') as any).select('users.id').where('users.branch_id', '=', a.branchId));
-    if (a.scope === 'team' && a.teamId) return eb('tasks.assignee_id', 'in', teamMembers(eb, a.teamId));
-    return eb('tasks.assignee_id', '=', a.userId);
+    const mine = [eb('tasks.created_by', '=', a.userId)];
+    if (a.teamId) mine.push(eb.and([eb('tasks.team_id', '=', a.teamId), eb('tasks.assignee_id', 'is', null)]));
+    if (a.scope === 'branch' && a.branchId) {
+      return eb.or([...mine, eb('tasks.branch_id', '=', a.branchId),
+        eb('tasks.assignee_id', 'in', (eb.selectFrom('users') as any).select('users.id').where('users.branch_id', '=', a.branchId))]);
+    }
+    if (a.scope === 'team' && a.teamId) return eb.or([...mine, eb('tasks.team_id', '=', a.teamId), eb('tasks.assignee_id', 'in', teamMembers(eb, a.teamId))]);
+    return eb.or([...mine, eb('tasks.assignee_id', '=', a.userId)]);
   };
 }
 

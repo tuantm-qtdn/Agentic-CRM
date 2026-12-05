@@ -962,6 +962,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contacts/{id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Việc của một khách (đang mở trước)
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["tasks_byContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contacts/{id}/unsubscribe-link": {
         parameters: {
             query?: never;
@@ -3682,16 +3702,80 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * tasks
+         * Danh sách việc (status=active|open|in_progress|done|cancelled|all; assignee=me|none|<id>; due=overdue|today|week|none)
          * @description Quyền cần có: `task:read`
          */
-        get: operations["crm_tasks"];
+        get: operations["tasks_list"];
         put?: never;
         /**
-         * Tạo công việc
+         * Tạo việc (hạn theo giờ cụ thể hoặc số phút làm việc; giao người hoặc hàng chờ nhóm; lặp lại)
          * @description Quyền cần có: `task:write`
          */
-        post: operations["crm_createTask"];
+        post: operations["tasks_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết việc
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa việc, giao lại, dời hạn
+         * @description Quyền cần có: `task:write`
+         */
+        patch: operations["tasks_update"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/checklist/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu một bước trong danh sách kiểm
+         * @description Quyền cần có: `task:write`
+         */
+        post: operations["tasks_checklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhận việc chờ trong hàng của nhóm
+         * @description Quyền cần có: `task:write`
+         */
+        post: operations["tasks_claim"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3708,14 +3792,138 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * doneTask
+         * Đánh dấu xong (loại việc có kết quả thì dùng tasks/:id/status)
          * @description Quyền cần có: `task:write`
          */
-        post: operations["crm_doneTask"];
+        post: operations["tasks_done"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đổi trạng thái: bắt đầu, xong (chọn kết quả), hủy (ghi lý do), mở lại
+         * @description Quyền cần có: `task:write`
+         */
+        post: operations["tasks_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/stop-recurrence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dừng lặp lại (việc hiện tại giữ nguyên)
+         * @description Quyền cần có: `task:write`
+         */
+        post: operations["tasks_stopRepeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Việc của tôi: quá hạn, hôm nay, sắp tới và hàng chờ của nhóm
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["tasks_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nhân viên và nhóm để giao việc
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["tasks_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Loại việc của cửa hàng (all=true: gồm loại đã tắt)
+         * @description Quyền cần có: `task:read`
+         */
+        get: operations["tasks_types"];
+        put?: never;
+        /**
+         * Thêm loại việc
+         * @description Quyền cần có: `settings:manage`
+         */
+        post: operations["tasks_createType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa loại việc (tên, kết quả, danh sách kiểm, nhắc, báo trễ, bật tắt)
+         * @description Quyền cần có: `settings:manage`
+         */
+        patch: operations["tasks_updateType"];
         trace?: never;
     };
     "/api/v1/unit-holds": {
@@ -6392,6 +6600,35 @@ export interface operations {
                         undone_at: string | null;
                     }[];
                 };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_byContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Lỗi */
             default: {
@@ -12244,7 +12481,362 @@ export interface operations {
             };
         };
     };
-    crm_tasks: {
+    tasks_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                status?: "open" | "in_progress" | "done" | "cancelled" | "active" | "all";
+                assignee?: "me" | "none" | string;
+                teamId?: string;
+                typeId?: string;
+                contactId?: string;
+                refType?: "order" | "quote" | "lead" | "deal" | "unit_hold" | "conversation";
+                refId?: string;
+                priority?: "low" | "normal" | "high" | "urgent";
+                due?: "overdue" | "today" | "week" | "none";
+                source?: "user" | "workflow" | "agent" | "system";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    typeId?: string | null;
+                    description?: string | null;
+                    /**
+                     * @default normal
+                     * @enum {string}
+                     */
+                    priority?: "low" | "normal" | "high" | "urgent";
+                    assigneeId?: string | null;
+                    teamId?: string | null;
+                    dueAt?: unknown | null;
+                    dueInMinutes?: number;
+                    contactId?: string | null;
+                    ref?: {
+                        /** @enum {string} */
+                        type: "order" | "quote" | "lead" | "deal" | "unit_hold" | "conversation";
+                        /** Format: uuid */
+                        id: string;
+                    } | null;
+                    checklist?: (string | {
+                        id: string;
+                        text: string;
+                        /** @default false */
+                        done?: boolean;
+                    })[];
+                    recurrence?: {
+                        /** @enum {string} */
+                        rule: "daily" | "weekly" | "monthly" | "after_done";
+                        /** @default 1 */
+                        every?: number;
+                        endsAt?: unknown | null;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    typeId?: string | null;
+                    description?: string | null;
+                    /** @enum {string} */
+                    priority?: "low" | "normal" | "high" | "urgent";
+                    assigneeId?: string | null;
+                    teamId?: string | null;
+                    dueAt?: unknown | null;
+                    checklist?: {
+                        id: string;
+                        text: string;
+                        /** @default false */
+                        done?: boolean;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_checklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    done: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_done: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "open" | "in_progress" | "done" | "cancelled";
+                    outcome?: string | null;
+                    note?: string | null;
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_stopRepeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_mine: {
         parameters: {
             query?: never;
             header?: never;
@@ -12271,7 +12863,61 @@ export interface operations {
             };
         };
     };
-    crm_createTask: {
+    tasks_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    tasks_createType: {
         parameters: {
             query?: never;
             header?: never;
@@ -12281,12 +12927,22 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    title: string;
-                    /** Format: uuid */
-                    contactId?: string;
-                    /** Format: uuid */
-                    assigneeId?: string;
-                    dueAt?: string;
+                    code?: string;
+                    name: string;
+                    /** @default blue */
+                    color?: string;
+                    /** @default false */
+                    isAppointment?: boolean;
+                    defaultMinutes?: number | null;
+                    /** @default [] */
+                    outcomes?: string[];
+                    /** @default [] */
+                    checklist?: string[];
+                    /** @default [] */
+                    remindBefore?: number[];
+                    escalateAfterMinutes?: number | null;
+                    /** @default true */
+                    active?: boolean;
                 };
             };
         };
@@ -12309,7 +12965,7 @@ export interface operations {
             };
         };
     };
-    crm_doneTask: {
+    tasks_updateType: {
         parameters: {
             query?: never;
             header?: never;
@@ -12318,10 +12974,31 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** @default blue */
+                    color?: string;
+                    /** @default false */
+                    isAppointment?: boolean;
+                    defaultMinutes?: number | null;
+                    /** @default [] */
+                    outcomes?: string[];
+                    /** @default [] */
+                    checklist?: string[];
+                    /** @default [] */
+                    remindBefore?: number[];
+                    escalateAfterMinutes?: number | null;
+                    /** @default true */
+                    active?: boolean;
+                    position?: number;
+                };
+            };
+        };
         responses: {
             /** @description Thành công */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

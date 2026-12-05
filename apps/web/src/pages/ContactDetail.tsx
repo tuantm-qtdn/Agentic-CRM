@@ -15,6 +15,7 @@ import { CHANNEL_LABEL, d, dt, ORDER_STATUS, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
 import { message } from '../feedback'
 import { ConsentPanel, DsrCreateDrawer } from '../data/privacy'
+import { ContactTasks } from './tasks/ContactTasks'
 
 const ACTOR: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống', workflow: 'Workflow' }
 
@@ -94,6 +95,7 @@ export default function ContactDetail() {
           { key: 'overview', label: 'Tổng quan', children: overview },
           { key: 'consents', label: 'Đồng ý nhận tin', children: <ConsentPanel contactId={id!} canWrite={can(me, 'contact:write') && !anonymized} onChanged={reload} /> },
           { key: 'orders', label: 'Đơn hàng', children: <ContactOrders contactId={id!} /> },
+          ...(can(me, 'task:read') ? [{ key: 'tasks', label: 'Việc', children: <ContactTasks contactId={id!} /> }] : []),
           { key: 'files', label: 'Tệp đính kèm', children: <Attachments entity="contact" entityId={id!} canWrite={can(me, 'contact:write')} /> },
           { key: 'history', label: 'Lịch sử thay đổi', children: <ContactHistory contactId={id!} /> },
           { key: 'merges', label: 'Gộp hồ sơ', children: <ContactMerges contactId={id!} onUndone={reload} /> },

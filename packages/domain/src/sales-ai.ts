@@ -7,6 +7,7 @@ import { normalizeVnPhone, removeVietnameseTones } from './phone';
 import { getCommerceSettings, pickProducts, quantityDecimalsFor } from './products';
 import { addDays, createQuote, vnToday } from './quotes';
 import { contactScope, type DataAccess } from './scope';
+import { taskTypeIdByCode } from './tasks';
 
 const fmt = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
 const viDate = (iso: string) => iso.split('-').reverse().join('/');
@@ -66,8 +67,8 @@ export async function collectionReminders(tx: Tx, tenantId: string, now = new Da
 
 async function insertReminder(tx: Tx, tenantId: string, t: { kind: string; refType: string; refId: string; contactId: string; assigneeId: string | null; title: string; dueAt: Date }) {
   const r = await tx.insertInto('tasks').values({
-    tenant_id: tenantId, id: newId(), title: t.title, contact_id: t.contactId, assignee_id: t.assigneeId, due_at: t.dueAt, created_by_type: 'agent',
-    kind: t.kind, ref_type: t.refType, ref_id: t.refId,
+    tenant_id: tenantId, id: newId(), title: t.title, contact_id: t.contactId, assignee_id: t.assigneeId, due_at: t.dueAt, created_by_type: 'agent', source: 'agent',
+    kind: t.kind, ref_type: t.refType, ref_id: t.refId, type_id: await taskTypeIdByCode(tx, tenantId, 'call'), priority: t.kind === DEBT_REMINDER ? 'high' : 'normal',
   }).onConflict((oc) => oc.columns(['tenant_id', 'kind', 'ref_id']).doNothing()).returning('id').executeTakeFirst();
   return !!r;
 }

@@ -45,12 +45,12 @@ async function upsertReminder(tx: Tx, tenantId: string, hold: { id: string; cont
   const due = new Date(Math.max(Date.now(), hold.expires_at.getTime() - REMIND_BEFORE_MS));
   const title = `Hết hạn giữ chỗ ${name} lúc ${vnTime(hold.expires_at)}: chốt cọc, gia hạn hoặc trả căn`.slice(0, 200);
   await tx.insertInto('tasks').values({
-    tenant_id: tenantId, id: newId(), title, contact_id: hold.contact_id, assignee_id: hold.held_by, due_at: due, status: 'open', created_by_type: 'system',
+    tenant_id: tenantId, id: newId(), title, contact_id: hold.contact_id, assignee_id: hold.held_by, due_at: due, status: 'open', created_by_type: 'system', source: 'system', priority: 'high',
     kind: HOLD_REMINDER_KIND, ref_type: 'unit_hold', ref_id: hold.id,
   }).onConflict((oc) => oc.columns(['tenant_id', 'kind', 'ref_id']).doUpdateSet({ title, due_at: due, status: 'open' })).execute();
 }
 async function closeReminder(tx: Tx, holdId: string) {
-  await tx.updateTable('tasks').set({ status: 'done' }).where('kind', '=', HOLD_REMINDER_KIND).where('ref_id', '=', holdId).where('status', '=', 'open').execute();
+  await tx.updateTable('tasks').set({ status: 'done', completed_at: new Date() }).where('kind', '=', HOLD_REMINDER_KIND).where('ref_id', '=', holdId).where('status', 'in', ['open', 'in_progress']).execute();
 }
 
 /** Hết hạn mà cửa hàng bật tự trả: chuyển sang "hết hạn", báo người giữ. Gọi trước mọi thao tác giữ, xác nhận đơn và từ bộ quét. */

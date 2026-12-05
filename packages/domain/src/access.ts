@@ -240,7 +240,7 @@ export async function handoverPreview(tx: Tx, userId: string) {
     contacts: num(await tx.selectFrom('contacts').select((eb) => eb.fn.countAll<string>().as('n')).where('owner_id', '=', userId).where('deleted_at', 'is', null).executeTakeFirst()),
     leads: num(await tx.selectFrom('leads').select((eb) => eb.fn.countAll<string>().as('n')).where('owner_id', '=', userId).where('status', 'in', OPEN_LEAD_STATUSES).executeTakeFirst()),
     deals: num(await tx.selectFrom('deals').select((eb) => eb.fn.countAll<string>().as('n')).where('owner_id', '=', userId).where('stage_id', 'not in', closedStages).executeTakeFirst()),
-    tasks: num(await tx.selectFrom('tasks').select((eb) => eb.fn.countAll<string>().as('n')).where('assignee_id', '=', userId).where('status', '=', 'open').executeTakeFirst()),
+    tasks: num(await tx.selectFrom('tasks').select((eb) => eb.fn.countAll<string>().as('n')).where('assignee_id', '=', userId).where('status', 'in', ['open', 'in_progress']).executeTakeFirst()),
     conversations: num(await tx.selectFrom('conversations').select((eb) => eb.fn.countAll<string>().as('n')).where('assignee_id', '=', userId).where('status', '!=', 'closed').executeTakeFirst()),
   };
 }
@@ -268,7 +268,7 @@ export async function offboardUser(tx: Tx, tenantId: string, userId: string, inp
   await tx.updateTable('leads').set({ owner_id: to }).where('owner_id', '=', userId).where('status', 'in', OPEN_LEAD_STATUSES).execute();
   await tx.updateTable('deals').set({ owner_id: to }).where('owner_id', '=', userId)
     .where('stage_id', 'not in', tx.selectFrom('pipeline_stages').select('id').where((eb) => eb.or([eb('is_won', '=', true), eb('is_lost', '=', true)]))).execute();
-  await tx.updateTable('tasks').set({ assignee_id: to }).where('assignee_id', '=', userId).where('status', '=', 'open').execute();
+  await tx.updateTable('tasks').set({ assignee_id: to }).where('assignee_id', '=', userId).where('status', 'in', ['open', 'in_progress']).execute();
   await tx.updateTable('conversations').set({ assignee_id: to }).where('assignee_id', '=', userId).where('status', '!=', 'closed').execute();
   await tx.updateTable('teams').set({ leader_id: null }).where('leader_id', '=', userId).execute();
   const after = await tx.updateTable('users').set({ status: 'left', active: false, left_at: new Date(), handover_to: to, team_id: null })

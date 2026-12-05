@@ -12,6 +12,7 @@ import { normalizeVnPhone } from './phone';
 import { moveDealStage } from './deals';
 import { createLead } from './leads';
 import { segmentWhere, SegmentFilter } from './segments';
+import { createTask, taskTypeIdByCode } from './tasks';
 import {
   ApprovalConfig, AssignOwnerConfig, ConditionConfig, CreateLeadConfig, CreateTaskConfig, MoveDealStageConfig, NODE_CATALOG, nextNodes, NotifyConfig,
   SendMessageConfig, SUBJECT_OF, TriggerConfig, UpdateContactConfig, WaitConfig, WorkflowDefinition, type TriggerKind, type WorkflowNode,
@@ -538,10 +539,14 @@ async function runAction(tx: Tx, tenantId: string, node: WorkflowNode, f: Facts,
     case 'create_task': {
       const c = CreateTaskConfig.parse(node.config);
       const [assignee] = await resolveRecipients(tx, c.assignee, f);
-      const id = newId();
-      await tx.insertInto('tasks').values({ tenant_id: tenantId, id, title: render(c.title, f).slice(0, 200), contact_id: f.contact?.id ?? null, assignee_id: assignee ?? null, due_at: new Date(Date.now() + c.dueInMinutes * 60_000), created_by_type: 'system' }).execute();
-      if (assignee) await notifyUsers(tx, tenantId, [assignee], { title: `Việc mới: ${render(c.title, f)}`, link: '/tasks' });
-      return { taskId: id, assignee };
+      const ref = f.deal ? { type: 'deal' as const, id: f.deal.id as string } : f.lead ? { type: 'lead' as const, id: f.lead.id as string }
+        : f.order ? { type: 'order' as const, id: f.order.id as string } : f.conversation ? { type: 'conversation' as const, id: f.conversation.id as string } : null;
+      // T05: cùng workflow, cùng bước, cùng đối tượng chỉ một việc đang mở
+      const task = await createTask(tx, tenantId, {
+        title: render(c.title, f).slice(0, 200), contactId: f.contact?.id ?? null, ref, assigneeId: assignee ?? null, priority: c.priority,
+        typeId: c.typeCode ? await taskTypeIdByCode(tx, tenantId, c.typeCode) : null, dueAt: new Date(Date.now() + c.dueInMinutes * 60_000),
+      }, actor, { source: 'workflow', dedupKey: `wf:${f.run.workflowId}:${node.id}:${f.run.subjectId ?? f.run.contactId ?? f.run.id}`, defaultAssignee: null });
+      return { taskId: task.id, assignee, deduped: task.deduped };
     }
     case 'notify': {
       const c = NotifyConfig.parse(node.config);
@@ -583,7 +588,7 @@ async function pickFromTeam(tx: Tx, teamId: string, mode: 'round_robin' | 'least
   const members = await tx.selectFrom('users').select('id').where('team_id', '=', teamId).where('status', 'not in', ['locked', 'left', 'expired']).where('role', 'not in', ['agent', 'workflow']).orderBy('id').execute();
   if (!members.length) throw new StepFailure('Nhóm không có nhân viên đang hoạt động');
   if (mode === 'least_loaded') {
-    const loads = await tx.selectFrom('tasks').select(['assignee_id', (eb) => eb.fn.countAll<string>().as('n')]).where('status', '=', 'open')
+    const loads = await tx.selectFrom('tasks').select(['assignee_id', (eb) => eb.fn.countAll<string>().as('n')]).where('status', 'in', ['open', 'in_progress'])
       .where('assignee_id', 'in', members.map((m) => m.id)).groupBy('assignee_id').execute();
     const n = new Map(loads.map((l) => [l.assignee_id, Number(l.n)]));
     return members.map((m) => m.id).sort((a, b) => (n.get(a) ?? 0) - (n.get(b) ?? 0))[0]!;

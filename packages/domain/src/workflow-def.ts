@@ -119,7 +119,12 @@ const Recipient = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('user'), userId: uuid }),
   z.object({ kind: z.literal('role'), role: text(40).min(1) }),
 ]);
-export const CreateTaskConfig = z.object({ title: text(200).min(3), dueInMinutes: z.number().int().min(0).max(60 * 24 * 90).default(60 * 24), assignee: Recipient.default({ kind: 'owner' }) });
+export const CreateTaskConfig = z.object({
+  title: text(200).min(3), dueInMinutes: z.number().int().min(0).max(60 * 24 * 90).default(60 * 24), assignee: Recipient.default({ kind: 'owner' }),
+  /** Mã loại việc (call, meeting...), M7 */
+  typeCode: z.string().max(40).optional(),
+  priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'),
+});
 export const NotifyConfig = z.object({ to: Recipient, title: text(200).min(3), body: text(1000).optional() });
 export const SendMessageConfig = z.object({
   /** Kênh trò chuyện với khách; auto: kênh khách nhắn gần nhất */

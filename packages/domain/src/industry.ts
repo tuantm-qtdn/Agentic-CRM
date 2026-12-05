@@ -8,12 +8,13 @@ import { LABEL_COLORS } from './inbox';
 import { industryCatalog, industryPack, IndustryKey, type IndustryPack } from './industry-packs';
 import { json } from './json';
 import { normalizeUnitDecimals } from './products';
+import { ensureTaskTypes } from './tasks';
 import { WORKFLOW_TEMPLATES } from './workflow-templates';
 
 export * from './industry-packs';
 
 /** Những gì một lần áp gói đã thêm (đếm theo loại), lưu vào industry_pack_applications.added. */
-export type PackAdded = Record<'pipelines' | 'stages' | 'salesReasons' | 'productCategories' | 'customFields' | 'inboxLabels' | 'cannedResponses' | 'knowledgeDocs' | 'workflows', number>;
+export type PackAdded = Record<'pipelines' | 'stages' | 'salesReasons' | 'productCategories' | 'customFields' | 'inboxLabels' | 'cannedResponses' | 'knowledgeDocs' | 'workflows' | 'taskTypes', number>;
 
 /**
  * Áp gói ngành cho cửa hàng: chỉ THÊM phần còn thiếu, không sửa hay xóa cái đang có (cửa hàng có thể đã chỉnh, dữ liệu thật đã gắn vào).
@@ -23,7 +24,7 @@ export type PackAdded = Record<'pipelines' | 'stages' | 'salesReasons' | 'produc
 export async function applyIndustryPack(tx: Tx, tenantId: string, actor: Actor): Promise<{ industry: IndustryKey; version: number; added: PackAdded }> {
   const t = await tx.selectFrom('tenants').select('industry').where('id', '=', tenantId).executeTakeFirstOrThrow();
   const pack = industryPack(t.industry);
-  const added: PackAdded = { pipelines: 0, stages: 0, salesReasons: 0, productCategories: 0, customFields: 0, inboxLabels: 0, cannedResponses: 0, knowledgeDocs: 0, workflows: 0 };
+  const added: PackAdded = { pipelines: 0, stages: 0, salesReasons: 0, productCategories: 0, customFields: 0, inboxLabels: 0, cannedResponses: 0, knowledgeDocs: 0, workflows: 0, taskTypes: 0 };
   const lower = (s: string) => s.trim().toLowerCase();
 
   // Pipeline: cửa hàng chưa có pipeline nào thì tạo pipeline của ngành. Đã có pipeline cùng tên thì thêm bước còn thiếu vào trước bước Thắng.
@@ -107,6 +108,9 @@ export async function applyIndustryPack(tx: Tx, tenantId: string, actor: Actor):
   }));
   if (wfRows.length) await tx.insertInto('workflows').values(wfRows).execute();
   added.workflows = wfRows.length;
+
+  // Loại việc của ngành và loại mặc định (M7)
+  added.taskTypes = await ensureTaskTypes(tx, tenantId);
 
   // Số lượng lẻ theo đơn vị tính (nội thất: md, m²): chỉ thêm đơn vị cửa hàng chưa cấu hình
   if (pack.quantityDecimals && Object.keys(pack.quantityDecimals.byUnit).length) {

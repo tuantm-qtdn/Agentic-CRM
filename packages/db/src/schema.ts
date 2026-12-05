@@ -115,7 +115,20 @@ export interface BankTransactionsTable extends TenantScoped {
   received_at: Generated<Date>; status: Generated<string>; order_id?: string | null; payment_id?: string | null; note?: string | null; resolved_by?: string | null; resolved_at?: Date | null;
   raw: Generated<Json>; created_at: Generated<Date>;
 }
-export interface TasksTable extends TenantScoped { title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date>; kind?: string | null; ref_type?: string | null; ref_id?: string | null }
+export interface TasksTable extends TenantScoped {
+  title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date>;
+  kind?: string | null; ref_type?: string | null; ref_id?: string | null;
+  type_id?: string | null; description?: string | null; priority?: Generated<string>; team_id?: string | null; branch_id?: string | null; source?: Generated<string>;
+  dedup_key?: string | null; outcome?: string | null; outcome_note?: string | null; cancel_reason?: string | null; checklist?: Generated<Json>; created_by?: string | null;
+  started_at?: TsOpt; completed_at?: TsOpt; completed_by?: string | null; recurrence_id?: string | null; reminded_at?: TsOpt; escalated_at?: TsOpt; updated_at?: Generated<Date>;
+}
+export interface TaskTypesTable extends TenantScoped {
+  code: string; name: string; color: Generated<string>; is_appointment: Generated<boolean>; default_minutes: number | null; outcomes: Generated<Json>; checklist: Generated<Json>;
+  remind_before: Generated<Json>; escalate_after_minutes: number | null; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface TaskRecurrencesTable extends TenantScoped {
+  rule: string; every_n: Generated<number>; template: Json; ends_at: TsOpt; active: Generated<boolean>; occurrences: Generated<number>; created_by: string | null; created_at: Generated<Date>;
+}
 export interface ChannelAccountsTable extends TenantScoped {
   channel: string; adapter: string; external_id: string; name: string; branch_id?: string | null; status: Generated<string>; settings: Generated<Json>;
   secret_enc?: string | null; token_expires_at: TsOpt; last_error?: string | null; avatar_url?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
@@ -246,6 +259,8 @@ export interface Database {
   payment_requests: PaymentRequestsTable;
   bank_transactions: BankTransactionsTable;
   tasks: TasksTable;
+  task_types: TaskTypesTable;
+  task_recurrences: TaskRecurrencesTable;
   channel_accounts: ChannelAccountsTable;
   conversations: ConversationsTable;
   messages: MessagesTable;
