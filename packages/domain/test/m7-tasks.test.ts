@@ -149,7 +149,7 @@ describe.skipIf(!url)('M7 bước 1: lõi công việc (cần TEST_DATABASE_URL)
       const first = await createTask(t, T, { title: `Kiểm kho ${run}`, dueAt: new Date(Date.now() - 3_600_000), recurrence: { rule: 'weekly', every: 1 } }, A1);
       expect(first.recurrence_id).toBeTruthy();
       await changeTaskStatus(t, T, first.id, { status: 'done' }, A1);
-      const series = await t.selectFrom('tasks').select(['id', 'status', 'due_at']).where('recurrence_id', '=', first.recurrence_id!).orderBy('created_at').execute();
+      const series = await t.selectFrom('tasks').select(['id', 'status', 'due_at']).where('recurrence_id', '=', first.recurrence_id!).orderBy('due_at').execute();
       expect(series).toHaveLength(2);
       expect(series[1]!.status).toBe('open');
       expect(new Date(series[1]!.due_at!).getTime()).toBeGreaterThan(Date.now());
