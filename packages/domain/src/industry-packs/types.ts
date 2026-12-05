@@ -61,6 +61,14 @@ export const IndustryPack = z.object({
     note: z.string().optional(),
   }).optional(),
   /** Giờ mở cửa mặc định của ngành (giờ VN), áp khi cửa hàng chưa tự cài; chủ sửa ở Thông tin cửa hàng */
+  /** Cách hiện trang sản phẩm theo ngành. units: mỗi sản phẩm là một căn, lô (ẩn cột kho, hiện trạng thái căn và thuộc tính) */
+  productView: z.object({
+    mode: z.literal('units'),
+    /** Từ gọi một sản phẩm: "căn" */
+    unitWord: z.string().min(1).max(20),
+    /** Cột thuộc tính: lấy từ tên danh mục, hoặc tách từ mô tả theo biểu thức (nhóm 1) */
+    attributes: z.array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_]{0,29}$/), label: z.string().min(1).max(40), from: z.enum(['category', 'description']), pattern: z.string().max(200).optional() })).max(6),
+  }).optional(),
   businessHours: z.object({ mon: HoursDay, tue: HoursDay, wed: HoursDay, thu: HoursDay, fri: HoursDay, sat: HoursDay, sun: HoursDay }).optional(),
 });
 export type IndustryPack = z.infer<typeof IndustryPack>;

@@ -14082,6 +14082,7 @@ export interface operations {
                 status?: "active" | "inactive" | "all";
                 stock?: "out" | "low" | "in";
                 branchId?: string;
+                unitState?: "available" | "held" | "deposited" | "sold";
             };
             header?: never;
             path?: never;

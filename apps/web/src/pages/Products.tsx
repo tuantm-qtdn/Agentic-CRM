@@ -12,13 +12,14 @@ import { ImportModal } from '../data/ImportModal'
 import { ProductDrawer, ProductFields, StockStateTag, type Category } from './sales/ProductDrawer'
 import { HoldsDrawer, UnitStateTag, useUnitStates } from './sales/UnitHold'
 
-type Counts = { active: number; out: number; low: number; inactive: number; lowStockThreshold: number; branches: { id: string; name: string }[] }
+type UnitView = { mode: 'units'; unitWord: string; attributes: { key: string; label: string }[] }
+type Counts = { active: number; out: number; low: number; inactive: number; lowStockThreshold: number; branches: { id: string; name: string }[]; view?: UnitView | null; units?: Record<string, number> }
 
 /** M5: danh mục sản phẩm, giá, VAT, tồn kho theo chi nhánh (Q1). Giá vốn chỉ hiện với người quản lý sản phẩm. */
 export default function Products() {
   const { me } = useAuth()
   const [sp, setSp] = useSearchParams()
-  const list = useServerList<any>('/products', { filters: ['status', 'stock', 'categoryId', 'branchId'] })
+  const list = useServerList<any>('/products', { filters: ['status', 'stock', 'categoryId', 'branchId', 'unitState'] })
   const p = list.params
   const counts = useLoad<Counts>('/products/counts', p.branchId ? { branchId: p.branchId } : undefined)
   const cats = useLoad<Category[]>('/product-categories')
@@ -31,7 +32,17 @@ export default function Products() {
   const [holdsOpen, setHoldsOpen] = useState(false)
   const refresh = () => { void list.reload(); void counts.reload(); void cats.reload(); units.reload() }
 
-  const columns: ListColumn<any>[] = [
+  // Gói ngành khai báo trang căn (BĐS): bỏ cột kho, VAT, giá vốn; hiện thuộc tính và trạng thái căn (K1)
+  const view = counts.data?.view ?? null
+  const word = view?.unitWord ?? 'sản phẩm'
+  const unitColumns: ListColumn<any>[] = [
+    { key: 'sku', title: `Mã ${word}`, dataIndex: 'sku', width: 150, sortable: true },
+    { key: 'name', title: `Tên ${word}`, dataIndex: 'name', sortable: true, render: (v, r: any) => <>{v}{!r.active && <Tag style={{ marginLeft: 6 }}>Ngừng bán</Tag>}</> },
+    ...(view?.attributes ?? []).map((a) => ({ key: `attr_${a.key}`, title: a.label, width: a.key === 'project' ? 180 : 120, render: (_: unknown, r: any) => r.attrs?.[a.key] ?? '—' })),
+    { key: 'price_vnd', title: 'Giá bán', dataIndex: 'price_vnd', align: 'right', width: 150, sortable: true, render: vnd },
+    { key: 'unit_state', title: 'Trạng thái', width: 230, render: (_: unknown, r: any) => <UnitStateTag s={units.states[r.id]} /> },
+  ]
+  const columns: ListColumn<any>[] = view ? unitColumns : [
     { key: 'sku', title: 'Mã SKU', dataIndex: 'sku', width: 140, sortable: true },
     { key: 'name', title: 'Tên sản phẩm', dataIndex: 'name', sortable: true, render: (v, r: any) => <>
       {v}{!r.active && <Tag style={{ marginLeft: 6 }}>Ngừng bán</Tag>}
@@ -54,13 +65,21 @@ export default function Products() {
   )
   return (
     <>
-      <ListPage title="Sản phẩm & tồn kho" sub="Giá, thuế VAT và tồn kho theo từng chi nhánh; dùng cho đơn hàng và cho AI tư vấn" gridKey="products" list={list} columns={columns}
-        searchPlaceholder="Tên (gõ không dấu được) hoặc mã SKU" onRowClick={(r) => setOpen(r.id)}
+      <ListPage title={view ? `Giỏ hàng ${word}` : 'Sản phẩm & tồn kho'} gridKey={view ? 'products-units' : 'products'} list={list} columns={columns}
+        sub={view ? `Mỗi ${word} một dòng: trạng thái còn trống, đang giữ chỗ, đã cọc, đã bán cập nhật theo giữ chỗ và đơn` : 'Giá, thuế VAT và tồn kho theo từng chi nhánh; dùng cho đơn hàng và cho AI tư vấn'}
+        searchPlaceholder={view ? `Mã hoặc tên ${word}` : 'Tên (gõ không dấu được) hoặc mã SKU'} onRowClick={(r) => setOpen(r.id)}
         above={<Space wrap style={{ marginBottom: 12 }} className="product-counts">
-        {chip('Đang bán', counts.data?.active, { status: undefined, stock: undefined }, !p.status && !p.stock)}
-        {chip(`Sắp hết (≤ ${counts.data?.lowStockThreshold ?? 5})`, counts.data?.low, { stock: 'low', status: undefined }, p.stock === 'low')}
-        {chip('Hết hàng', counts.data?.out, { stock: 'out', status: undefined }, p.stock === 'out')}
-        {chip('Ngừng bán', counts.data?.inactive, { status: 'inactive', stock: undefined }, p.status === 'inactive')}
+        {chip(view ? 'Tất cả' : 'Đang bán', counts.data?.active, { status: undefined, stock: undefined, unitState: undefined }, !p.status && !p.stock && !p.unitState)}
+        {view ? <>
+          {chip('Còn trống', counts.data?.units?.available ?? 0, { unitState: 'available', status: undefined }, p.unitState === 'available')}
+          {chip('Đang giữ', counts.data?.units?.held ?? 0, { unitState: 'held', status: undefined }, p.unitState === 'held')}
+          {chip('Đã cọc', counts.data?.units?.deposited ?? 0, { unitState: 'deposited', status: undefined }, p.unitState === 'deposited')}
+          {chip('Đã bán', counts.data?.units?.sold ?? 0, { unitState: 'sold', status: undefined }, p.unitState === 'sold')}
+        </> : <>
+          {chip(`Sắp hết (≤ ${counts.data?.lowStockThreshold ?? 5})`, counts.data?.low, { stock: 'low', status: undefined }, p.stock === 'low')}
+          {chip('Hết hàng', counts.data?.out, { stock: 'out', status: undefined }, p.stock === 'out')}
+        </>}
+        {chip('Ngừng bán', counts.data?.inactive, { status: 'inactive', stock: undefined, unitState: undefined }, p.status === 'inactive')}
         {units.enabled && <Button size="small" className="open-holds" onClick={() => setHoldsOpen(true)}>Căn đang giữ chỗ</Button>}
       </Space>}
         filters={<>

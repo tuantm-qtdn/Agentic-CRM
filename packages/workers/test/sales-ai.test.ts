@@ -4,7 +4,7 @@ import type { Actor } from '@crm/contracts';
 import { QUOTE_DRAFT_MARKER, quoteDraftPrompt } from '@crm/agent-core';
 import {
   collectionReminders, confirmOrder, createContact, CreateContactInput, createOrder, createProduct, createQuote, parseQuoteDraft, quoteFromDraft, sendQuote, shipOrder, signupTenant,
-  updateCommerceSettings,
+  loadSampleData, updateCommerceSettings,
 } from '@crm/domain';
 import { createDefaultRegistry } from '@crm/integrations';
 import { createLogger } from '@crm/observability';
@@ -32,6 +32,8 @@ describe('A4: trích báo giá từ câu lệnh (không cần DB)', () => {
       { name: 'tủ áo', quantity: 2.5 }, { name: 'sàn gỗ', quantity: 12 }, { name: 'bàn ăn 6 ghế', quantity: 1 },
     ]);
     expect(quoteDraftPrompt()).toContain('dấu phẩy là dấu thập phân');
+    expect(demo('Báo giá tủ bếp dưới 3,25 md, 1 máy hút mùi')!.items.map((i) => i.name)).toEqual(['tủ bếp dưới', 'máy hút mùi']);
+    expect(demo('bao gia cho chi Lan 0912345678, 2 kem chong nang')).toMatchObject({ phone: '0912345678', items: [{ name: 'kem chong nang', quantity: 2 }] });
   });
 
   it('kịch bản giả lập giữ token SĐT đã che (gateway khôi phục sau)', () => {
@@ -145,6 +147,30 @@ describe.skipIf(!url)('A1, A3, A4 trên dữ liệu thật (cần TEST_DATABASE_
     // "ghế massage" không khớp quá nửa từ với sản phẩm nào: báo chưa tìm thấy thay vì khớp nhầm
     expect(r.unmatched).toEqual(['ghế massage']);
   });
+
+  it('L5: đúng sản phẩm của gói nội thất (tủ bếp dưới và trên cùng có): đủ dòng, khớp nhiều sản phẩm thì báo chưa tìm thấy', async () => {
+    const r = await withSystem(db, (tx) => signupTenant(tx, { name: `Nội thất ${suffix}`, ownerEmail: `nt.${suffix}@ai.vn`, ownerName: 'Chủ NT', industry: 'furniture' }));
+    const t = r.tenant.id;
+    const o: Actor = { type: 'user', id: r.owner!.id };
+    const nt = <T>(fn: Parameters<typeof withTenant<T>>[2]) => withTenant(db, t, fn);
+    await nt((tx) => loadSampleData(tx, t, o));
+    const c = (await nt((tx) => tx.selectFrom('contacts').select('id').executeTakeFirstOrThrow())).id;
+    const lines = async (text: string) => {
+      const q = await nt((tx) => quoteFromDraft(tx, t, demo(text)!, o, { contactId: c }));
+      return { lines: q.matched.map((m) => [m.name, m.quantity]), unmatched: q.unmatched };
+    };
+    const tu = 'Tủ bếp dưới MDF chống ẩm phủ Melamine', da = 'Mặt đá bếp granite', hut = 'Máy hút mùi âm tủ 70cm';
+    // Đã chọn khách nên câu lệnh không có "báo giá cho ...:"
+    expect(await lines('tủ bếp dưới 3,25 md, mặt đá 3,25 md, 1 máy hút mùi, giảm 5%')).toEqual({ lines: [[tu, 3.25], [da, 3.25], [hut, 1]], unmatched: [] });
+    expect(await lines('tủ bếp dưới 3,25 mét dài, 1 máy hút mùi')).toEqual({ lines: [[tu, 3.25], [hut, 1]], unmatched: [] });
+    expect(await lines('3,25 mét dài tủ bếp dưới, 1 máy hút mùi')).toEqual({ lines: [[tu, 3.25], [hut, 1]], unmatched: [] });
+    expect(await lines('tủ bếp dưới MDF 3,25 mét dài')).toEqual({ lines: [[tu, 3.25]], unmatched: [] });
+    // Mở đầu "Báo giá" không có dấu hai chấm: dòng đầu vẫn là sản phẩm
+    expect(await lines('Báo giá tủ bếp dưới 3,25 md, mặt đá 3,25 md, 1 máy hút mùi, giảm 5%')).toEqual({ lines: [[tu, 3.25], [da, 3.25], [hut, 1]], unmatched: [] });
+    // Dòng không có số lượng cũng không bị bỏ: không khớp thì nằm trong danh sách chưa tìm thấy
+    expect(await lines('tủ bếp dưới 3,25 md, ghế massage toàn thân')).toEqual({ lines: [[tu, 3.25]], unmatched: ['ghế massage toàn thân'] });
+    expect(await lines('tủ bếp 2 md, 1 máy hút mùi')).toEqual({ lines: [[hut, 1]], unmatched: ['tủ bếp (khớp nhiều sản phẩm)'] });
+  }, 60_000);
 
   it('A1: tool xem đơn của khách, tạo đơn kèm giao hàng và bỏ chiết khấu LLM chèn vào, tạo link thanh toán đúng số còn nợ', async () => {
     const tools = buildSalesTools(db, createDefaultRegistry(), { conversationId: newId(), contactId: codContact });

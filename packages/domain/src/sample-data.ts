@@ -9,7 +9,7 @@ import { industryPack, SAMPLE_NAMES, SAMPLES, type SampleFile } from './industry
 import { json } from './json';
 import { captureLead, convertLeadToDeal, setLeadStatus } from './leads';
 import { cancelOrder, completeOrder, confirmOrder, createOrder, shipOrder } from './orders';
-import { recordPayment } from './payments';
+import { receiveBankTransaction, recordPayment } from './payments';
 import { createProduct, receiveStock } from './products';
 import { ensureTaskTypes } from './tasks';
 import { createQuote, rejectQuote } from './quotes';
@@ -168,6 +168,43 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
   const share = (SAMPLE_NAMES.distribution.femaleShare as Record<string, number>)[pack.key] ?? 0.6;
   const generated: string[] = [];
   let phoneNo = 500;
+  // Người phụ trách khách sinh thêm: xoay vòng nhân viên vai sale (theo vai trong file mẫu), ưu tiên cùng chi nhánh với khách
+  const salesRefs = s.users.filter((u) => u.role === 'sales').map((u) => u.ref);
+  const turn: Record<string, number> = {};
+  const nextOwner = (b: string) => {
+    const same = s.users.filter((u) => u.role === 'sales' && u.branch === b).map((u) => u.ref);
+    const pool = same.length ? same : salesRefs;
+    if (!pool.length) return null;
+    const key = same.length ? b : '*';
+    turn[key] = (turn[key] ?? 0) + 1;
+    return pool[(turn[key]! - 1) % pool.length]!;
+  };
+  // Giá trị trường riêng: lấy từ các bản ghi viết tay của file mẫu (chữ), còn lại theo kiểu trường của gói ngành
+  const pool = new Map<string, unknown[]>();
+  for (const x of [...s.contacts, ...(s.leads ?? []), ...(s.deals ?? []), ...(s.orders ?? [])] as { custom?: Record<string, unknown> }[]) {
+    for (const [k, v] of Object.entries(x.custom ?? {})) if (typeof v === 'string' && v.trim()) pool.set(k, [...(pool.get(k) ?? []), v]);
+  }
+  const isoDay = (d: Date) => new Date(d.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const fieldValue = (f: (typeof pack.customFields)[number], base: Date): unknown => {
+    switch (f.type) {
+      case 'select': return f.options?.length ? r.pick(f.options) : undefined;
+      case 'multiselect': return f.options?.length ? [...new Set([r.pick(f.options), r.pick(f.options)])] : undefined;
+      case 'boolean': return r.next() < 0.5;
+      case 'number': return r.int(1, 10);
+      // Ngày của khách (ngày sinh) lùi 18–60 năm; ngày của đơn, cơ hội là ngày sắp tới tính từ bản ghi
+      case 'date': return isoDay(f.entity === 'contact' ? new Date(base.getTime() - r.int(18 * 365, 60 * 365) * 86_400_000) : new Date(base.getTime() + r.int(3, 60) * 86_400_000));
+      default: { const vals = pool.get(f.key); return vals?.length ? r.pick(vals) : undefined; }
+    }
+  };
+  /** Trường riêng cho khoảng nửa số bản ghi sinh thêm của một loại (gồm cả trường nhạy cảm) */
+  const customFor = (entity: string, base: Date) => {
+    const defs = pack.customFields.filter((f) => f.entity === entity);
+    if (!defs.length || r.next() >= 0.5) return undefined;
+    const out = Object.fromEntries(defs.map((f) => [f.key, fieldValue(f, base)]).filter(([, v]) => v !== undefined));
+    return Object.keys(out).length ? out : undefined;
+  };
+  const customText = (c: Record<string, unknown>) => Object.entries(c)
+    .map(([k, v]) => `${pack.customFields.find((f) => f.key === k)?.label ?? k}: ${Array.isArray(v) ? v.join(', ') : v === true ? 'có' : v === false ? 'không' : v}`).join('; ');
   for (let i = s.contacts.length; i < s.contactCount; i++) {
     const female = r.next() < share;
     const pool = female ? SAMPLE_NAMES.female : SAMPLE_NAMES.male;
@@ -175,12 +212,16 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     const b = r.pick(Object.keys(branch));
     const addr = (SAMPLE_NAMES.addresses as Record<string, { streets: readonly string[]; districts: readonly string[] }>)[city(b)] ?? SAMPLE_NAMES.addresses.hcm;
     const phone = `0100${String(phoneNo++).padStart(6, '0')}`;
-    generated.push(await addContact({ fullName, gender: female ? 'f' : 'm', phone, branch: b, address: `${r.int(1, 399)} ${r.pick(addr.streets)}, ${r.pick(addr.districts)}` }, -r.int(1, 180)));
+    generated.push(await addContact({
+      fullName, gender: female ? 'f' : 'm', phone, branch: b, owner: nextOwner(b), custom: customFor('contact', new Date()),
+      address: `${r.int(1, 399)} ${r.pick(addr.streets)}, ${r.pick(addr.districts)}`,
+    }, -r.int(1, 180)));
   }
   // Cặp trùng để thử gộp (M2): cùng SĐT, tên viết khác
   for (let i = 0; i < Math.min(SAMPLE_NAMES.distribution.duplicatePairs, generated.length); i++) {
-    const src = await tx.selectFrom('contacts').select(['full_name', 'phone']).where('id', '=', generated[i]!).executeTakeFirstOrThrow();
-    await addContact({ fullName: removeVietnameseTones(src.full_name), phone: src.phone ?? undefined }, -r.int(1, 30));
+    const src = await tx.selectFrom('contacts').select(['full_name', 'phone', 'owner_id']).where('id', '=', generated[i]!).executeTakeFirstOrThrow();
+    const dup = await addContact({ fullName: removeVietnameseTones(src.full_name), phone: src.phone ?? undefined }, -r.int(1, 30));
+    if (src.owner_id) await tx.updateTable('contacts').set({ owner_id: src.owner_id }).where('id', '=', dup).execute();
   }
 
   // Lead
@@ -237,7 +278,11 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     if (d.holdExpiresInHours && d.unitSku && product[d.unitSku]) await addHold(d.unitSku, cid, d.holdExpiresInHours, uid(d.owner), id);
   }
 
-  // Báo giá
+  // Báo giá: người tạo là sale phụ trách khách (không có thì chủ cửa hàng)
+  const ownerActor = async (contactId: string): Promise<Actor> => {
+    const o = (await tx.selectFrom('contacts').select('owner_id').where('id', '=', contactId).executeTakeFirst())?.owner_id;
+    return o ? { type: 'user', id: o } : actor;
+  };
   for (const q of s.quotes ?? []) {
     const dealRow = q.deal ? deal[q.deal] : undefined;
     const cid = q.contact ? contact[q.contact] : dealRow ? (await tx.selectFrom('deals').select('contact_id').where('id', '=', dealRow).executeTakeFirst())?.contact_id : undefined;
@@ -246,7 +291,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     const row = await createQuote(tx, tenantId, {
       contactId: cid, dealId: dealRow ?? null, note: q.note ?? null, validUntil: at(q.day + (q.validDays ?? 15)).toISOString().slice(0, 10),
       items: items.map((i) => ({ productId: product[i.sku]!.id, quantity: i.quantity, discountPct: i.discountPct })),
-    }, actor, { unlimitedDiscount: true }) as { id: string };
+    }, await ownerActor(cid), { unlimitedDiscount: true }) as { id: string };
     rec('quotes', row.id);
     if (q.status === 'sent' || q.status === 'rejected') await tx.updateTable('quotes').set({ status: 'sent' } as never).where('id', '=', row.id).execute();
     if (q.status === 'rejected') await rejectQuote(tx, tenantId, row.id, { note: q.rejectNote }, actor);
@@ -255,7 +300,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
 
   // Đơn hàng: viết tay và sinh thêm trong daysBack ngày; trạng thái đi qua đúng các bước (giữ, trừ tồn), tiền thu ghi như thật
   const cancelReasons = await tx.selectFrom('sales_reasons').select(['id', 'label']).where('tenant_id', '=', tenantId).where('kind', '=', 'order_cancelled').execute();
-  const addOrder = async (o: { contact: string; deal?: string; branch?: string; day: number; status: string; paid?: string; paidPct?: number; paidAmountVnd?: number; items: { sku: string; quantity: number; discountPct?: number }[]; note?: string; cancelReason?: string }) => {
+  const addOrder = async (o: { contact: string; deal?: string; branch?: string; day: number; status: string; generated?: boolean; paid?: string; paidPct?: number; paidAmountVnd?: number; items: { sku: string; quantity: number; discountPct?: number }[]; note?: string; cancelReason?: string }) => {
     const items = o.items.filter((i) => product[i.sku]);
     if (!items.length) return;
     const row = await createOrder(tx, tenantId, { contactId: o.contact, note: o.note, items: items.map((i) => ({ productId: product[i.sku]!.id, quantity: i.quantity, discountPct: i.discountPct })) } as never,
@@ -276,7 +321,13 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     if (amount > 0 && o.status !== 'cancelled') {
       await recordPayment(tx, tenantId, row.id, { amountVnd: Math.min(amount, total), method: 'transfer', reference: `MAU-${row.id}`, note: 'Dữ liệu mẫu', paidAt: when.toISOString() }, actor);
     }
-    await tx.updateTable('orders').set({ created_at: when, updated_at: when }).where('id', '=', row.id).execute();
+    // Mốc trạng thái theo ngày đơn mẫu (không phải lúc nạp) để công nợ có khoản quá hạn
+    const stamp = (col: string) => sql`case when ${sql.ref(col)} is null then null else ${when}::timestamptz end`;
+    const custom = o.generated ? customFor('order', when) : undefined;
+    await tx.updateTable('orders').set({
+      created_at: when, updated_at: when, confirmed_at: stamp('confirmed_at'), shipped_at: stamp('shipped_at'), completed_at: stamp('completed_at'), cancelled_at: stamp('cancelled_at'),
+      ...(custom ? { note: [o.note, customText(custom)].filter(Boolean).join('. ') } : {}),
+    } as never).where('id', '=', row.id).execute();
   };
   for (const o of s.orders ?? []) {
     const cid = o.contact ? contact[o.contact] : o.deal && deal[o.deal] ? (await tx.selectFrom('deals').select('contact_id').where('id', '=', deal[o.deal]!).executeTakeFirst())?.contact_id : undefined;
@@ -293,7 +344,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
       const skus = [...new Set(Array.from({ length: n }, () => r.pick(pool)))];
       let x = r.next(); const paid = mix.find(([, w]) => (x -= w) < 0)?.[0] ?? 'full';
       const day = -r.int(1, g.daysBack);
-      await addOrder({ contact: r.pick(generated), day, status: day < -5 ? 'completed' : 'confirmed', paid, items: skus.map((sku) => ({ sku, quantity: 1 })) });
+      await addOrder({ contact: r.pick(generated), day, status: day < -5 ? 'completed' : 'confirmed', paid, items: skus.map((sku) => ({ sku, quantity: 1 })), generated: true });
     }
   }
 
@@ -377,6 +428,17 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
       busy.add(`${who}|${day}|${time}`);
       await addAppointment({ type: apptType, contact: r.pick(generated), staff: who, starts: at(day, time), noShow: r.next() < g.noShowShare });
     }
+  }
+
+  // Hai khoản tiền về chưa khớp đơn nào để kế toán tập đối soát (nội dung không có mã đơn)
+  const productIds = Object.values(product).map((p) => p.id);
+  const prices = productIds.length ? (await tx.selectFrom('products').select('price_vnd').where('id', 'in', productIds).execute()).map((p) => Number(p.price_vnd)).filter((v) => v > 0) : [];
+  for (const [i, content] of ['CK tien hang', 'Chuyen khoan dat coc'].entries()) {
+    const res = await receiveBankTransaction(tx, tenantId, {
+      provider: 'mock', providerTxnId: `MAU-${batchId}-${i + 1}`, amountVnd: prices.length ? r.pick(prices) : 500_000, content: `${content} ${r.pick(SAMPLE_NAMES.familyNames)}`,
+      at: at(-r.int(1, 5), '15:30').toISOString(),
+    }, actor);
+    if (res.bankTxnId) rec('bank_transactions', res.bankTxnId);
   }
 
   // Hội thoại: AI tự xử lý, đã chuyển người, đang chờ nhân viên. Không có kênh thật (không gửi được ra ngoài, S02)
@@ -518,6 +580,12 @@ export async function clearSampleData(tx: Tx, tenantId: string, expectedTotal: n
       for (const [kind, p2] of Object.entries(ENTITY_OF)) if (plan.ids[p2].size) conds.push(sql`(${sql.ref(tcol)} = ${kind} and ${sql.ref(icol)} = any(${[...plan.ids[p2]]}::uuid[]))`);
     }
     if (conds.length) await sql`delete from ${sql.table(table)} where tenant_id = ${tenantId} and (${sql.join(conds, sql` or `)})`.execute(tx);
+  }
+  // Giao dịch ngân hàng là sổ chỉ ghi thêm (không xóa được): giao dịch mẫu còn chưa khớp thì chuyển sang Bỏ qua để rời danh sách đối soát
+  const bankIds = (await tx.selectFrom('sample_records').select('record_id').where('tenant_id', '=', tenantId).where('batch_id', '=', preview.batchId).where('table_name', '=', 'bank_transactions').execute()).map((x) => x.record_id);
+  if (bankIds.length) {
+    await tx.updateTable('bank_transactions').set({ status: 'ignored', note: 'Giao dịch mẫu, đã xóa cùng dữ liệu mẫu', resolved_at: new Date() })
+      .where('tenant_id', '=', tenantId).where('id', 'in', bankIds).where('status', '=', 'unmatched').execute();
   }
   // Nhân viên, chi nhánh mẫu: gỡ khỏi dữ liệu thật rồi xóa
   if (plan.users.length || plan.branches.length) {

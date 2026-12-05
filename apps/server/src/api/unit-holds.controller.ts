@@ -16,14 +16,14 @@ export class UnitHoldsController extends TenantController {
   @Get('unit-holds') @RequirePermission('order:read')
   @ApiDoc({ summary: 'Giữ chỗ căn (status=active|ended|all; mine=true: của tôi), trong phạm vi khách người xem thấy', query: HoldFilter })
   list(@Auth() p: Principal, @Query() query: Record<string, string>) {
-    return this.tx(p, (tx) => listHolds(tx, HoldFilter.parse(query), accessOf(p)));
+    return this.tx(p, (tx) => listHolds(tx, HoldFilter.parse(query), accessOf(p), { seeAll: unlimited(p) }));
   }
 
   @Get('unit-holds/states') @RequirePermission('order:read')
   @ApiDoc({ summary: 'Trạng thái căn: Còn, Đang giữ chỗ, Đã cọc, Đã bán (productIds cách nhau dấu phẩy)' })
   async states(@Auth() p: Principal, @Query() query: Record<string, string>) {
     const { productIds } = StatesQuery.parse(query);
-    const m = await this.tx(p, (tx) => unitStates(tx, productIds, accessOf(p)));
+    const m = await this.tx(p, (tx) => unitStates(tx, productIds, accessOf(p), { seeAll: unlimited(p) }));
     return Object.fromEntries(m);
   }
 

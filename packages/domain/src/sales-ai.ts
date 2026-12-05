@@ -118,8 +118,11 @@ async function matchProduct(tx: Tx, name: string) {
   for (let n = w.length; n >= 1; n--) {
     const cands = await pickProducts(tx, { query: w.slice(0, n).join(' '), limit: 20 });
     if (cands.length === 0) continue;
-    const best = [...cands].sort((a, b) => score(b) - score(a) || a.name.length - b.name.length)[0]!;
+    const ranked = [...cands].sort((a, b) => score(b) - score(a) || a.name.length - b.name.length);
+    const best = ranked[0]!;
     if (score(best) * 2 <= w.length) return null;
+    // Hai sản phẩm trùng số từ như nhau ("tủ bếp" khớp cả tủ bếp trên và dưới): không đoán, để nhân viên chọn
+    if (ranked[1] && score(ranked[1]) === score(best)) return { ambiguous: true as const };
     return { product: best, alternatives: cands.length - 1 };
   }
   return null;
@@ -161,6 +164,7 @@ export async function quoteFromDraft(tx: Tx, tenantId: string, d: QuoteDraft, ac
   for (const it of d.items) {
     const m = await matchProduct(tx, it.name);
     if (!m) { unmatched.push(it.name); continue; }
+    if ('ambiguous' in m) { unmatched.push(`${it.name} (khớp nhiều sản phẩm)`); continue; }
     const dec = m.product.trackStock ? 0 : quantityDecimalsFor(settings, m.product.unit);
     const quantity = Math.max(1 / 10 ** dec, Math.round(it.quantity * 10 ** dec) / 10 ** dec);
     const same = matched.find((x) => x.productId === m.product.id);

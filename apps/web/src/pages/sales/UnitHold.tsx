@@ -14,7 +14,9 @@ const COLOR: Record<UnitState['state'], string> = { available: 'green', held: 'o
 
 export function UnitStateTag({ s }: { s?: UnitState }) {
   if (!s) return null
-  return <Tag color={COLOR[s.state]} className={`unit-state unit-state-${s.state}`}>{s.label}{s.hold ? ` đến ${dt(s.hold.expiresAt)}` : ''}</Tag>
+  // K2: không thấy khách thì hiện ai đang giữ ("Trần Bảo Châu đang giữ đến ..."), không lộ khách của sale khác
+  const text = s.hold && !s.hold.contactName && s.hold.heldByName ? `${s.hold.heldByName} đang giữ đến ${dt(s.hold.expiresAt)}` : `${s.label}${s.hold ? ` đến ${dt(s.hold.expiresAt)}` : ''}`
+  return <Tag color={COLOR[s.state]} className={`unit-state unit-state-${s.state}`}>{text}</Tag>
 }
 
 /** Trạng thái căn cho các sản phẩm đang hiển thị; chỉ tải khi cửa hàng bật giữ chỗ. */
@@ -61,7 +63,7 @@ export function UnitHoldPanel({ productId, onChanged }: { productId: string; onC
     <div className="unit-hold-panel" style={{ marginTop: 12 }}>
       <Space wrap>
         <span>Trạng thái căn:</span><UnitStateTag s={s} />
-        {s.hold && <Typography.Text type="secondary">{s.hold.contactName ? `Khách ${s.hold.contactName}` : 'Khách khác'}{s.hold.heldByName ? `, ${s.hold.heldByName} giữ` : ''}</Typography.Text>}
+        {s.hold?.contactName && <Typography.Text type="secondary">Khách {s.hold.contactName}{s.hold.heldByName ? `, ${s.hold.heldByName} giữ` : ''}</Typography.Text>}
       </Space>
       <Space style={{ marginTop: 8, display: 'flex' }}>
         {s.state === 'available' && <Button type="primary" className="hold-unit" onClick={() => { form.setFieldsValue({ hours: unitHold.defaultHoldHours, contactId: undefined, note: '' }); setMode('hold') }}>Giữ chỗ cho khách</Button>}
@@ -101,7 +103,7 @@ export function HoldsDrawer({ open, onClose, onChanged }: { open: boolean; onClo
       <Table size="small" rowKey="id" pagination={false} loading={holds.loading} dataSource={holds.data} locale={{ emptyText: 'Không có căn nào đang giữ chỗ' }}
         columns={[
           { title: 'Căn', dataIndex: 'product_name', render: (v, r) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.sku}</div></> },
-          { title: 'Khách', dataIndex: 'contact_name' },
+          { title: 'Khách', dataIndex: 'contact_name', render: (v) => v ?? <span style={{ color: 'var(--muted)' }}>Khách của người giữ</span> },
           { title: 'Người giữ', dataIndex: 'held_by_name', width: 130 },
           { title: 'Hết hạn', dataIndex: 'expires_at', width: 140, render: (v) => {
             const left = new Date(v).getTime() - Date.now()

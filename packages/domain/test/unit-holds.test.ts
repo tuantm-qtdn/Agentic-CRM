@@ -3,7 +3,7 @@ import { createDb, migrate, withSystem, withTenant, type Db } from '@crm/db';
 import type { Actor } from '@crm/contracts';
 import {
   clearSampleData, confirmOrder, createContact, createProduct, createOrder, expireStaleHolds, extendHold, getCommerceSettings, getRole, holdUnit, listHolds, loadSampleData,
-  previewClearSample, releaseHold, signupTenant, unitStates,
+  previewClearSample, releaseHold, signupTenant, unitStates, productCounts, listProducts, ListQuery, ProductFilter,
 } from '../src';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -39,6 +39,32 @@ describe.skipIf(!url)('Giữ chỗ căn có hạn, gói bất động sản (c�
     expect(son.deal_id).not.toBeNull();
     expect(son.expires_at.getTime() - Date.now()).toBeGreaterThan(5 * 3_600_000);
     expect(son.expires_at.getTime() - Date.now()).toBeLessThan(7 * 3_600_000);
+
+    // K1: trang căn theo cấu hình gói ngành: đếm và lọc theo trạng thái căn, thuộc tính dự án, diện tích, hướng
+    const counts = await run((tx) => productCounts(tx));
+    expect(counts.view?.mode).toBe('units');
+    expect(counts.units).toEqual({ available: count('available'), held: count('held'), deposited: count('deposited'), sold: count('sold') });
+    const held = await run((tx) => listProducts(tx, ListQuery.parse({ limit: '100' }), ProductFilter.parse({ unitState: 'held' })));
+    expect(held.items).toHaveLength(count('held'));
+    const one = held.items[0] as { attrs: Record<string, string | null> };
+    expect(one.attrs.project).toBeTruthy();
+    expect(one.attrs.area).toMatch(/m²$/);
+    expect(one.attrs.direction).toBeTruthy();
+
+    // K2: sale khác (cùng phạm vi khách) chỉ thấy ai đang giữ, không thấy khách; người giữ và chủ thấy khách
+    const holdRows = await run((tx) => tx.selectFrom('unit_holds').select(['product_id', 'held_by']).where('status', '=', 'active').where('held_by', 'is not', null).execute());
+    const h0 = holdRows[0]!;
+    const other = (await run((tx) => tx.selectFrom('users').select('id').where('role', '=', 'sales').where('id', '!=', h0.held_by!).executeTakeFirstOrThrow())).id;
+    const all = { scope: 'all' as const, userId: other };
+    const asOther = (await run((tx) => unitStates(tx, [h0.product_id], all))).get(h0.product_id)!;
+    expect(asOther.hold).toMatchObject({ contactName: null, contactId: null });
+    expect(asOther.hold!.heldByName).toBeTruthy();
+    const asHolder = (await run((tx) => unitStates(tx, [h0.product_id], { scope: 'all', userId: h0.held_by! }))).get(h0.product_id)!;
+    expect(asHolder.hold!.contactName).toBeTruthy();
+    expect((await run((tx) => unitStates(tx, [h0.product_id], { scope: 'all', userId: owner.id }, { seeAll: true }))).get(h0.product_id)!.hold!.contactName).toBeTruthy();
+    const list = await run((tx) => listHolds(tx, {}, all));
+    expect(list.filter((x) => x.held_by !== other).every((x) => x.contact_name === null)).toBe(true);
+    expect((await run((tx) => listHolds(tx, {}, all, { seeAll: true }))).every((x) => x.contact_name)).toBe(true);
 
     const preview = await run((tx) => previewClearSample(tx, t));
     await run((tx) => clearSampleData(tx, t, preview.total, owner));

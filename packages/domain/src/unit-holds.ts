@@ -187,7 +187,10 @@ export const HoldFilter = z.object({
   mine: z.enum(['true', 'false']).optional(),
 });
 /** Danh sách giữ chỗ trong phạm vi khách người xem thấy, sắp hết hạn lên trước. */
-export async function listHolds(tx: Tx, raw: z.input<typeof HoldFilter>, access?: DataAccess) {
+/** Tên khách của căn đang giữ chỉ người giữ, quản lý và chủ (seeAll) được thấy; người khác thấy ai đang giữ */
+const canSeeHoldCustomer = (heldBy: string | null, access?: DataAccess, seeAll?: boolean) => seeAll || !access || heldBy === access.userId;
+
+export async function listHolds(tx: Tx, raw: z.input<typeof HoldFilter>, access?: DataAccess, opts: { seeAll?: boolean } = {}) {
   const f = HoldFilter.parse(raw ?? {});
   let q = tx.selectFrom('unit_holds as h').innerJoin('contacts', 'contacts.id', 'h.contact_id').innerJoin('products as p', 'p.id', 'h.product_id').leftJoin('users as u', 'u.id', 'h.held_by')
     .select(['h.id', 'h.product_id', 'p.name as product_name', 'p.sku', 'h.contact_id', 'contacts.full_name as contact_name', 'h.deal_id', 'h.held_by', 'u.full_name as held_by_name',
@@ -198,14 +201,15 @@ export async function listHolds(tx: Tx, raw: z.input<typeof HoldFilter>, access?
   if (f.productId) q = q.where('h.product_id', '=', f.productId);
   if (f.contactId) q = q.where('h.contact_id', '=', f.contactId);
   if (f.mine === 'true' && access) q = q.where('h.held_by', '=', access.userId);
-  return q.execute();
+  const rows = await q.execute();
+  return rows.map((h) => (canSeeHoldCustomer(h.held_by, access, opts.seeAll) ? h : { ...h, contact_id: null, contact_name: null, deal_id: null, note: null }));
 }
 
 /**
  * Trạng thái từng căn: Đã bán (không còn tồn), Đã cọc (tồn đang được đơn giữ), Đang giữ chỗ, Còn.
  * Thông tin người, khách giữ chỉ trả khi khách nằm trong phạm vi người xem.
  */
-export async function unitStates(tx: Tx, productIds: string[], access?: DataAccess) {
+export async function unitStates(tx: Tx, productIds: string[], access?: DataAccess, opts: { seeAll?: boolean } = {}) {
   const out = new Map<string, { state: UnitState; label: string; hold?: { id: string; contactId: string | null; contactName: string | null; heldBy: string | null; heldByName: string | null; expiresAt: Date } }>();
   if (!productIds.length) return out;
   const levels = await tx.selectFrom('stock_levels').select(['product_id', sql<number>`sum(on_hand)`.as('on_hand'), sql<number>`sum(reserved)`.as('reserved')])
@@ -219,7 +223,8 @@ export async function unitStates(tx: Tx, productIds: string[], access?: DataAcce
     const lv = levels.find((l) => l.product_id === id);
     const onHand = Number(lv?.on_hand ?? 0), reserved = Number(lv?.reserved ?? 0);
     const found = holds.find((x) => x.product_id === id);
-    const h = found && { ...found, visible: visible.has(found.contact_id) || (!!access && found.held_by === access.userId) };
+    // K2: khách của căn đang giữ chỉ hiện với người giữ, quản lý, chủ (và phải trong phạm vi khách người xem thấy)
+    const h = found && { ...found, visible: canSeeHoldCustomer(found.held_by, access, opts.seeAll) && (visible.has(found.contact_id) || (!!access && found.held_by === access.userId)) };
     const state: UnitState = onHand <= 0 ? 'sold' : onHand - reserved <= 0 ? 'deposited' : h ? 'held' : 'available';
     out.set(id, {
       state, label: UNIT_STATE_LABEL[state],

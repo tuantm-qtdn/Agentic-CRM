@@ -6,6 +6,7 @@ import { likeEsc } from './contacts';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { paginate, type ListQuery, type Page } from './list';
+import { industryPack, type IndustryPack } from './industry-packs';
 import { removeVietnameseTones } from './phone';
 
 // ===== Cấu hình bán hàng của cửa hàng (Q2, Q4) =====
@@ -258,7 +259,27 @@ export const ProductFilter = z.object({
   /** out: hết hàng; low: sắp hết; in: còn hàng (theo tồn có thể bán) */
   stock: z.enum(['out', 'low', 'in']).optional(),
   branchId: z.string().uuid().optional(),
+  /** Trang căn (BĐS): available còn trống, held đang giữ chỗ, deposited đã cọc, sold đã bán */
+  unitState: z.enum(['available', 'held', 'deposited', 'sold']).optional(),
 });
+
+export type ProductView = NonNullable<IndustryPack['productView']>;
+/** Cách hiện trang sản phẩm theo gói ngành của cửa hàng (null: trang hàng hóa thường) */
+export async function productView(tx: Tx): Promise<ProductView | null> {
+  const t = await tx.selectFrom('tenants').select('industry').executeTakeFirst();
+  return industryPack(t?.industry).productView ?? null;
+}
+/** Thuộc tính căn theo cấu hình gói ngành: tên danh mục hoặc phần tách từ mô tả */
+export function unitAttributes(view: ProductView, r: { category_name?: string | null; description?: string | null }) {
+  return Object.fromEntries(view.attributes.map((a) => {
+    if (a.from === 'category') return [a.key, r.category_name ?? null];
+    const m = a.pattern && r.description ? r.description.match(new RegExp(a.pattern, 'iu')) : null;
+    return [a.key, m ? (m[1] ?? m[0]).trim() : null];
+  }));
+}
+/** Trạng thái căn tính trong SQL (giống unitStates): hết tồn là đã bán, tồn bị đơn giữ là đã cọc, có giữ chỗ là đang giữ */
+const unitStateSql = sql<string>`case when coalesce(lv.on_hand, 0) <= 0 then 'sold' when coalesce(lv.on_hand, 0) - coalesce(lv.reserved, 0) <= 0 then 'deposited'
+  when exists (select 1 from unit_holds h where h.tenant_id = products.tenant_id and h.product_id = products.id and h.status = 'active') then 'held' else 'available' end`;
 
 /** Tồn gộp theo sản phẩm (một chi nhánh hoặc cả cửa hàng). */
 function levelsSub(tx: Tx, branchId?: string) {
@@ -272,7 +293,7 @@ export async function listProducts(tx: Tx, query: ListQuery, f: z.infer<typeof P
   const available = sql<number>`coalesce(lv.on_hand, 0) - coalesce(lv.reserved, 0)`;
   let qb = tx.selectFrom('products').leftJoin('product_categories as c', 'c.id', 'products.category_id').leftJoin(levelsSub(tx, f.branchId), 'lv.product_id', 'products.id')
     .select(['products.id', 'products.sku', 'products.name', 'products.unit', 'products.price_vnd', 'products.vat_rate', 'products.track_stock', 'products.active', 'products.image_url',
-      'products.category_id', 'c.name as category_name', 'products.updated_at',
+      'products.category_id', 'c.name as category_name', 'products.updated_at', 'products.description',
       sql<number>`coalesce(lv.on_hand, 0)`.as('on_hand'), sql<number>`coalesce(lv.reserved, 0)`.as('reserved'), available.as('available')]);
   if (opts.showCost) qb = qb.select('products.cost_vnd');
   const status = f.status ?? 'active';
@@ -284,11 +305,13 @@ export async function listProducts(tx: Tx, query: ListQuery, f: z.infer<typeof P
     if (f.stock === 'low') qb = qb.where(available, '>', 0).where(available, '<=', s.lowStockThreshold);
     if (f.stock === 'in') qb = qb.where(available, '>', 0);
   }
+  if (f.unitState) qb = qb.where('products.track_stock', '=', true).where(unitStateSql, '=', f.unitState);
   if (query.q) qb = qb.where(productSearch(query.q));
+  const view = await productView(tx);
   const page = await paginate<Record<string, unknown>>(qb, query, {
     name: 'products.name', sku: 'products.sku', price_vnd: 'products.price_vnd', available: 'available', updated_at: 'products.updated_at',
   }, { defaultSort: 'name:asc', tiebreak: 'products.id' });
-  return { ...page, items: page.items.map((r) => ({ ...r, stock_state: stockState(r, s) })) };
+  return { ...page, items: page.items.map((r) => ({ ...r, stock_state: stockState(r, s), ...(view ? { attrs: unitAttributes(view, r as never) } : {}) })) };
 }
 
 function stockState(r: Record<string, any>, s: CommerceSettings): 'untracked' | 'out' | 'low' | 'in' {
@@ -315,7 +338,12 @@ export async function productCounts(tx: Tx, branchId?: string) {
   const inactive = await tx.selectFrom('products').select(sql<number>`count(*)::int`.as('n')).where('active', '=', false).executeTakeFirst();
   // Kho = chi nhánh: trả kèm danh sách để lọc tồn theo chi nhánh
   const branches = await tx.selectFrom('branches').select(['id', 'name']).orderBy('created_at').orderBy('id').execute();
-  return { active: r?.active ?? 0, out: r?.out ?? 0, low: r?.low ?? 0, inactive: inactive?.n ?? 0, lowStockThreshold: s.lowStockThreshold, branches };
+  // Trang căn: đếm theo trạng thái căn thay cho sắp hết, hết hàng
+  const view = await productView(tx);
+  const units = view ? Object.fromEntries((await tx.selectFrom('products').leftJoin(levelsSub(tx, branchId), 'lv.product_id', 'products.id')
+    .where('products.active', '=', true).where('products.track_stock', '=', true)
+    .select([unitStateSql.as('state'), sql<number>`count(*)::int`.as('n')]).groupBy(sql`1`).execute()).map((x) => [x.state, x.n])) as Record<string, number> : undefined;
+  return { active: r?.active ?? 0, out: r?.out ?? 0, low: r?.low ?? 0, inactive: inactive?.n ?? 0, lowStockThreshold: s.lowStockThreshold, branches, view, units };
 }
 
 export async function getProduct(tx: Tx, id: string, opts: { showCost?: boolean } = {}) {

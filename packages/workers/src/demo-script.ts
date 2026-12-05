@@ -61,7 +61,11 @@ export function quoteDraftDemo(req: ChatRequest): Message {
   const colon = text.indexOf(':');
   // Dấu phẩy giữa hai chữ số là dấu thập phân kiểu Việt ("3,25 md"); dấu phẩy có khoảng trắng mới là ngăn dòng
   const body = (colon >= 0 ? text.slice(colon + 1) : text).replace(/(\d),(\d)/g, '$1.$2');
-  const items = body.split(/[;,\n]|\s+(?:và|va)\s+/i).map((seg) => parseQuoteLine(seg.trim(), colon >= 0))
+  // Không có dấu hai chấm: bỏ lời mở đầu "báo giá (cho <khách> <SĐT>)" ở dòng đầu, phần còn lại vẫn là sản phẩm
+  const intro = (seg: string, i: number) => (colon >= 0 || i > 0 ? seg : seg.replace(/^\s*(?:báo giá|bao gia)(?=\s|$)\s*/i, '')
+    .replace(customer ? new RegExp(`^(?:cho|khách|khach)\\s+${customer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`, 'i') : /^$/, '')
+    .replace(/^\s*(?:<PHONE_\d+>|(?:\+?84|0)\d{9,10})\s*/, ''));
+  const items = body.split(/[;,\n]|\s+(?:và|va)\s+/i).map((seg, i) => parseQuoteLine(intro(seg, i).trim()))
     .filter((i): i is { name: string; quantity: number } => !!i)
     .map((i) => ({ ...i, discountPct: pct ? Number(pct.replace(',', '.')) : null }));
   const discountVnd = vnd ? Number(vnd[1]) * (/^(tr|triệu|trieu)$/i.test(vnd[2]!) ? 1_000_000 : 1_000) : null;
@@ -74,15 +78,19 @@ const LEAD = new RegExp(String.raw`^(\d+(?:\.\d+)?)\s*(?:x\s*)?(?:${UNIT}\s+)?(.
 const TRAIL = new RegExp(String.raw`^(.+?)\s+(?:x\s*)?(\d+(?:\.\d+)?)\s*(?:${UNIT})?$`, 'i');
 const NOT_ITEM = /(giảm|giam|bớt|bot|chiết khấu|chiet khau|\bck\b|hiệu lực|hieu luc|báo giá|bao gia|ngày|ngay|%)/i;
 
-/** Một dòng câu lệnh thành sản phẩm và số lượng: "2 kem chống nắng", "tủ bếp dưới 3.25 md", "1 bộ bàn ăn". Dòng không có số chỉ nhận khi sau dấu hai chấm (số lượng 1). */
-function parseQuoteLine(seg: string, afterColon: boolean): { name: string; quantity: number } | null {
+/**
+ * Một dòng câu lệnh thành sản phẩm và số lượng: "2 kem chống nắng", "tủ bếp dưới 3.25 md", "1 bộ bàn ăn".
+ * Dòng chiết khấu, hiệu lực thì bỏ; dòng chữ khác không có số vẫn giữ (số lượng 1) để không mất dòng nào:
+ * không khớp sản phẩm thì hiện trong danh sách chưa tìm thấy.
+ */
+function parseQuoteLine(seg: string): { name: string; quantity: number } | null {
   if (!seg || NOT_ITEM.test(seg)) return null;
   const lead = seg.match(LEAD);
   // Số quá lớn (SĐT, mã) không phải số lượng
   if (lead && /\p{L}/u.test(lead[2]!) && Number(lead[1]) <= 100_000) return { name: lead[2]!.trim(), quantity: Number(lead[1]) };
   const trail = seg.match(TRAIL);
   if (trail && Number(trail[2]) <= 100_000) return { name: trail[1]!.trim(), quantity: Number(trail[2]) };
-  return afterColon && /\p{L}{2}/u.test(seg) && !/\d/.test(seg) ? { name: seg, quantity: 1 } : null;
+  return /\p{L}{2}/u.test(seg) ? { name: seg, quantity: 1 } : null;
 }
 
 /**
