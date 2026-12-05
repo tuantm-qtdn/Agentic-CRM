@@ -3,7 +3,7 @@ export const PERMISSION_GROUPS: { group: string; items: [string, string][] }[] =
   { group: 'Khách hàng', items: [['contact:read', 'Xem'], ['contact:write', 'Thêm, sửa'], ['contact:delete', 'Xóa'], ['contact:export', 'Xuất Excel'], ['contact:import', 'Nhập Excel'], ['contact:merge', 'Gộp hồ sơ trùng'], ['segment:manage', 'Phân khúc dùng chung']] },
   { group: 'Bán hàng', items: [['lead:read', 'Xem lead'], ['lead:write', 'Thêm, sửa lead'], ['deal:read', 'Xem cơ hội'], ['deal:write', 'Thêm, sửa cơ hội']] },
   { group: 'Đơn hàng & thanh toán', items: [['order:read', 'Xem đơn'], ['order:write', 'Tạo, sửa đơn'], ['product:manage', 'Quản lý sản phẩm, kho'], ['payment:read', 'Xem thanh toán, công nợ'], ['payment:record', 'Ghi nhận thu tiền, khớp giao dịch'], ['payment:refund', 'Hoàn tiền']] },
-  { group: 'Hộp thư', items: [['conversation:read', 'Xem hội thoại'], ['conversation:reply', 'Trả lời khách']] },
+  { group: 'Hộp thư', items: [['conversation:read', 'Xem hội thoại'], ['conversation:reply', 'Trả lời khách'], ['conversation:manage', 'Điều phối hộp thư (giao người, nhãn, mẫu chung, SLA)']] },
   { group: 'Công việc', items: [['task:read', 'Xem'], ['task:write', 'Thêm, sửa']] },
   { group: 'Tự động hóa', items: [['workflow:read', 'Xem workflow, lịch sử chạy'], ['workflow:manage', 'Dựng, sửa, thử workflow'], ['workflow:publish', 'Bật, tạm dừng workflow'], ['workflow:run', 'Bấm chạy tay trên khách']] },
   { group: 'AI Agent', items: [['agent:read_logs', 'Xem nhật ký'], ['agent:approve', 'Duyệt hành động'], ['agent:configure', 'Cấu hình agent']] },

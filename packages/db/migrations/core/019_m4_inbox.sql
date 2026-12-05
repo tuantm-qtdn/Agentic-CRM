@@ -98,3 +98,7 @@ BEGIN
   END LOOP;
 END $$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON conversation_reads, inbox_labels, conversation_labels, canned_responses, inbox_settings TO crm_app;
+
+-- Quyền mới: điều phối hộp thư (giao cho người khác, nhãn, mẫu dùng chung, cấu hình SLA). Chủ, Quản lý có sẵn.
+UPDATE roles SET permissions = array_append(permissions, 'conversation:manage'), updated_at = now()
+WHERE key IN ('owner', 'manager') AND NOT ('conversation:manage' = ANY (permissions));
