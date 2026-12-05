@@ -29,7 +29,7 @@ export const outputsOf = (type: string) => OUTPUTS[type] ?? ['next']
 
 export const NODE_COLOR: Record<string, string> = {
   trigger: '#7c3aed', condition: '#0891b2', wait: '#64748b', approval: '#d97706',
-  update_contact: '#2563eb', assign_owner: '#2563eb', create_task: '#2563eb', notify: '#2563eb', send_message: '#db2777', create_lead: '#2563eb', move_deal_stage: '#2563eb',
+  update_contact: '#2563eb', assign_owner: '#2563eb', create_task: '#2563eb', notify: '#2563eb', send_message: '#db2777', send_sms: '#db2777', send_email: '#db2777', send_survey: '#db2777', create_lead: '#2563eb', move_deal_stage: '#2563eb',
 }
 
 const UNIT: Record<string, string> = { minutes: 'phút', hours: 'giờ', days: 'ngày' }
@@ -59,6 +59,9 @@ export function summarize(n: WfNode, cat?: Catalog): string {
     case 'assign_owner': return c.mode === 'round_robin' ? 'Xoay vòng trong nhóm' : c.mode === 'least_loaded' ? 'Người ít việc nhất trong nhóm' : c.mode === 'user' ? 'Người cụ thể' : 'Chọn cách giao'
     case 'create_task': case 'notify': return c.title ?? 'Nhập tiêu đề'
     case 'send_message': return c.text ? `${PURPOSE[c.purpose]?.split(' ')[0] ?? ''}: ${c.text}` : 'Nhập nội dung tin'
+    case 'send_sms': return c.templateId ? 'SMS theo mẫu đã chọn' : 'Chọn mẫu SMS'
+    case 'send_email': return c.templateId ? 'Email theo mẫu đã chọn' : 'Chọn mẫu email'
+    case 'send_survey': return c.surveyId ? `Khảo sát qua ${c.channel === 'email' ? 'email' : 'SMS'}` : 'Chọn khảo sát'
     case 'create_lead': return `Nguồn ${c.source ?? 'workflow'}`
     case 'move_deal_stage': return c.stageId ? 'Sang giai đoạn đã chọn' : 'Chọn giai đoạn'
     default: return ''
@@ -97,6 +100,8 @@ export function defaultConfig(type: string): Record<string, any> {
     case 'create_task': return { title: '', dueInMinutes: 1440, assignee: { kind: 'owner' } }
     case 'notify': return { to: { kind: 'owner' }, title: '' }
     case 'send_message': return { channel: 'auto', purpose: 'care', text: '' }
+    case 'send_sms': case 'send_email': return { templateId: undefined, params: {} }
+    case 'send_survey': return { surveyId: undefined, channel: 'sms' }
     case 'create_lead': return { source: 'workflow' }
     default: return {}
   }

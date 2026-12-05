@@ -10,6 +10,9 @@ export type Pickers = {
   roles: { key: string; name: string }[]
   stages: { id: string; name: string; pipeline_name: string }[]
   segments: { id: string; name: string }[]
+  smsTemplates?: { id: string; name: string; purpose: string; params: string[] }[]
+  emailTemplates?: { id: string; name: string; purpose: string; params: string[] }[]
+  surveys?: { id: string; name: string }[]
 }
 
 type Props = {
@@ -200,6 +203,28 @@ export default function NodeConfig({ node, catalog, pickers, issues, readOnly, h
       </Form.Item>
       <Form.Item label="Kênh"><Select disabled={dis} value={c.channel ?? 'auto'} onChange={(channel) => set({ channel })} options={[{ value: 'auto', label: 'Kênh khách nhắn gần nhất' }, ...CHANNELS]} /></Form.Item>
       <Form.Item label="Nội dung"><TemplateText disabled={dis} catalog={catalog} rows={4} value={c.text} onChange={(text) => set({ text })} placeholder="Chào {{contact.full_name}}, ..." /></Form.Item>
+    </>; break
+    case 'send_sms': case 'send_email': {
+      const list = (node.type === 'send_sms' ? pickers?.smsTemplates : pickers?.emailTemplates) ?? []
+      const tpl = list.find((t) => t.id === c.templateId)
+      body = <>
+        <Form.Item label="Mẫu tin" extra={tpl ? `Mục đích: ${PURPOSE[tpl.purpose] ?? tpl.purpose}. Chỉ gửi khi khách đồng ý nhận tin cho mục đích này.` : 'Thêm mẫu ở trang SMS hoặc Email'}>
+          <Select disabled={dis} showSearch optionFilterProp="label" value={c.templateId} placeholder="Chọn mẫu" aria-label="Mẫu tin"
+            onChange={(templateId) => set({ templateId, params: {} })} options={list.map((t) => ({ value: t.id, label: t.name }))} />
+        </Form.Item>
+        {tpl?.params.map((k) => (
+          <Form.Item key={k} label={`Giá trị cho {${k}}`}>
+            <TemplateText disabled={dis} catalog={catalog} value={c.params?.[k]} onChange={(v) => set({ params: { ...(c.params ?? {}), [k]: v } })} placeholder="{{order.code}}" />
+          </Form.Item>
+        ))}
+      </>
+      break
+    }
+    case 'send_survey': body = <>
+      <Form.Item label="Khảo sát"><Select disabled={dis} value={c.surveyId} placeholder="Chọn khảo sát" aria-label="Khảo sát" onChange={(surveyId) => set({ surveyId })} options={(pickers?.surveys ?? []).map((x) => ({ value: x.id, label: x.name }))} /></Form.Item>
+      <Form.Item label="Gửi qua" extra="Lời mời là tin chăm sóc: chỉ gửi khi khách đồng ý nhận tin chăm sóc qua kênh này. Mỗi khách chỉ được mời một lần trong 30 ngày.">
+        <Select disabled={dis} value={c.channel ?? 'sms'} onChange={(channel) => set({ channel })} options={[{ value: 'sms', label: 'SMS' }, { value: 'email', label: 'Email' }]} />
+      </Form.Item>
     </>; break
     case 'create_lead': body = <Form.Item label="Nguồn lead"><Input disabled={dis} value={c.source} onChange={(e) => set({ source: e.target.value })} /></Form.Item>; break
     case 'move_deal_stage': body = <Form.Item label="Sang giai đoạn"><Select disabled={dis} value={c.stageId} onChange={(stageId) => set({ stageId })} options={stageOpts} placeholder="Chọn giai đoạn" /></Form.Item>; break

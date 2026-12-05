@@ -6287,6 +6287,42 @@
         }
       }
     },
+    "/api/v1/contacts/{id}/surveys": {
+      "get": {
+        "operationId": "surveys_contact",
+        "tags": [
+          "Surveys"
+        ],
+        "summary": "Khảo sát đã gửi cho khách và điểm khách chấm",
+        "description": "Quyền cần có: `contact:read`",
+        "x-permission": "contact:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/contacts/{id}/tasks": {
       "get": {
         "operationId": "tasks_byContact",
@@ -15926,6 +15962,114 @@
         }
       }
     },
+    "/api/v1/public/surveys/{tenantId}/{token}": {
+      "get": {
+        "operationId": "publicSurvey_get",
+        "tags": [
+          "PublicSurvey"
+        ],
+        "summary": "get",
+        "security": [],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "publicSurvey_answer",
+        "tags": [
+          "PublicSurvey"
+        ],
+        "summary": "Khách gửi điểm 0–10 và góp ý",
+        "security": [],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "score": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  "comment": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "score"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/public/unsubscribe": {
       "get": {
         "operationId": "public_info",
@@ -19527,6 +19671,321 @@
         }
       }
     },
+    "/api/v1/surveys": {
+      "get": {
+        "operationId": "surveys_list",
+        "tags": [
+          "Surveys"
+        ],
+        "summary": "Khảo sát NPS kèm điểm NPS, số lời mời, tỷ lệ trả lời (có sẵn một khảo sát mặc định)",
+        "description": "Quyền cần có: `report:read`",
+        "x-permission": "report:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "surveys_create",
+        "tags": [
+          "Surveys"
+        ],
+        "summary": "Tạo khảo sát",
+        "description": "Quyền cần có: `campaign:manage`",
+        "x-permission": "campaign:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  },
+                  "followUp": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "thankYou": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "inviteText": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  },
+                  "detractorTask": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "question",
+                  "inviteText"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/surveys/{id}": {
+      "put": {
+        "operationId": "surveys_update",
+        "tags": [
+          "Surveys"
+        ],
+        "summary": "Sửa khảo sát",
+        "description": "Quyền cần có: `campaign:manage`",
+        "x-permission": "campaign:manage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  },
+                  "followUp": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "thankYou": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "inviteText": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  },
+                  "detractorTask": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "question",
+                  "inviteText"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/surveys/{id}/report": {
+      "get": {
+        "operationId": "surveys_report",
+        "tags": [
+          "Surveys"
+        ],
+        "summary": "Báo cáo khảo sát: NPS, tỷ lệ trả lời, theo tuần, góp ý gần đây",
+        "description": "Quyền cần có: `report:read`",
+        "x-permission": "report:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/surveys/{id}/send": {
+      "post": {
+        "operationId": "surveys_send",
+        "tags": [
+          "Surveys"
+        ],
+        "summary": "Gửi lời mời khảo sát cho một khách qua SMS hoặc email (cần đồng ý nhận tin chăm sóc)",
+        "description": "Quyền cần có: `conversation:reply`",
+        "x-permission": "conversation:reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contactId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "sms",
+                      "email"
+                    ]
+                  },
+                  "ref": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "maxLength": 30
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "id"
+                    ]
+                  }
+                },
+                "required": [
+                  "contactId",
+                  "channel"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks": {
       "get": {
         "operationId": "tasks_list",
@@ -22302,7 +22761,10 @@
                                 "notify",
                                 "send_message",
                                 "create_lead",
-                                "move_deal_stage"
+                                "move_deal_stage",
+                                "send_sms",
+                                "send_email",
+                                "send_survey"
                               ]
                             },
                             "name": {
@@ -22544,7 +23006,10 @@
                                 "notify",
                                 "send_message",
                                 "create_lead",
-                                "move_deal_stage"
+                                "move_deal_stage",
+                                "send_sms",
+                                "send_email",
+                                "send_survey"
                               ]
                             },
                             "name": {
@@ -22913,7 +23378,10 @@
                                 "notify",
                                 "send_message",
                                 "create_lead",
-                                "move_deal_stage"
+                                "move_deal_stage",
+                                "send_sms",
+                                "send_email",
+                                "send_survey"
                               ]
                             },
                             "name": {
@@ -23174,7 +23642,10 @@
                                 "notify",
                                 "send_message",
                                 "create_lead",
-                                "move_deal_stage"
+                                "move_deal_stage",
+                                "send_sms",
+                                "send_email",
+                                "send_survey"
                               ]
                             },
                             "name": {

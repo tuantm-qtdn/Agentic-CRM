@@ -15,7 +15,7 @@ import { segmentWhere, SegmentFilter } from './segments';
 import { createTask, taskTypeIdByCode } from './tasks';
 import {
   ApprovalConfig, AssignOwnerConfig, ConditionConfig, CreateLeadConfig, CreateTaskConfig, MoveDealStageConfig, NODE_CATALOG, nextNodes, NotifyConfig,
-  SendMessageConfig, SUBJECT_OF, TriggerConfig, UpdateContactConfig, WaitConfig, WorkflowDefinition, type TriggerKind, type WorkflowNode,
+  SendEmailConfig, SendMessageConfig, SendSmsConfig, SendSurveyConfig, SUBJECT_OF, TriggerConfig, UpdateContactConfig, WaitConfig, WorkflowDefinition, type TriggerKind, type WorkflowNode,
 } from './workflow-def';
 
 // ---------- Bộ chạy workflow (M18, Q2: tự xây trên Postgres) ----------
@@ -566,6 +566,28 @@ async function runAction(tx: Tx, tenantId: string, node: WorkflowNode, f: Facts,
       const text = render(c.text, f);
       const r = await requestReply(tx, tenantId, conv.id, text, actor);
       return { conversationId: conv.id, channel: conv.channel, messageId: r.messageId, text };
+    }
+    case 'send_sms': case 'send_email': {
+      // Nạp lúc chạy để tránh vòng import giữa các module (orders → … → workflow-engine)
+      const [{ queueSms }, { queueEmail }, { emailLinksFrom, envPublicLinks }] = await Promise.all([import('./sms'), import('./email'), import('./surveys')]);
+      const c = (node.type === 'send_sms' ? SendSmsConfig : SendEmailConfig).parse(node.config);
+      const contact = needContact();
+      const params = Object.fromEntries(Object.entries(c.params).map(([k, v]) => [k, render(v, f)]));
+      const body = { contactId: contact.id, templateId: c.templateId, params, ref: { type: 'workflow_run', id: f.run.id } };
+      const m = node.type === 'send_sms'
+        ? await queueSms(tx, tenantId, body, actor, { source: 'workflow' })
+        : await queueEmail(tx, tenantId, body, actor, emailLinksFrom(envPublicLinks(), tenantId), { source: 'workflow' });
+      // L02: không đồng ý, ngoài giờ, khách mẫu... thì bước báo lỗi rõ ràng
+      if (m.status === 'skipped') throw new StepFailure(m.error ?? 'Không gửi được');
+      return { messageId: m.id, channel: node.type === 'send_sms' ? 'sms' : 'email' };
+    }
+    case 'send_survey': {
+      const { envPublicLinks, sendSurvey } = await import('./surveys');
+      const c = SendSurveyConfig.parse(node.config);
+      const contact = needContact();
+      const r = await sendSurvey(tx, tenantId, c.surveyId, { contactId: contact.id, channel: c.channel, ref: { type: 'workflow_run', id: f.run.id } }, actor, envPublicLinks(), { source: 'workflow' });
+      if (r.skipped) throw new StepFailure(r.skipped);
+      return { responseId: r.responseId, channel: c.channel };
     }
     case 'create_lead': {
       const c = CreateLeadConfig.parse(node.config);
