@@ -1749,6 +1749,210 @@
         }
       }
     },
+    "/api/v1/analytics/ask": {
+      "post": {
+        "operationId": "analytics_ask",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Hỏi số liệu bằng tiếng Việt; trả câu trả lời ghép từ số liệu DB và bảng chi tiết",
+        "description": "Quyền cần có: `report:read`",
+        "x-permission": "report:read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "question"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/catalog": {
+      "get": {
+        "operationId": "analytics_catalog",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Danh mục chỉ số, cách chia nhóm, kỳ và câu hỏi mẫu",
+        "description": "Quyền cần có: `report:read`",
+        "x-permission": "report:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/insights": {
+      "get": {
+        "operationId": "analytics_insights",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "A7: tín hiệu cần chú ý (doanh thu giảm, lead bị bỏ quên, công nợ quá hạn, ticket trễ hạn, việc quá hạn)",
+        "description": "Quyền cần có: `report:read`",
+        "x-permission": "report:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query": {
+      "post": {
+        "operationId": "analytics_query",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Chạy một kế hoạch truy vấn trong danh mục (đổi kỳ, chia nhóm từ màn hình)",
+        "description": "Quyền cần có: `report:read`",
+        "x-permission": "report:read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "metric": {
+                    "type": "string",
+                    "enum": [
+                      "revenue",
+                      "orders",
+                      "avg_order",
+                      "new_contacts",
+                      "new_leads",
+                      "won_deals",
+                      "tickets",
+                      "debt"
+                    ]
+                  },
+                  "period": {
+                    "default": "this_month",
+                    "type": "string",
+                    "enum": [
+                      "today",
+                      "yesterday",
+                      "this_week",
+                      "last_week",
+                      "this_month",
+                      "last_month",
+                      "last_7_days",
+                      "last_30_days",
+                      "last_90_days",
+                      "this_quarter",
+                      "this_year",
+                      "custom"
+                    ]
+                  },
+                  "from": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "groupBy": {
+                    "default": "none",
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "day",
+                      "week",
+                      "month",
+                      "staff",
+                      "source",
+                      "branch",
+                      "product",
+                      "customer",
+                      "kind"
+                    ]
+                  },
+                  "compare": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "limit": {
+                    "default": 10,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  }
+                },
+                "required": [
+                  "metric"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/appointments": {
       "get": {
         "operationId": "appointments_list",

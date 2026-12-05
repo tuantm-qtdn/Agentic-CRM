@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { inCampaignWindow, runCampaigns, autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepTicketSla, sweepWorkReminders, tenantsNeedingWorkSweep } from '@crm/domain';
+import { inCampaignWindow, runCampaigns, autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepTicketSla, sweepWorkReminders, weeklyInsightDigest, tenantsNeedingWorkSweep } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -15,16 +15,18 @@ import { fireDueSchedules } from './workflow';
  * - giữ chỗ căn hết hạn thì trả căn (gói bất động sản, Q2);
  * - công việc, lịch hẹn (M7): nhắc trước hạn, báo trễ cho trưởng nhóm, nhắc khách qua ZNS/SMS, tóm tắt buổi sáng;
  * - ticket CSKH trễ hạn SLA phản hồi đầu, xử lý xong: báo người xử lý và quản lý (M11);
+ * - sáng thứ Hai từ 8 giờ: A7 gửi chủ, quản lý việc cần chú ý trong tuần (agent Phân tích bật) (M9);
  * - 2 giờ sáng (giờ Việt Nam) quét cặp hồ sơ khách trùng của mọi cửa hàng (M2);
  * - 8 giờ sáng: A3 tạo việc nhắc thu tiền, gọi lại báo giá sắp hết hạn.
  */
 const NIGHTLY_HOUR = Number(process.env.DUPLICATE_SCAN_HOUR ?? 2);
 const REMINDER_HOUR = Number(process.env.COLLECTIONS_HOUR ?? 8);
 /** Ngày theo giờ Việt Nam (YYYY-MM-DD) và giờ hiện tại. */
-const vnNow = () => { const d = new Date(Date.now() + 7 * 3_600_000); return { day: d.toISOString().slice(0, 10), hour: d.getUTCHours() }; };
+const vnNow = () => { const d = new Date(Date.now() + 7 * 3_600_000); return { day: d.toISOString().slice(0, 10), hour: d.getUTCHours(), dow: d.getUTCDay() }; };
 export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env.SCHEDULER_INTERVAL_MS ?? 60_000)) {
   let scannedDay = '';
   let remindedDay = '';
+  let digestDay = '';
   return loop('scheduler', log, async () => {
     await db.transaction().execute(async (tx) => {
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424242) as ok`.execute(tx);
@@ -84,6 +86,13 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
         if (lock.rows[0]?.ok) await sweepCollections(db, log);
       });
     }
+    if (now.dow === 1 && now.hour >= REMINDER_HOUR && digestDay !== now.day) {
+      digestDay = now.day;
+      await db.transaction().execute(async (tx) => {
+        const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424252) as ok`.execute(tx);
+        if (lock.rows[0]?.ok) await sendWeeklyDigests(db, log);
+      });
+    }
     if (now.hour === NIGHTLY_HOUR && scannedDay !== now.day) {
       scannedDay = now.day;
       await db.transaction().execute(async (tx) => {
@@ -112,6 +121,18 @@ export async function sweepAllCampaigns(db: Db, log: Logger, now = new Date()) {
     catch (err) { log.error({ err, tenantId: t.tenant_id }, 'gửi chiến dịch lỗi'); }
   }
   if (sent) log.info({ sent }, 'chiến dịch đã xếp tin gửi');
+  return { sent };
+}
+
+/** A7 báo cáo tuần: cửa hàng bật agent Phân tích, mỗi cửa hàng một transaction có RLS (chống gửi trùng trong ngày). */
+export async function sendWeeklyDigests(db: Db, log: Logger, now = new Date()) {
+  const tenants = await withSystem(db, (tx) => tx.selectFrom('agent_configs').select('tenant_id').where('agent_key', '=', 'analytics').where('autonomy', '!=', 'off').execute());
+  let sent = 0;
+  for (const t of tenants) {
+    try { sent += (await withTenant(db, t.tenant_id, (tx) => weeklyInsightDigest(tx, t.tenant_id, now))).sent; }
+    catch (err) { log.error({ err, tenantId: t.tenant_id }, 'báo cáo tuần A7 lỗi'); }
+  }
+  if (sent) log.info({ sent }, 'A7 đã gửi báo cáo tuần');
   return { sent };
 }
 

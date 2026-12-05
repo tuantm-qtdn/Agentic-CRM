@@ -2,7 +2,7 @@ import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd'
 import {
-  ApartmentOutlined, ApiOutlined, PhoneOutlined, MailOutlined, NotificationOutlined, SmileOutlined, CustomerServiceOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  ApartmentOutlined, ApiOutlined, PhoneOutlined, MailOutlined, NotificationOutlined, SmileOutlined, CustomerServiceOutlined, QuestionCircleOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
   SearchOutlined, SettingOutlined, ShopOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
@@ -53,6 +53,7 @@ const Knowledge = lazy(() => import('./pages/ai/Knowledge'))
 const Campaigns = lazy(() => import('./pages/Campaigns'))
 const Surveys = lazy(() => import('./pages/Surveys'))
 const Tickets = lazy(() => import('./pages/Tickets'))
+const Ask = lazy(() => import('./pages/Ask'))
 const Integrations = lazy(() => import('./pages/Integrations'))
 const Workflows = lazy(() => import('./pages/automation/Workflows'))
 const WorkflowBuilder = lazy(() => import('./pages/automation/Builder'))
@@ -173,7 +174,7 @@ type Labels = Partial<Record<'products' | 'deals' | 'orders' | 'contacts' | 'lea
 function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
   const has = (p: string) => can(me, p)
   return [
-    ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }] : []),
+    ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }, { key: '/ask', icon: <QuestionCircleOutlined />, label: 'Hỏi đáp số liệu' }] : []),
     ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }, { key: '/calls', icon: <PhoneOutlined />, label: 'Cuộc gọi' }, { key: '/sms', icon: <CommentOutlined />, label: 'SMS' }, { key: '/email', icon: <MailOutlined />, label: 'Email' }] : []),
     ...(has('campaign:manage') ? [{ key: '/campaigns', icon: <NotificationOutlined />, label: 'Chiến dịch' }] : []),
     ...(has('report:read') ? [{ key: '/surveys', icon: <SmileOutlined />, label: 'Khảo sát NPS' }] : []),
@@ -369,6 +370,7 @@ export default function App() {
               <Route path="/payments" element={<Payments />} />
               <Route path="/products" element={<Products />} />
               <Route path="/tickets" element={<Tickets />} />
+              <Route path="/ask" element={<Ask />} />
               <Route path="/tasks" element={<Tasks />} />
               <Route path="/tasks/report" element={<TaskReport />} />
               <Route path="/calendar" element={<CalendarPage />} />

@@ -112,3 +112,15 @@ export function ticketTriagePrompt(p: { shopName: string; knowledge: string[]; p
     p.knowledge.length ? `Chính sách, kiến thức cửa hàng:\n${p.knowledge.join('\n---\n').slice(0, 6000)}` : '',
   ].filter(Boolean).join('\n');
 }
+
+export const DATA_QA_MARKER = '[hoi-dap-so-lieu]';
+/** A7 Phân tích: đổi câu hỏi tiếng Việt thành kế hoạch truy vấn trong danh mục. LLM không thấy dữ liệu, không viết số liệu. */
+export function dataQaPrompt(p: { nowVn: string; catalog: string }): string {
+  return [
+    `${DATA_QA_MARKER} Bạn chuyển câu hỏi về số liệu kinh doanh của một cửa hàng Việt Nam thành kế hoạch truy vấn. Bây giờ là ${p.nowVn} (giờ Việt Nam).`,
+    'Chỉ chọn trong danh mục dưới đây. Câu hỏi không thuộc danh mục thì trả {"metric": null}.',
+    'Hỏi "so với", "tăng hay giảm" thì compare = true. Hỏi "nhất", "top" thì chọn groupBy phù hợp. Không nói kỳ thì period = this_month.',
+    p.catalog,
+    'Chỉ trả về một JSON duy nhất dạng: {"metric": "...", "period": "...", "groupBy": "...", "compare": false, "limit": 10}',
+  ].join('\n');
+}

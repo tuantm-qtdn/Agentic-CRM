@@ -1,5 +1,5 @@
-import { INBOX_SUGGEST_MARKER, INBOX_SUMMARY_MARKER, LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER, TASK_DRAFT_MARKER, TICKET_TRIAGE_MARKER } from '@crm/agent-core';
-import { classifyTicket } from '@crm/domain';
+import { INBOX_SUGGEST_MARKER, INBOX_SUMMARY_MARKER, LEAD_SCORING_MARKER, QUOTE_DRAFT_MARKER, TASK_DRAFT_MARKER, TICKET_TRIAGE_MARKER, DATA_QA_MARKER } from '@crm/agent-core';
+import { classifyTicket, parseQuestion } from '@crm/domain';
 import type { ChatRequest, Message } from '@crm/llm';
 
 /**
@@ -10,6 +10,7 @@ export function salesDemoScript(req: ChatRequest): Message {
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(LEAD_SCORING_MARKER)) return leadScoringDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(QUOTE_DRAFT_MARKER)) return quoteDraftDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(TASK_DRAFT_MARKER)) return taskDraftDemo(req);
+  if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(DATA_QA_MARKER)) return reply(JSON.stringify(parseQuestion(req.messages.find((m) => m.role === 'user')?.content ?? '') ?? { metric: null }));
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(TICKET_TRIAGE_MARKER)) return ticketTriageDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(INBOX_SUMMARY_MARKER)) return inboxSummaryDemo(req);
   if (req.messages[0]?.role === 'system' && req.messages[0].content.startsWith(INBOX_SUGGEST_MARKER)) return inboxSuggestDemo(req);
