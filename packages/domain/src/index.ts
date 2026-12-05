@@ -57,3 +57,5 @@ export * from './tickets';
 export * from './analytics';
 export * from './inbound-media';
 export * from './webhook-logs';
+export * from './marketplaces';
+export * from './invoices';

@@ -135,4 +135,67 @@ export interface PaymentProvider extends Adapter {
   ackBody?: unknown;
 }
 
-export type AnyProvider = MessagingProvider | VoiceProvider | SmsProvider | EmailProvider | PaymentProvider;
+// ---- Sàn TMĐT (M12b): Shopee, TikTok Shop ----
+export type MarketplacePlatform = 'shopee' | 'tiktok_shop';
+/** Trạng thái đơn sàn đã chuẩn hoá sang trạng thái M5 */
+export type MarketplaceOrderStatus = 'pending' | 'confirmed' | 'shipping' | 'completed' | 'cancelled' | 'returned';
+/** Dòng hàng đơn sàn: giá là số khách đã trả trên sàn */
+export interface MarketplaceOrderLine { externalItemId: string; externalSku?: string | null; name: string; quantity: number; unitPriceVnd: number }
+export interface MarketplaceOrder {
+  externalOrderId: string; status: MarketplaceOrderStatus;
+  /** Sàn thường che SĐT: khớp khách theo mã người mua; có SĐT thật thì khớp vào khách sẵn có */
+  buyer: { externalId: string; name?: string | null; phone?: string | null };
+  lines: MarketplaceOrderLine[];
+  totalVnd: number; shippingFeeVnd: number; platformFeeVnd?: number | null; subsidyVnd?: number | null;
+  shipAddress?: string | null; placedAt: string; updatedAt: string;
+}
+export interface MarketplaceItem { externalItemId: string; externalSku?: string | null; name: string }
+/** Webhook sàn: chỉ có mã đơn (lấy chi tiết sau), riêng bản giả lập gửi kèm cả đơn */
+export interface MarketplaceWebhook { shopExternalId: string; orderIds: string[]; orders?: MarketplaceOrder[] }
+export interface CommerceProvider extends Adapter {
+  readonly kind: 'commerce';
+  readonly platform: MarketplacePlatform;
+  readonly oauth?: OAuthProvider;
+  verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean;
+  parseWebhook(req: RawWebhookInput): MarketplaceWebhook[];
+  /** Lấy chi tiết đơn theo mã (sau webhook) */
+  getOrders(ctx: AdapterContext, shopExternalId: string, ids: string[]): Promise<MarketplaceOrder[]>;
+  /** Kéo bù đơn đổi trong khoảng thời gian (khi lỡ webhook) */
+  listOrders(ctx: AdapterContext, shopExternalId: string, p: { updatedFrom: string; updatedTo: string }): Promise<MarketplaceOrder[]>;
+  listProducts(ctx: AdapterContext, shopExternalId: string): Promise<MarketplaceItem[]>;
+}
+
+// ---- Hoá đơn điện tử (M12a): VNPT Invoice, sau là MISA, Viettel ----
+/** Người mua trên hoá đơn: đơn vị (có mã số thuế) hoặc cá nhân */
+export interface InvoiceBuyer { type: 'company' | 'person'; name: string; companyName?: string | null; taxCode?: string | null; address?: string | null; email?: string | null; idNumber?: string | null }
+/** Dòng hàng hoá đơn: tiền đã tính sẵn từ đơn trong DB (âm với hoá đơn điều chỉnh giảm) */
+export interface InvoiceLine { name: string; sku?: string | null; unit?: string | null; quantity: number; unitPriceVnd: number; discountVnd: number; vatRate: number; vatVnd: number; amountVnd: number }
+/** Hoá đơn gốc được điều chỉnh, thay thế hoặc huỷ */
+export interface InvoiceRef { key: string; invoiceNo: string; templateCode?: string | null; series?: string | null; issuedAt: string; lookupCode?: string | null }
+export interface InvoicePayload {
+  /** Khoá chống trùng (VNPT gọi là Fkey): gửi lại cùng khoá không tạo hoá đơn thứ hai */
+  key: string;
+  templateCode?: string | null; series?: string | null; issueDate: string;
+  seller?: { name?: string | null; taxCode?: string | null; address?: string | null };
+  buyer: InvoiceBuyer; lines: InvoiceLine[];
+  subtotalVnd: number; discountVnd: number; vatVnd: number; totalVnd: number;
+  paymentMethod?: string; orderCode?: string;
+  /** Có khi điều chỉnh, thay thế */
+  original?: InvoiceRef; reason?: string | null;
+}
+export interface InvoiceResult { invoiceNo: string; templateCode?: string | null; series?: string | null; lookupCode?: string | null; taxAuthorityCode?: string | null; pdfUrl?: string | null; issuedAt: string }
+export interface InvoiceProvider extends Adapter {
+  readonly kind: 'invoice';
+  /** Phát hành hoá đơn gốc. Phải an toàn khi gọi lại cùng `key` (trả hoá đơn đã có). */
+  issue(ctx: AdapterContext, p: InvoicePayload): Promise<InvoiceResult>;
+  /** Phát hành hoá đơn điều chỉnh (p.original bắt buộc) */
+  adjust(ctx: AdapterContext, p: InvoicePayload): Promise<InvoiceResult>;
+  /** Phát hành hoá đơn thay thế (p.original bắt buộc) */
+  replace(ctx: AdapterContext, p: InvoicePayload): Promise<InvoiceResult>;
+  /** Huỷ hoá đơn đã phát hành */
+  cancel(ctx: AdapterContext, p: { original: InvoiceRef; reason: string }): Promise<void>;
+  /** Tra hoá đơn theo khoá: dùng khi lần gọi trước không rõ kết quả (mất mạng giữa chừng) */
+  find(ctx: AdapterContext, key: string): Promise<InvoiceResult | null>;
+}
+
+export type AnyProvider = MessagingProvider | VoiceProvider | SmsProvider | EmailProvider | PaymentProvider | InvoiceProvider | CommerceProvider;

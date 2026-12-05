@@ -4,6 +4,8 @@ import { CheckCircleFilled, HomeOutlined, MedicineBoxOutlined, ShopOutlined, Ski
 import { api, call, switchTenant } from '../api'
 import { PageTitle } from '../components/common'
 import { useLoad } from '../useLoad'
+import { useAuth } from '../auth'
+import { lacksName } from '../components/NamePrompt'
 
 type Industry = { key: string; name: string; description: string; version: number }
 const ICON: Record<string, ReactNode> = { spa: <SkinOutlined />, real_estate: <HomeOutlined />, retail: <ShopOutlined />, furniture: <TableOutlined />, clinic: <MedicineBoxOutlined /> }
@@ -17,10 +19,11 @@ export default function NewStore() {
   const [industry, setIndustry] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
+  const { me } = useAuth()
   const create = async () => {
     const v = await form.validateFields()
     setBusy(true)
-    const r = await call(api.post('/auth/signup', { name: v.name, phone: v.phone || null, industry: industry === 'other' ? 'retail' : industry, withSample: !!v.withSample }), 'Đã tạo cửa hàng')
+    const r = await call(api.post('/auth/signup', { name: v.name, ownerName: v.ownerName.trim(), phone: v.phone || null, industry: industry === 'other' ? 'retail' : industry, withSample: !!v.withSample }), 'Đã tạo cửa hàng')
     setBusy(false)
     // Vào cửa hàng mới, tải lại từ trang chủ để không còn dữ liệu của cửa hàng cũ
     if (r?.tenant?.id) { switchTenant(r.tenant.id); window.location.href = '/' }
@@ -48,7 +51,8 @@ export default function NewStore() {
       </div>
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Ngành chọn rồi không đổi được. Mọi cấu hình của ngành chỉ là điểm khởi đầu, cửa hàng sửa thoải mái sau khi tạo." />
       <Card size="small">
-        <Form form={form} layout="vertical" style={{ maxWidth: 480 }}>
+        <Form form={form} layout="vertical" style={{ maxWidth: 480 }} initialValues={{ ownerName: me && !lacksName(me.full_name, me.email) ? me.full_name : '' }}>
+          <Form.Item name="ownerName" label="Tên của bạn" extra="Hiện trên công việc, đơn hàng và tin nhắn của cửa hàng mới" rules={[{ required: true, min: 2, message: 'Nhập tên từ 2 ký tự' }]}><Input maxLength={120} /></Form.Item>
           <Form.Item name="name" label="Tên cửa hàng" rules={[{ required: true, min: 2, message: 'Nhập tên từ 2 ký tự' }]}><Input maxLength={80} /></Form.Item>
           <Form.Item name="phone" label="Số điện thoại"><Input maxLength={20} /></Form.Item>
           <Form.Item name="withSample" valuePropName="checked" initialValue={true}

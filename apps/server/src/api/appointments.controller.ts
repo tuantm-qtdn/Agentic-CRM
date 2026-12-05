@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Patch, 
 import type { Principal } from '@crm/auth';
 import { withTenant, type Db } from '@crm/db';
 import {
+  businessHours,
   AppointmentInput, AppointmentStatusInput, contactAppointments, contactInScope, createAppointment, disableIcal, getAppointment, getNotificationPrefs, getWorkSettings,
   icalFeed, listAppointments, listCustomerNotifications, notFound, NotificationPrefs, RescheduleInput, rotateIcalToken, saveNotificationPrefs, saveWorkSettings,
   setAppointmentStatus, updateAppointment, WorkSettings,
@@ -60,9 +61,9 @@ export class AppointmentsController extends TenantController {
   }
 
   @Get('work-settings') @RequirePermission('task:read')
-  @ApiDoc({ summary: 'Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng', response: WorkSettings })
+  @ApiDoc({ summary: 'Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa (để vẽ khung lịch)', response: WorkSettings.extend({ businessHours: z.record(z.string(), z.tuple([z.string(), z.string()])) }) })
   settings(@Auth() p: Principal) {
-    return this.tx(p, (tx) => getWorkSettings(tx));
+    return this.tx(p, async (tx) => ({ ...(await getWorkSettings(tx)), businessHours: await businessHours(tx) }));
   }
 
   @Put('work-settings') @RequirePermission('settings:manage')

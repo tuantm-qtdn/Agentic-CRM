@@ -798,6 +798,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/me/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Đặt tên hiển thị của chính mình */
+        put: operations["auth_myName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me/ui-prefs": {
         parameters: {
             query?: never;
@@ -2912,6 +2929,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách hoá đơn (lọc trạng thái, loại, tháng, chi nhánh; tìm theo số hoá đơn, mã đơn, người mua, mã số thuế)
+         * @description Quyền cần có: `invoice:view`
+         */
+        get: operations["invoices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết hoá đơn (kèm hoá đơn gốc, điều chỉnh, thay thế)
+         * @description Quyền cần có: `invoice:view`
+         */
+        get: operations["invoices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/{id}/buyer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa thông tin người mua trên nháp (không sửa được giá, số lượng)
+         * @description Quyền cần có: `invoice:issue`
+         */
+        put: operations["invoices_buyer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Huỷ nháp, hoặc huỷ hoá đơn đã phát hành ở nhà cung cấp
+         * @description Quyền cần có: `invoice:issue`
+         */
+        post: operations["invoices_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Phát hành (hoặc thử lại khi lỗi). Bấm nhiều lần vẫn chỉ một hoá đơn; phát hành xong gửi email cho người mua
+         * @description Quyền cần có: `invoice:issue`
+         */
+        post: operations["invoices_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/{id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lập nháp hoá đơn thay thế cho hoá đơn đã phát hành (sai thông tin người mua)
+         * @description Quyền cần có: `invoice:issue`
+         */
+        post: operations["invoices_replace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/export.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xuất danh sách hoá đơn ra Excel (theo bộ lọc)
+         * @description Quyền cần có: `invoice:view`
+         */
+        get: operations["invoices_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Đơn đã thu đủ chưa xuất hoá đơn
+         * @description Quyền cần có: `invoice:view`
+         */
+        get: operations["invoices_missing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cài đặt hoá đơn điện tử và nhà cung cấp đang dùng (giả lập hay thật)
+         * @description Quyền cần có: `invoice:view`
+         */
+        get: operations["invoices_settings"];
+        /**
+         * Lưu cài đặt hoá đơn: bật, cách xuất (nháp/tự phát hành), mẫu số, ký hiệu, mã số thuế người bán
+         * @description Quyền cần có: `settings:manage`
+         */
+        put: operations["invoices_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Số hoá đơn theo trạng thái trong tháng, số đơn đã thu đủ chưa có hoá đơn
+         * @description Quyền cần có: `invoice:view`
+         */
+        get: operations["invoices_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge": {
         parameters: {
             query?: never;
@@ -3160,6 +3381,207 @@ export interface paths {
          * @description Quyền cần có: `lead:read`
          */
         get: operations["sales_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shop sàn đã kết nối (kho sàn, người phụ trách, số đơn cần khớp sản phẩm)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["marketplaces_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Ngắt kết nối shop (giữ đơn đã về)
+         * @description Quyền cần có: `integration:configure`
+         */
+        delete: operations["marketplaces_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Chọn kho sàn (chi nhánh), người phụ trách đơn sàn, bật đẩy tồn kho
+         * @description Quyền cần có: `integration:configure`
+         */
+        patch: operations["marketplaces_update"];
+        trace?: never;
+    };
+    "/api/v1/marketplaces/{id}/mock-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shop giả lập: tạo một đơn sàn giả và nhận như webhook
+         * @description Quyền cần có: `order:write`
+         */
+        post: operations["marketplaces_mockOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kéo bù đơn đổi trong 1 giờ qua và lấy lại danh sách sản phẩm sàn
+         * @description Quyền cần có: `order:write`
+         */
+        post: operations["marketplaces_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/connect/{adapter}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * URL uỷ quyền shop Shopee/TikTok Shop (cần nhập app đối tác ở trang Tích hợp trước)
+         * @description Quyền cần có: `integration:configure`
+         */
+        get: operations["marketplaces_connect"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sản phẩm sàn và sản phẩm CRM đã khớp
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["marketplaces_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Chọn tay sản phẩm CRM cho sản phẩm sàn; đơn đang chờ khớp được xử lý lại
+         * @description Quyền cần có: `product:manage`
+         */
+        patch: operations["marketplaces_match"];
+        trace?: never;
+    };
+    "/api/v1/marketplaces/mock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bật shop sàn giả lập (để thử luồng đơn sàn khi chưa có app đối tác)
+         * @description Quyền cần có: `integration:configure`
+         */
+        post: operations["marketplaces_connectMock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/oauth/{adapter}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** callback */
+        get: operations["marketplaceOAuth_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Đơn sàn đã nhận (lọc shop, cần khớp sản phẩm, trạng thái sàn)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["marketplaces_orders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3492,6 +3914,30 @@ export interface paths {
          * @description Quyền cần có: `order:write`
          */
         post: operations["orders_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Đơn đã có hoá đơn chưa; người có quyền xem hoá đơn thấy thêm danh sách hoá đơn
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["invoices_forOrder"];
+        put?: never;
+        /**
+         * Tạo nháp hoá đơn cho đơn đã thu đủ (đã có thì trả hoá đơn đang có)
+         * @description Quyền cần có: `invoice:issue`
+         */
+        post: operations["invoices_draft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5668,7 +6114,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng
+         * Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa (để vẽ khung lịch)
          * @description Quyền cần có: `task:read`
          */
         get: operations["appointments_settings"];
@@ -7153,7 +7599,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    metric: "revenue" | "orders" | "avg_order" | "new_contacts" | "new_leads" | "won_deals" | "tickets" | "debt";
+                    metric: "revenue" | "orders" | "avg_order" | "new_contacts" | "new_leads" | "won_deals" | "tickets" | "invoices" | "debt";
                     /**
                      * @default this_month
                      * @enum {string}
@@ -7708,6 +8154,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    auth_myName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fullName: string;
+                };
+            };
+        };
         responses: {
             /** @description Thành công */
             200: {
@@ -9110,7 +9589,7 @@ export interface operations {
                     /** @enum {string} */
                     gender?: "male" | "female" | "other";
                     /** @enum {string} */
-                    source?: "manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store";
+                    source?: "manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store" | "shopee" | "tiktok_shop";
                     /** Format: uuid */
                     companyId?: string;
                 };
@@ -9187,7 +9666,7 @@ export interface operations {
                     address?: string | null;
                     birthday?: string | null;
                     gender?: ("male" | "female" | "other") | null;
-                    source?: ("manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store") | null;
+                    source?: ("manual" | "import" | "zalo" | "messenger" | "webchat" | "instagram" | "whatsapp" | "telegram" | "phone" | "email" | "web_form" | "api" | "referral" | "store" | "shopee" | "tiktok_shop") | null;
                     companyId?: string | null;
                 };
             };
@@ -11959,6 +12438,386 @@ export interface operations {
             };
         };
     };
+    invoices_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                status?: "draft" | "issuing" | "issued" | "failed" | "cancelled" | "adjusted" | "replaced";
+                kind?: "original" | "adjustment" | "replacement";
+                month?: string;
+                branchId?: string;
+                orderId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_buyer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    type: "company" | "person";
+                    name: string;
+                    companyName?: string | null;
+                    taxCode?: string | null;
+                    address?: string | null;
+                    email?: string | null;
+                    idNumber?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_replace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_export: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                status?: "draft" | "issuing" | "issued" | "failed" | "cancelled" | "adjusted" | "replaced";
+                kind?: "original" | "adjustment" | "replacement";
+                month?: string;
+                branchId?: string;
+                orderId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_missing: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default false */
+                    enabled?: boolean;
+                    /**
+                     * @default draft
+                     * @enum {string}
+                     */
+                    mode?: "draft" | "auto";
+                    templateCode?: string | null;
+                    series?: string | null;
+                    sellerName?: string | null;
+                    sellerTaxCode?: string | null;
+                    sellerAddress?: string | null;
+                    /** @default {} */
+                    branchSeries?: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_stats: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     agents_knowledge: {
         parameters: {
             query?: {
@@ -12564,6 +13423,367 @@ export interface operations {
             };
         };
     };
+    marketplaces_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    branchId?: string | null;
+                    ownerId?: string | null;
+                    pushStock?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_mockOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    unmatched?: boolean;
+                    /** @enum {string} */
+                    status?: "pending" | "confirmed" | "shipping" | "completed" | "cancelled" | "returned";
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_items: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                shopId?: string;
+                unmatched?: "1" | "true";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    productId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_connectMock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    platform: "shopee" | "tiktok_shop";
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaceOAuth_callback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_orders: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                sort?: string;
+                q?: string;
+                shopId?: string;
+                needsMatching?: "1" | "true";
+                status?: "pending" | "confirmed" | "shipping" | "completed" | "cancelled" | "returned";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     calls_myExtension: {
         parameters: {
             query?: never;
@@ -12928,7 +14148,7 @@ export interface operations {
                 status?: string;
                 paymentStatus?: "unpaid" | "partial" | "paid" | "overpaid" | "due";
                 contactId?: string;
-                source?: "manual" | "chat" | "lead" | "deal" | "quote" | "api";
+                source?: "manual" | "chat" | "lead" | "deal" | "quote" | "api" | "shopee" | "tiktok_shop";
                 owner?: string;
                 branchId?: string;
                 from?: string;
@@ -13238,6 +14458,64 @@ export interface operations {
         };
     };
     orders_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_forOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    invoices_draft: {
         parameters: {
             query?: never;
             header?: never;
@@ -17663,7 +18941,7 @@ export interface operations {
                      * @default manual
                      * @enum {string}
                      */
-                    channel?: "manual" | "chat" | "phone" | "email" | "sms" | "web";
+                    channel?: "manual" | "chat" | "phone" | "email" | "sms" | "web" | "marketplace";
                     /** @default [] */
                     tags?: string[];
                 };
@@ -18371,6 +19649,12 @@ export interface operations {
                             /** @default 7 */
                             hour: number;
                         };
+                        businessHours: {
+                            [key: string]: [
+                                string,
+                                string
+                            ];
+                        };
                     };
                 };
             };
@@ -18688,7 +19972,7 @@ export interface operations {
                     description?: string;
                     templateKey?: string;
                     /** @enum {string} */
-                    triggerKind?: "contact.created" | "contact.tag_added" | "lead.created" | "deal.stage_changed" | "order.created" | "order.paid" | "message.received" | "schedule" | "manual" | "webhook";
+                    triggerKind?: "contact.created" | "contact.tag_added" | "lead.created" | "deal.stage_changed" | "order.created" | "order.paid" | "invoice.issued" | "message.received" | "schedule" | "manual" | "webhook";
                     definition?: {
                         nodes: {
                             id: string;

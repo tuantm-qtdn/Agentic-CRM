@@ -4,6 +4,7 @@ import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
 import { fireDueSchedules } from './workflow';
+import { sweepAllMarketplaces } from './marketplace-sync';
 
 /**
  * Việc định kỳ (một bản chạy duy nhất nhờ pg advisory lock, có thể chạy nhiều replica để HA):
@@ -27,6 +28,7 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
   let scannedDay = '';
   let remindedDay = '';
   let digestDay = '';
+  let lastMarketplacePull = 0;
   return loop('scheduler', log, async () => {
     await db.transaction().execute(async (tx) => {
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424242) as ok`.execute(tx);
@@ -82,6 +84,14 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
       const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424253) as ok`.execute(tx);
       if (lock.rows[0]?.ok) await sweepAllStaleCalls(db, log);
     });
+    // M12b: kéo bù đơn sàn mỗi 15 phút
+    if (Date.now() - lastMarketplacePull >= 15 * 60_000) {
+      lastMarketplacePull = Date.now();
+      await db.transaction().execute(async (tx) => {
+        const lock = await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(424254) as ok`.execute(tx);
+        if (lock.rows[0]?.ok) await sweepAllMarketplaces(db, log);
+      });
+    }
     const now = vnNow();
     // A3 nhắc việc: một lần mỗi ngày từ 8 giờ (quét lại cũng không tạo trùng việc)
     if (now.hour >= REMINDER_HOUR && remindedDay !== now.day) {

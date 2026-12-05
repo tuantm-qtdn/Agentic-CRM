@@ -12,7 +12,7 @@ import { normalizeVnPhone, removeVietnameseTones } from './phone';
 import { getSegment, SegmentFilter, segmentWhere } from './segments';
 
 /** Nguồn khách: kênh tạo hồ sơ hoặc nhân viên nhập tay. */
-export const CONTACT_SOURCES = ['manual', 'import', 'zalo', 'messenger', 'webchat', 'instagram', 'whatsapp', 'telegram', 'phone', 'email', 'web_form', 'api', 'referral', 'store'] as const;
+export const CONTACT_SOURCES = ['manual', 'import', 'zalo', 'messenger', 'webchat', 'instagram', 'whatsapp', 'telegram', 'phone', 'email', 'web_form', 'api', 'referral', 'store', 'shopee', 'tiktok_shop'] as const;
 const Gender = z.enum(['male', 'female', 'other']);
 const Birthday = z.string().date('Ngày sinh dạng YYYY-MM-DD').refine((d) => d >= '1900-01-01' && d <= new Date().toISOString().slice(0, 10), 'Ngày sinh không hợp lệ');
 
@@ -60,13 +60,24 @@ export async function addIdentity(tx: Tx, tenantId: string, contactId: string, k
     .onConflict((oc) => oc.columns(['tenant_id', 'kind', 'value']).doNothing()).execute();
 }
 
+const KIND_LABEL: Record<string, string> = { zalo: 'Zalo', zalo_oa: 'Zalo', messenger: 'Messenger', facebook: 'Facebook', instagram: 'Instagram', whatsapp: 'WhatsApp', telegram: 'Telegram', tiktok: 'TikTok', email: 'email', web: 'web', webchat: 'web' };
+/** SĐT dạng dễ đọc: 0912 345 678 */
+export const prettyPhone = (p: string) => (/^0\d{9}$/.test(p) ? `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}` : p);
+/** Tên tạm cho khách chưa rõ tên (K8): "Khách 0912 345 678" với SĐT, "Khách Zalo …1234" với kênh nhắn tin */
+export function autoContactName(kind: string, value: string) {
+  if (kind === 'phone') return `Khách ${prettyPhone(value)}`;
+  if (kind === 'email') return `Khách ${value}`;
+  return `Khách ${KIND_LABEL[kind] ?? kind} …${value.slice(-4)}`;
+}
+
 /** Tìm khách theo định danh kênh (Zalo ID, PSID, SĐT...), chưa có thì tạo mới. */
 export async function findOrCreateByIdentity(tx: Tx, tenantId: string, kind: string, value: string, displayName: string | undefined, actor: Actor) {
   const found = await tx.selectFrom('contact_identities').select('contact_id')
     .where('kind', '=', kind).where('value', '=', value).executeTakeFirst();
   if (found) return { contactId: found.contact_id, created: false };
   const source = (CONTACT_SOURCES as readonly string[]).includes(kind) ? kind as (typeof CONTACT_SOURCES)[number] : undefined;
-  const c = await createContact(tx, tenantId, { fullName: displayName ?? `Khách ${kind} ${value.slice(-4)}`, source }, actor);
+  const name = displayName?.trim() || autoContactName(kind, value);
+  const c = await createContact(tx, tenantId, { fullName: name, source, ...(kind === 'phone' && { phone: value }) }, actor);
   await addIdentity(tx, tenantId, c.id, kind, value);
   return { contactId: c.id, created: true };
 }

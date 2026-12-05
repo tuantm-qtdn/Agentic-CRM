@@ -15,6 +15,8 @@ import { startInboundMedia } from './inbound-media';
 import { startCustomerNotify } from './customer-notify';
 import { startSmsSender } from './sms-sender';
 import { startEmailSender } from './email-sender';
+import { startMarketplaceSync } from './marketplace-sync';
+import { startInvoiceIssuer } from './invoice-issuer';
 import type { WorkerDeps } from './deps';
 import { startWorkflowRunner, startWorkflowTriggers } from './workflow';
 
@@ -24,7 +26,7 @@ export type Role = 'relay' | 'sender' | 'agent' | 'scheduler' | 'workflow';
 export async function startRoles(roles: Role[], base: { db: Db; bus: EventBus; log: Logger; fileStore?: FileStore }) {
   const d: WorkerDeps = { ...base, integrations: createDefaultRegistry(), llm: chatGatewayFromEnv(process.env, { mockScript: salesDemoScript }) };
   const stops: (() => Promise<void>)[] = [];
-  if (roles.includes('sender')) { await startSender(d); await startCustomerNotify(d); await startSmsSender(d); await startEmailSender(d); await startInboundMedia(d); }
+  if (roles.includes('sender')) { await startSender(d); await startCustomerNotify(d); await startSmsSender(d); await startEmailSender(d); await startInvoiceIssuer(d); await startMarketplaceSync(d); await startInboundMedia(d); }
   if (roles.includes('agent')) { await startSalesAgent(d); await startLeadScoringAgent(d); await startInboxAssist(d); }
   if (roles.includes('workflow')) { await startWorkflowTriggers(d); stops.push(startWorkflowRunner(d).stop); }
   if (roles.includes('relay')) stops.push(startOutboxRelay(d).stop);

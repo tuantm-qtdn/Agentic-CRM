@@ -18,6 +18,7 @@ export const METRICS = {
   new_leads: { label: 'Lead mới', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'source'] },
   won_deals: { label: 'Giá trị cơ hội thắng', unit: 'vnd', dims: ['day', 'week', 'month', 'staff'] },
   tickets: { label: 'Ticket CSKH', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'kind'] },
+  invoices: { label: 'Hoá đơn đã phát hành', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'branch'] },
   debt: { label: 'Công nợ phải thu', unit: 'vnd', dims: ['staff', 'customer'] },
 } as const;
 export type Metric = keyof typeof METRICS;
@@ -148,6 +149,12 @@ async function measure(tx: Tx, plan: QueryPlan, range: { start: Date; end: Date 
       q = tx.selectFrom('tickets').innerJoin('contacts', 'contacts.id', 'tickets.contact_id').where(contactScope(access)).where(inRange('tickets.created_at'));
       value = sql<string>`count(*)`; timeCol = 'tickets.created_at'; staffCol = 'tickets.assignee_id';
       break;
+    case 'invoices':
+      // Hoá đơn gốc đã phát hành (kể cả đã điều chỉnh, thay thế sau đó), theo ngày phát hành
+      q = tx.selectFrom('invoices').innerJoin('orders', 'orders.id', 'invoices.order_id').innerJoin('contacts', 'contacts.id', 'invoices.contact_id').where(contactScope(access))
+        .where('invoices.kind', '=', 'original').where('invoices.status', 'in', ['issued', 'adjusted', 'replaced']).where(inRange('invoices.issued_at'));
+      value = sql<string>`count(*)`; timeCol = 'invoices.issued_at'; staffCol = 'invoices.issued_by';
+      break;
   }
 
   const totalRow = await (dim === 'product' && plan.metric !== 'orders'
@@ -232,6 +239,7 @@ export function parseQuestion(text: string, now = new Date()): QueryPlan | null 
   let groupBy: Dimension = 'none';
   if (has(t, /\b(cong no|no phai thu|chua thanh toan|con no|khach no|dang no|no nhieu|no bao nhieu)\b/)) metric = 'debt';
   else if (has(t, /\b(ticket|khieu nai|phan nan|doi tra|cskh)\b/)) metric = 'tickets';
+  else if (has(t, /\b(hoa don|xuat hoa don|hd dien tu)\b/)) metric = 'invoices';
   else if (has(t, /\b(gia tri (don )?trung binh|trung binh moi don|aov)\b/)) metric = 'avg_order';
   else if (has(t, /\b(lead|khach tiem nang)\b/)) metric = 'new_leads';
   else if (has(t, /\b(co hoi|deal)\b/) && has(t, /\b(thang|chot|won|thanh cong)\b/)) metric = 'won_deals';

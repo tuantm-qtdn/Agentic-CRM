@@ -50,6 +50,7 @@ type Card = {
   phone: string; contact: null | { id: string; full_name: string; phone: string | null; email: string | null; tags: string[]; summary: string | null; owner_name: string | null }
   deals?: { id: string; title: string; amount_vnd: string }[]; orders?: { id: string; code: string; total_vnd: string; status: string; created_at: string }[]
   tasks?: { id: string; title: string; due_at: string | null }[]; lastCalls?: Call[]; debtVnd?: number
+  appointments?: { id: string; title: string; starts_at: string; status: string; staff_name: string | null }[]
 }
 
 /**
@@ -123,6 +124,7 @@ function PopupBody({ c, mock, onClose, onChanged }: { c: Call; mock: boolean; on
           {!!data?.debtVnd && <div className="call-debt">Còn nợ {vnd(data.debtVnd)}</div>}
           {!!data?.orders?.length && <div className="call-sec"><b>Đơn gần đây</b>{data.orders.map((o) => <div key={o.id}><Link to={`/orders?open=${o.id}`}>{o.code}</Link> · {vnd(o.total_vnd)}</div>)}</div>}
           {!!data?.deals?.length && <div className="call-sec"><b>Cơ hội đang mở</b>{data.deals.map((x) => <div key={x.id}>{x.title} · {vnd(x.amount_vnd)}</div>)}</div>}
+          {!!data?.appointments?.length && <div className="call-sec call-appts"><b>Lịch hẹn sắp tới</b>{data.appointments.map((a) => <div key={a.id}>{dt(a.starts_at)} · {a.title}{a.staff_name && <small> · {a.staff_name}</small>}</div>)}</div>}
           {!!data?.tasks?.length && <div className="call-sec"><b>Việc đang mở</b>{data.tasks.map((t) => <div key={t.id}>{t.title}{t.due_at && <small> · hạn {dt(t.due_at)}</small>}</div>)}</div>}
           {!!data?.lastCalls?.filter((x) => x.id !== c.id).length && <div className="call-sec"><b>Lần gọi trước</b>{data.lastCalls.filter((x) => x.id !== c.id).slice(0, 2).map((x) => <div key={x.id}>{dt(x.started_at)} · {DIRECTION[x.direction]} · {CALL_STATUS[x.status]?.[0]}{x.note && ` · ${x.note}`}</div>)}</div>}
         </> : data ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Số chưa có trong danh bạ khách" /> : null}
