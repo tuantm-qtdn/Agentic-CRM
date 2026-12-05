@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Checkbox, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Radio, Select, Space, Spin, Switch, Tag, Tooltip } from 'antd'
+import { App, Button, Checkbox, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Radio, Select, Space, Spin, Switch, Tag, Tooltip } from 'antd'
 import { CheckOutlined, CloseOutlined, PlayCircleOutlined, RollbackOutlined, SyncOutlined, UserAddOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import dayjs from 'dayjs'
@@ -107,16 +107,32 @@ export function TaskCreateDrawer({ open, onClose, onDone, contactId, meta }: {
   )
 }
 
+export type Suggestion = { reason: string; input: Record<string, unknown> & { title: string; dueAt?: string | null } } | null
+
+/** Gợi ý việc tiếp theo sau khi xong: hỏi nhân viên có tạo không (không tự tạo). */
+export function useOfferNext() {
+  const { modal } = App.useApp()
+  return (s: Suggestion | undefined, onCreated?: () => void) => {
+    if (!s) return
+    modal.confirm({
+      title: 'Gợi ý việc tiếp theo', okText: 'Tạo việc', cancelText: 'Bỏ qua', className: 'next-task-modal',
+      content: <div><div><b>{s.input.title}</b></div>{s.input.dueAt && <div>Hạn {dt(s.input.dueAt)}</div>}<div style={{ color: 'var(--muted)' }}>Vì: {s.reason}</div></div>,
+      onOk: () => call(api.post('/tasks', s.input), 'Đã tạo việc tiếp theo').then(() => onCreated?.()),
+    })
+  }
+}
+
 /** Hộp chọn kết quả khi xong (T04) hoặc lý do khi hủy. */
 function CloseTaskModal({ task, mode, onClose, onDone }: { task: Task; mode: 'done' | 'cancelled' | null; onClose: () => void; onDone: () => void }) {
   const [form] = Form.useForm()
+  const offer = useOfferNext()
   const outcomes = task.type_outcomes ?? []
   const submit = async () => {
     let v: any
     try { v = await form.validateFields() } catch { return } // lỗi nhập đã hiện dưới ô
     const r = await call(api.post(`/tasks/${task.id}/status`, mode === 'done' ? { status: 'done', outcome: v.outcome ?? null, note: v.note || null } : { status: 'cancelled', reason: v.reason }),
       mode === 'done' ? 'Đã xong việc' : 'Đã hủy việc')
-    if (r) { onClose(); onDone() }
+    if (r) { onClose(); onDone(); offer((r as any).suggestion, onDone) }
   }
   return (
     <Modal open={!!mode} title={mode === 'done' ? `Xong: ${task.title}` : `Hủy: ${task.title}`} okText={mode === 'done' ? 'Xong' : 'Hủy việc'} cancelText="Đóng"
@@ -135,9 +151,10 @@ function CloseTaskModal({ task, mode, onClose, onDone }: { task: Task; mode: 'do
 /** Nút Xong nhanh: loại việc có kết quả thì mở hộp chọn kết quả. */
 export function DoneButton({ task, onDone, size = 'small' }: { task: Task; onDone: () => void; size?: 'small' | 'middle' }) {
   const [mode, setMode] = useState<'done' | null>(null)
+  const offer = useOfferNext()
   const done = () => {
     if (task.type_outcomes?.length) return setMode('done')
-    void call(api.post(`/tasks/${task.id}/status`, { status: 'done' }), 'Đã xong việc').then((r) => r && onDone())
+    void call(api.post(`/tasks/${task.id}/status`, { status: 'done' }), 'Đã xong việc').then((r) => { if (r) { onDone(); offer((r as any).suggestion, onDone) } })
   }
   return <>
     <Tooltip title="Đánh dấu xong"><Button size={size} className="task-done-btn" shape="circle" icon={<CheckOutlined />} onClick={done} /></Tooltip>
@@ -153,7 +170,8 @@ export function TaskDetailDrawer({ id, onClose, onChanged, meta }: { id: string 
   const edit = can(me, 'task:write') && !!t && isActive(t)
   const changed = () => { void reload(); onChanged() }
   const patch = (body: Record<string, unknown>, msg: string) => call(api.patch(`/tasks/${t!.id}`, body), msg).then((r) => r && changed())
-  const status = (s: string, msg: string) => call(api.post(`/tasks/${t!.id}/status`, { status: s }), msg).then((r) => r && changed())
+  const offer = useOfferNext()
+  const status = (s: string, msg: string) => call(api.post(`/tasks/${t!.id}/status`, { status: s }), msg).then((r) => { if (r) { changed(); offer((r as any).suggestion, onChanged) } })
   const ref = t?.ref_type && t.ref_id ? REF_LINK[t.ref_type]?.(t.ref_id) : undefined
   return (
     <Drawer open={!!id} onClose={onClose} size={520} title={t?.title ?? 'Công việc'} destroyOnHidden

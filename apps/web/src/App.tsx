@@ -41,6 +41,7 @@ const QuotePrint = lazy(() => import('./pages/orders/PrintDoc').then((m) => ({ d
 const Products = lazy(() => import('./pages/Products'))
 const Tasks = lazy(() => import('./pages/Tasks'))
 const CalendarPage = lazy(() => import('./pages/Calendar'))
+const TaskReport = lazy(() => import('./pages/tasks/TaskReport'))
 const Agents = lazy(() => import('./pages/ai/Agents'))
 const Approvals = lazy(() => import('./pages/ai/Approvals'))
 const Runs = lazy(() => import('./pages/ai/Runs'))
@@ -356,6 +357,7 @@ export default function App() {
               <Route path="/payments" element={<Payments />} />
               <Route path="/products" element={<Products />} />
               <Route path="/tasks" element={<Tasks />} />
+              <Route path="/tasks/report" element={<TaskReport />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/ai" element={<Navigate replace to="/ai/agents" />} />
               <Route path="/ai/agents" element={<Agents />} />

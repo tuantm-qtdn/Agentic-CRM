@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Badge, Button, Card, Empty, Input, Segmented, Select, Space, Tag } from 'antd'
-import { PlusOutlined, SettingOutlined, UserAddOutlined } from '@ant-design/icons'
+import { BarChartOutlined, PlusOutlined, RobotOutlined, SettingOutlined, UserAddOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
@@ -8,6 +8,7 @@ import { PageTitle } from '../components/common'
 import { ListPage, useServerList, type ListColumn } from '../templates'
 import { dt, StatusTag, TASK_PRIORITY, TASK_STATUS } from '../format'
 import { useLoad } from '../useLoad'
+import { message } from '../feedback'
 import { DoneButton, DueText, isActive, SOURCE_LABEL, TaskCreateDrawer, TaskDetailDrawer, TypeTag, useTaskMeta, type Task } from './tasks/shared'
 
 type Mine = { overdue: Task[]; today: Task[]; upcoming: Task[]; queue: Task[]; doneToday: number }
@@ -27,6 +28,7 @@ export default function Tasks() {
   const switcher = <Segmented value={view} onChange={(v) => setSp(v === 'all' ? { view: 'all' } : {}, { replace: true })}
     options={[{ value: 'mine', label: 'Việc của tôi' }, { value: 'all', label: 'Tất cả' }]} />
   const actions = <>
+    <Link to="/tasks/report"><Button icon={<BarChartOutlined />}>Báo cáo</Button></Link>
     {can(me, 'settings:manage') && <Link to="/admin/task-types"><Button icon={<SettingOutlined />}>Loại việc</Button></Link>}
     {edit && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm việc</Button>}
   </>
@@ -64,6 +66,7 @@ function MyTasks({ header, onOpen, edit }: { header: ReactNode; onOpen: (id: str
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
       {edit && <Input className="task-quick-add" value={title} onChange={(e) => setTitle(e.target.value)} onPressEnter={quickAdd} maxLength={200}
         placeholder="Thêm nhanh việc cho hôm nay rồi nhấn Enter" prefix={<PlusOutlined />} style={{ marginBottom: 12 }} />}
+      {edit && <AiTaskInput onDone={reload} />}
       {data && <div style={{ color: 'var(--muted)', marginBottom: 8 }}>Hôm nay đã xong {data.doneToday} việc</div>}
       {section('overdue', 'Quá hạn', data?.overdue, 'err')}
       {section('today', 'Hôm nay', data?.today)}
@@ -71,6 +74,24 @@ function MyTasks({ header, onOpen, edit }: { header: ReactNode; onOpen: (id: str
       {!!data?.queue.length && section('queue', 'Chờ nhận trong nhóm', data.queue)}
     </>
   )
+}
+
+/** A4: nhờ AI tạo việc bằng câu lệnh (trích việc, khách, hạn, loại, người làm). */
+function AiTaskInput({ onDone }: { onDone: () => void }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    if (text.trim().length < 3) return
+    setBusy(true)
+    const r = await call(api.post('/tasks/ai-draft', { text }))
+    setBusy(false)
+    if (!r) return
+    const notes = [r.contact ? `khách ${r.contact.fullName}` : 'chưa gắn khách', r.droppedDue ? 'hạn đã qua nên bỏ hạn' : '', r.unmatchedAssignee ? 'không rõ người được giao nên giao cho bạn' : ''].filter(Boolean)
+    message.success(`Đã tạo việc "${r.task.title}" (${notes.join(', ')})`)
+    setText(''); onDone()
+  }
+  return <Input.Search className="task-ai-input" value={text} onChange={(e) => setText(e.target.value)} onSearch={run} loading={busy} maxLength={1000}
+    enterButton={<><RobotOutlined /> Nhờ AI tạo</>} placeholder="Ví dụ: gọi lại chị Lan 3h chiều mai về báo giá sofa" style={{ marginBottom: 12 }} />
 }
 
 function TaskLine({ t, onOpen, onDone, edit, queue }: { t: Task; onOpen: (id: string) => void; onDone: () => void; edit: boolean; queue?: boolean }) {

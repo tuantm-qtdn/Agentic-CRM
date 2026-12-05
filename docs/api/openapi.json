@@ -17120,6 +17120,64 @@
         }
       }
     },
+    "/api/v1/tasks/ai-draft": {
+      "post": {
+        "operationId": "taskAi_draft",
+        "tags": [
+          "TaskAi"
+        ],
+        "summary": "Tạo việc từ câu lệnh (trợ lý AI): trích nội dung, khách, hạn, loại việc, người làm",
+        "description": "Quyền cần có: `task:write`",
+        "x-permission": "task:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 1000
+                  },
+                  "contactId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/mine": {
       "get": {
         "operationId": "tasks_mine",
@@ -17155,6 +17213,52 @@
         "summary": "Nhân viên và nhóm để giao việc",
         "description": "Quyền cần có: `task:read`",
         "x-permission": "task:read",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/report": {
+      "get": {
+        "operationId": "taskAi_report",
+        "tags": [
+          "TaskAi"
+        ],
+        "summary": "Báo cáo công việc, lịch hẹn theo người, loại việc; bảng việc đang trễ (trong phạm vi dữ liệu)",
+        "description": "Quyền cần có: `task:read`",
+        "x-permission": "task:read",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Thành công"

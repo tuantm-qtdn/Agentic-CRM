@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
 import {
-  changeTaskStatus, claimTask, contactInScope, contactTasks, createTask, createTaskType, getTask, listTasks, listTaskTypes, ListQuery, myTasks, notFound,
+  changeTaskStatus, claimTask, suggestNextTask, contactInScope, contactTasks, createTask, createTaskType, getTask, listTasks, listTaskTypes, ListQuery, myTasks, notFound,
   stopRecurrence, TaskFilter, TaskInput, TaskStatusInput, TaskTypeInput, toggleChecklistItem, updateTask, UpdateTaskInput, updateTaskType, UpdateTaskTypeInput,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, RequirePermission } from '@crm/nest-common';
@@ -85,7 +85,11 @@ export class TasksController extends TenantController {
   @Post('tasks/:id/status') @RequirePermission('task:write') @HttpCode(200)
   @ApiDoc({ summary: 'Đổi trạng thái: bắt đầu, xong (chọn kết quả), hủy (ghi lý do), mở lại', body: TaskStatusInput })
   status(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
-    return this.tx(p, (tx) => changeTaskStatus(tx, p.tenantId, uuid.parse(id), body, actorOf(p), accessOf(p)));
+    // Xong việc thì kèm gợi ý việc tiếp theo (nhân viên bấm để tạo, không tự tạo)
+    return this.tx(p, async (tx) => {
+      const t = await changeTaskStatus(tx, p.tenantId, uuid.parse(id), body, actorOf(p), accessOf(p));
+      return { ...t, suggestion: await suggestNextTask(tx, t) };
+    });
   }
 
   /** Giữ cho bản web cũ: xong không kèm kết quả. */
