@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withTenant, type Db, type Tx } from '@crm/db';
-import { applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, recordCallEvent, recordInbound, type MessageAttachment } from '@crm/domain';
+import { logWebhook, type WebhookResult, applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, recordCallEvent, recordInbound, type MessageAttachment } from '@crm/domain';
 import type { AdapterContext, AnyProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { DB, Public } from '@crm/nest-common';
@@ -34,6 +34,22 @@ export class IngestController {
     try { adapter = this.reg.get(kind, adapterId); } catch { throw new NotFoundException('Adapter không tồn tại'); }
     const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
 
+    // M12c: mọi webhook đều ghi nhật ký (kể cả sai chữ ký, lỗi), ghi riêng để lỗi xử lý không cuốn mất dòng nhật ký
+    const log = async (result: WebhookResult, e: { event?: string; error?: string; ref?: string }) => {
+      try { await withTenant(this.db, tenantId, (tx) => logWebhook(tx, tenantId, { kind, adapter: adapterId, result, ...e })); } catch { /* cửa hàng không tồn tại */ }
+    };
+    try {
+      const r = await this.handle(kind, adapter, adapterId, tenantId, raw);
+      await log(resultOf(r), { event: eventOf(kind, r), ref: refOf(r) });
+      return r;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await log(e instanceof ForbiddenException && /chữ ký|xác thực/i.test(msg) ? 'bad_signature' : 'error', { event: kind, error: msg });
+      throw e;
+    }
+  }
+
+  private handle(kind: IntegrationKind, adapter: AnyProvider, adapterId: string, tenantId: string, raw: RawWebhookInput) {
     return withTenant(this.db, tenantId, async (tx) => {
       const ctx = await contextFor(tx, tenantId, kind, adapterId);
       if (!ctx && !adapterId.startsWith('mock')) throw new ForbiddenException('Tenant chưa bật tích hợp này');
@@ -123,6 +139,24 @@ export class IngestController {
     return { received: events.length };
   }
 }
+
+/** Kết quả cho nhật ký: trùng khi có tin/sự kiện mà không có gì mới */
+function resultOf(r: unknown): WebhookResult {
+  const o = (r ?? {}) as Record<string, unknown>;
+  if (o.duplicate === true) return 'duplicate';
+  if (typeof o.received === 'number' && o.received > 0 && o.fresh === 0 && !o.seen) return 'duplicate';
+  return 'processed';
+}
+const eventOf = (kind: string, r: unknown) => {
+  const o = (r ?? {}) as Record<string, unknown>;
+  if (kind === 'messaging') return o.received ? 'message' : o.seen ? 'seen' : 'other';
+  return kind;
+};
+/** Mã tham chiếu: chỉ các con số (số tin, số sự kiện), không có nội dung hay SĐT */
+const refOf = (r: unknown) => {
+  const nums = Object.entries((r ?? {}) as Record<string, unknown>).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean');
+  return nums.length ? nums.map(([k, v]) => `${k}=${v}`).join(' ') : undefined;
+};
 
 async function contextFor(tx: Tx, tenantId: string, kind: string, adapter: string): Promise<AdapterContext | null> {
   const c = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', kind).where('adapter', '=', adapter).where('enabled', '=', true).executeTakeFirst();

@@ -4,6 +4,7 @@ import { z } from 'zod';
 z.config(z.locales.vi());
 
 export * from './errors';
+export * from './presence';
 export * from './phone';
 export * from './contacts';
 export * from './sales';
@@ -54,3 +55,5 @@ export * from './campaigns';
 export * from './surveys';
 export * from './tickets';
 export * from './analytics';
+export * from './inbound-media';
+export * from './webhook-logs';

@@ -6,6 +6,7 @@ import { sql } from '@crm/db';
 import { json } from './json';
 import { z } from 'zod';
 import { audit } from './audit';
+import { isOnDuty } from './presence';
 import { DomainError, invalid, notFound } from './errors';
 
 /** Vai trò đã áp cấu hình của tenant (vai trò hệ thống chưa sửa thì dùng mặc định). */
@@ -92,8 +93,8 @@ export async function listUsers(tx: Tx, q: { query?: string; role?: string; bran
     const like = `%${q.query.trim().toLowerCase()}%`;
     qb = qb.where((eb) => eb.or([eb(eb.fn('lower', ['full_name']), 'like', like), eb(eb.fn('lower', ['email']), 'like', like), eb('phone', 'like', like)]));
   }
-  const rows = await qb.orderBy('full_name').limit(500).execute();
-  return rows.map((u) => ({ ...u, status: displayStatus(u) }));
+  const rows = await qb.select(['presence', 'last_seen_at']).orderBy('full_name').limit(500).execute();
+  return rows.map(({ presence, last_seen_at, ...u }) => ({ ...u, status: displayStatus(u), onDuty: isOnDuty({ presence, last_seen_at }) }));
 }
 
 /**

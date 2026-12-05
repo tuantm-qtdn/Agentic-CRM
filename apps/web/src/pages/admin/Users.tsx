@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { OnDutyDot } from '../../presence'
 import { Alert, Button, Descriptions, Dropdown, Form, Input, Modal, Select, Space, Spin } from 'antd'
 import { LockOutlined, MailOutlined, MoreOutlined, PlusOutlined, UnlockOutlined, UserDeleteOutlined } from '@ant-design/icons'
 import { api, call } from '../../api'
@@ -10,6 +11,7 @@ import { USER_STATUS } from '../../permissions'
 import { useLoad } from '../../useLoad'
 
 type User = {
+  onDuty?: boolean
   id: string; email: string; full_name: string; phone: string | null; role: string; branch_id: string | null; team_id: string | null
   status: string; last_login_at: string | null; invited_at: string | null; invite_expires_at: string | null; left_at: string | null
 }
@@ -93,7 +95,7 @@ export default function Users() {
       </Space>
       <GridTable gridKey="admin-users" rowKey="id" size="small" loading={users.loading} dataSource={users.data} pagination={{ pageSize: 50, showSizeChanger: false }}
         columns={[
-          { key: 'full_name', title: 'Họ tên', dataIndex: 'full_name', render: (v, u: User) => u.status === 'left' ? v : <a onClick={() => open(u)}>{v}</a> },
+          { key: 'full_name', title: 'Họ tên', dataIndex: 'full_name', render: (v, u: User) => u.status === 'left' ? v : <Space size={6}><OnDutyDot on={u.onDuty} /><a onClick={() => open(u)}>{v}</a></Space> },
           { key: 'email', title: 'Email', dataIndex: 'email' },
           { key: 'phone', title: 'Số điện thoại', dataIndex: 'phone', width: 130 },
           { key: 'role', title: 'Vai trò', dataIndex: 'role', width: 170, render: roleName },

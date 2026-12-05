@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Alert, Button, Card, Col, Form, Input, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd'
-import { API_URL, api, call } from '../api'
+import { API_URL, api, call, errorText } from '../api'
+import { message } from '../feedback'
+import { dt } from '../format'
 import { useAuth } from '../auth'
 import { PageTitle } from '../components/common'
 import { FormDrawer } from '../templates'
@@ -10,7 +12,34 @@ import ChannelAccounts, { DIRECT_ADAPTERS, OAUTH_ADAPTERS, oauthCallback } from 
 type Field = { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; options?: { value: string; label: string }[] }
 type Adapter = { kind: string; id: string; name: string; fields: Field[] }
 type Cfg = { id: string; kind: string; adapter: string; enabled: boolean; settings: Record<string, unknown>; secret_ref: string | null; secret_hint: string | null }
-const KIND: Record<string, string> = { messaging: 'Nhắn tin (Zalo, Messenger)', voice: 'Tổng đài', sms: 'SMS Brandname', email: 'Email marketing', payment: 'Thanh toán' }
+type Status = { kind: string; adapter: string; status: string; label: string; webhooks24h: number; failed24h: number; lastCheck: { ok: boolean; detail: string; at: string } | null }
+const STATUS_COLOR: Record<string, string> = { running: 'green', mock: 'default', recent_error: 'red', token_expiring: 'orange', off: 'default' }
+const RESULT: Record<string, [string, string]> = { processed: ['Đã xử lý', 'green'], duplicate: ['Trùng', 'default'], bad_signature: ['Sai chữ ký', 'red'], error: ['Lỗi', 'red'] }
+
+/** M12c: nhật ký webhook dùng chung (30 ngày, không lưu nội dung tin hay SĐT) */
+function WebhookLogs() {
+  const [f, setF] = useState<{ result?: string; kind?: string; page: number }>({ page: 1 })
+  const { data, loading, reload } = useLoad<{ items: any[]; total: number }>('/integrations/webhook-logs', { ...f, pageSize: 20 })
+  return (
+    <Card size="small" title="Nhật ký webhook (30 ngày)" className="webhook-logs" extra={<Space>
+      <Select allowClear size="small" placeholder="Kết quả" style={{ width: 140 }} value={f.result} options={Object.entries(RESULT).map(([value, [label]]) => ({ value, label }))} onChange={(result) => setF({ ...f, result, page: 1 })} />
+      <Select allowClear size="small" placeholder="Loại" style={{ width: 140 }} value={f.kind} options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} onChange={(kind) => setF({ ...f, kind, page: 1 })} />
+      <Button size="small" onClick={() => void reload()}>Làm mới</Button>
+    </Space>}>
+      <Table size="small" rowKey="id" loading={loading} dataSource={data?.items ?? []} pagination={{ current: f.page, pageSize: 20, total: data?.total ?? 0, onChange: (page) => setF({ ...f, page }) }}
+        locale={{ emptyText: 'Chưa có webhook nào trong 30 ngày qua' }}
+        columns={[
+          { key: 'at', title: 'Thời điểm', dataIndex: 'received_at', width: 150, render: (v) => dt(v) },
+          { key: 'kind', title: 'Kênh', dataIndex: 'adapter', render: (v, r: any) => <>{KIND[r.kind] ?? r.kind} · <Typography.Text type="secondary">{v}</Typography.Text></> },
+          { key: 'event', title: 'Sự kiện', dataIndex: 'event', width: 110 },
+          { key: 'result', title: 'Kết quả', dataIndex: 'result', width: 110, render: (v) => <Tag color={RESULT[v]?.[1]}>{RESULT[v]?.[0] ?? v}</Tag> },
+          { key: 'detail', title: 'Chi tiết', render: (_, r: any) => r.error ?? <Typography.Text type="secondary">{r.ref}</Typography.Text> },
+        ]} />
+    </Card>
+  )
+}
+
+const KIND: Record<string, string> = { messaging: 'Nhắn tin (Zalo, Messenger)', invoice: 'Hoá đơn điện tử', commerce: 'Sàn TMĐT', voice: 'Tổng đài', sms: 'SMS Brandname', email: 'Email marketing', payment: 'Thanh toán' }
 
 /**
  * Integration Hub: tổng đài, SMS, email, Zalo/Messenger, thanh toán. Adapter có ô cấu hình thì chủ cửa hàng tự nhập;
@@ -23,7 +52,18 @@ export default function Integrations() {
   const [ask, setAsk] = useState<Adapter>()
   const [edit, setEdit] = useState<Adapter>()
   const [secretRef, setSecretRef] = useState('')
+  const statuses = useLoad<Status[]>('/integrations/status')
+  const [checking, setChecking] = useState<string>()
   const cfg = (a: Adapter) => configs.data?.items.find((c) => c.kind === a.kind && c.adapter === a.id)
+  const stOf = (a: Adapter) => statuses.data?.find((x) => x.kind === a.kind && x.adapter === a.id)
+  const check = async (a: Adapter) => {
+    setChecking(a.id)
+    try {
+      const r = (await api.post('/integrations/check', { kind: a.kind, adapter: a.id })).data as { ok: boolean | null; detail: string }
+      if (r.ok) message.success(r.detail); else if (r.ok === null) message.info(r.detail); else message.error(`Kiểm tra ${a.name}: ${r.detail}`)
+      void statuses.reload()
+    } catch (e) { message.error(errorText(e)) } finally { setChecking(undefined) }
+  }
   const save = (a: Adapter, enabled: boolean, extra: Record<string, unknown> = {}) =>
     call(api.put('/integrations', { kind: a.kind, adapter: a.id, enabled, settings: cfg(a)?.settings ?? {}, ...extra }), enabled ? 'Đã bật' : 'Đã tắt').then(configs.reload)
   const toggle = (a: Adapter, enabled: boolean) => {
@@ -48,9 +88,12 @@ export default function Integrations() {
             <Card size="small" title={KIND[k] ?? k}>
               <Table size="small" rowKey="id" pagination={false} showHeader={false} dataSource={adapters.data?.filter((a) => a.kind === k)} className={`integrations-${k}`}
                 columns={[
-                  { dataIndex: 'name', render: (v, a) => <>{v}{cfg(a)?.secret_hint && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Đã lưu {cfg(a)!.secret_hint}</div>}</> },
+                  { dataIndex: 'name', render: (v, a) => <>{v} {stOf(a) && stOf(a)!.status !== 'off' && <Tag color={STATUS_COLOR[stOf(a)!.status]} className="conn-status">{stOf(a)!.label}</Tag>}
+                    {cfg(a)?.secret_hint && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Đã lưu {cfg(a)!.secret_hint}</div>}
+                    {stOf(a)?.lastCheck && <div style={{ fontSize: 12, color: stOf(a)!.lastCheck!.ok ? 'var(--muted)' : '#cf1322' }}>Kiểm tra {dt(stOf(a)!.lastCheck!.at)}: {stOf(a)!.lastCheck!.detail}</div>}</> },
                   { dataIndex: 'id', width: 90, render: (v) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{v}</Typography.Text> },
-                  { width: 200, align: 'right', render: (_, a) => <Space>
+                  { width: 270, align: 'right', render: (_, a) => <Space>
+                    {(cfg(a)?.enabled || a.id.startsWith('mock')) && <Button size="small" loading={checking === a.id} onClick={() => check(a)} className="conn-check">Kiểm tra</Button>}
                     {a.fields.length > 0 && <Button size="small" onClick={() => setEdit(a)}>Cấu hình</Button>}
                     <Switch checked={!!cfg(a)?.enabled} checkedChildren="Bật" unCheckedChildren="Tắt" onChange={(v) => toggle(a, v)} aria-label={`Bật ${a.name}`} />
                   </Space> },
@@ -64,6 +107,7 @@ export default function Integrations() {
             <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Ví dụ tổng đài báo cuộc gọi nhỡ, cổng thanh toán báo tiền về, Zalo OA đẩy tin nhắn.</Typography.Paragraph>
           </Card>
         </Col>
+        <Col span={24}><WebhookLogs /></Col>
       </Row>
 
       <FormDrawer title={edit ? `Cấu hình ${edit.name}` : ''} open={!!edit} onClose={() => setEdit(undefined)} width={560} okText="Lưu và bật"

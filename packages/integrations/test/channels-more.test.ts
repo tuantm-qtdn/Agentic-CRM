@@ -138,3 +138,55 @@ describe('Telegram', () => {
     await expect(tg.connect({ ...ctx, fetch: f }, { webhookUrl: 'x' })).rejects.toThrow(/401: Unauthorized/);
   });
 });
+
+describe('M12c: tải tệp và kiểm tra kết nối', () => {
+  const binFetch = (json: unknown[], bin: Buffer) => {
+    const calls: Call[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      const next = json.shift();
+      return next === undefined ? new Response(new Uint8Array(bin), { status: 200 }) : new Response(JSON.stringify(next), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    return { f, calls };
+  };
+
+  it('Telegram: giữ file_id khi nhận ảnh, tệp; getFile rồi tải tệp', async () => {
+    const tg = new TelegramMessaging();
+    const ctx: AdapterContext = { tenantId: 't', settings: {}, secrets: { botToken: '777:AAbbcc' } };
+    const msg = { message_id: 6, date: 1733400000, chat: { id: 42, type: 'private' }, from: { id: 42, first_name: 'Minh' } };
+    const [photo] = tg.parseWebhook({ headers: {}, body: { message: { ...msg, photo: [{ file_id: 'nho' }, { file_id: 'lon' }] } } }, ctx);
+    expect(photo!.attachments).toEqual([{ type: 'image', mime: 'image/jpeg', mediaId: 'lon' }]);
+    const [doc] = tg.parseWebhook({ headers: {}, body: { message: { ...msg, document: { file_id: 'd1', file_name: 'bao-gia.pdf', mime_type: 'application/pdf' } } } }, ctx);
+    expect(doc!.attachments).toEqual([{ type: 'file', name: 'bao-gia.pdf', mime: 'application/pdf', mediaId: 'd1' }]);
+
+    const { f, calls } = binFetch([{ ok: true, result: { file_path: 'documents/file_3.pdf' } }], Buffer.from('%PDF-1.4'));
+    const file = await tg.downloadMedia({ ...ctx, fetch: f }, 'd1');
+    expect(file.data.toString()).toBe('%PDF-1.4');
+    expect(file.fileName).toBe('file_3.pdf');
+    expect(calls[1]!.url).toBe('https://api.telegram.org/file/bot777:AAbbcc/documents/file_3.pdf');
+  });
+
+  it('WhatsApp: giữ mã media; lấy URL tạm rồi tải bằng token', async () => {
+    const wa = new WhatsAppMessaging();
+    const body = { object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: {
+      metadata: { phone_number_id: 'p1' }, messages: [{ from: '84901', id: 'w1', timestamp: '1733400000', type: 'image', image: { id: 'mid-1', mime_type: 'image/jpeg' } }],
+    } }] }] };
+    const [m] = wa.parseWebhook({ headers: {}, body });
+    expect(m!.attachments).toEqual([{ type: 'image', name: undefined, mime: 'image/jpeg', mediaId: 'mid-1' }]);
+    const ctx: AdapterContext = { tenantId: 't', settings: {}, secrets: { accessToken: 'tok' } };
+    const { f, calls } = binFetch([{ url: 'https://lookaside.fb/x', mime_type: 'image/jpeg' }], Buffer.from([0xff, 0xd8]));
+    const file = await wa.downloadMedia({ ...ctx, fetch: f }, 'mid-1');
+    expect(file).toMatchObject({ mime: 'image/jpeg' });
+    expect(calls[1]!.url).toBe('https://lookaside.fb/x');
+    expect((calls[1]!.init?.headers as Record<string, string>).authorization).toBe('Bearer tok');
+  });
+
+  it('Kiểm tra Telegram: mã bot sai ra lỗi rõ ràng; đúng thì báo tên bot', async () => {
+    const tg = new TelegramMessaging();
+    const ctx: AdapterContext = { tenantId: 't', settings: {}, secrets: { botToken: '777:sai' } };
+    await expect(tg.check({ ...ctx, fetch: fakeFetch([{ ok: false, error_code: 401, description: 'Unauthorized' }]).f })).rejects.toThrow('Mã bot Telegram sai hoặc đã bị thu hồi');
+    await expect(tg.check({ ...ctx, secrets: {} })).rejects.toThrow('Chưa nhập mã bot');
+    const ok = await tg.check({ ...ctx, fetch: fakeFetch([{ ok: true, result: { id: 777, username: 'shopa_bot' } }, { ok: true, result: { url: 'https://crm/x' } }]).f });
+    expect(ok).toBe('Kết nối tốt: bot @shopa_bot');
+  });
+});

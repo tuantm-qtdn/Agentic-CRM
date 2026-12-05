@@ -6,6 +6,7 @@ import { audit } from './audit';
 import { contactSearch } from './contacts';
 import { invalid, notFound } from './errors';
 import { json } from './json';
+import { onDutySince } from './presence';
 import { contactScope, type DataAccess } from './scope';
 import { addBusinessMinutes, businessHours, notifyUsers, usersWithRole } from './workflow-engine';
 
@@ -21,7 +22,9 @@ export const InboxSettings = z.object({
     teamId: z.string().uuid().nullable().default(null),
     /** Khách đã có người phụ trách thì giao thẳng cho người đó */
     preferContactOwner: z.boolean().default(true),
-  }).default({ mode: 'none', teamId: null, preferContactOwner: true }),
+    /** D5: người phụ trách khách đang vắng vẫn được giao (giữ quan hệ khách quen); tắt thì chỉ giao khi họ đang trực */
+    ownerEvenIfAway: z.boolean().default(true),
+  }).default({ mode: 'none', teamId: null, preferContactOwner: true, ownerEvenIfAway: true }),
   sla: z.object({
     enabled: z.boolean().default(true),
     /** Hạn phản hồi đầu kể từ khi hội thoại cần người (phút) */
@@ -145,8 +148,10 @@ export async function startResponseClock(tx: Tx, conv: { id: string; branch_id?:
 // ---------- Giao, nhận, chuyển (IB-04) ----------
 
 async function pickFromTeam(tx: Tx, teamId: string, mode: 'round_robin' | 'least_loaded', branchId: string | null | undefined) {
+  // Chỉ người đang trực (M12c): tự bật Đang trực và web còn gửi tín hiệu trong 10 phút; cả nhóm vắng thì để trống chờ nhận
   const members = (await tx.selectFrom('users').select('id').where('team_id', '=', teamId).where('status', 'not in', ACTIVE_EXCLUDED)
-    .where('role', 'not in', ['agent', 'workflow']).orderBy('id').execute()).map((m) => m.id);
+    .where('role', 'not in', ['agent', 'workflow']).where('presence', '=', 'on_duty').where('last_seen_at', '>=', onDutySince())
+    .orderBy('id').execute()).map((m) => m.id);
   if (!members.length) return null;
   if (mode === 'least_loaded') {
     const loads = await tx.selectFrom('conversations').select(['assignee_id', (eb) => eb.fn.countAll<string>().as('n')])
@@ -180,7 +185,9 @@ export async function autoAssignConversation(tx: Tx, tenantId: string, convId: s
   const s = await getInboxSettings(tx, conv.branch_id);
   if (s.assignment.preferContactOwner) {
     const c = await tx.selectFrom('contacts').select('owner_id').where('id', '=', conv.contact_id).executeTakeFirst();
-    if (await isActiveUser(tx, c?.owner_id)) { await setAssignee(tx, tenantId, conv, c!.owner_id!, actor, 'người đang phụ trách khách'); return c!.owner_id!; }
+    const ownerOk = await isActiveUser(tx, c?.owner_id) && (s.assignment.ownerEvenIfAway
+      || !!(await tx.selectFrom('users').select('id').where('id', '=', c!.owner_id!).where('presence', '=', 'on_duty').where('last_seen_at', '>=', onDutySince()).executeTakeFirst()));
+    if (ownerOk) { await setAssignee(tx, tenantId, conv, c!.owner_id!, actor, 'người đang phụ trách khách'); return c!.owner_id!; }
   }
   if (s.assignment.mode !== 'none' && s.assignment.teamId) {
     const uid = await pickFromTeam(tx, s.assignment.teamId, s.assignment.mode, conv.branch_id);

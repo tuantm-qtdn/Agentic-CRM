@@ -25,6 +25,9 @@ export const MessageAttachment = z.object({
   lat: z.number().optional(), lng: z.number().optional(),
   /** Tệp nhân viên tải lên (kho tệp của CRM); url là link công khai có chữ ký cho kênh tải về */
   attachmentId: z.string().uuid().optional(),
+  /** M12c: mã tệp của kênh (WhatsApp, Telegram) chờ worker tải về; lỗi tải thì có error để hiện "thử lại" */
+  mediaId: z.string().max(500).optional(),
+  error: z.string().max(300).optional(),
 });
 export type MessageAttachment = z.infer<typeof MessageAttachment>;
 

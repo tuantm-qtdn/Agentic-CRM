@@ -3,6 +3,7 @@ export * from './adapters';
 export * from './payment-request';
 export * from './relay';
 export * from './sender';
+export * from './inbound-media';
 export * from './tools';
 export * from './agent';
 export * from './scheduler';

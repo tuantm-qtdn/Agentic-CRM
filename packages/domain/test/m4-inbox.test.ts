@@ -42,7 +42,7 @@ describe.skipIf(!url)('M4 bước 2: làm việc nhóm trong hộp thư (cần T
       await t.insertInto('branches').values({ tenant_id: T, id: branchId, name: `CN hộp thư ${run}` }).execute();
       await t.insertInto('teams').values({ tenant_id: T, id: teamId, branch_id: branchId, name: `Nhóm chat ${run}`, leader_id: owner }).execute();
       for (const [id, name, team] of [[u1, 'Chat A', teamId], [u2, 'Chat B', teamId], [owner, 'Trưởng nhóm chat', null]] as const) {
-        await t.insertInto('users').values({ tenant_id: T, id, email: `${id}@inbox.test`, full_name: `${name} ${run}`, role: 'sales', branch_id: branchId, team_id: team, external_id: null, status: 'active' }).execute();
+        await t.insertInto('users').values({ tenant_id: T, id, email: `${id}@inbox.test`, full_name: `${name} ${run}`, role: 'sales', branch_id: branchId, team_id: team, external_id: null, status: 'active', last_seen_at: new Date() }).execute();
       }
       await saveConnectedAccount(t, T, { channel: 'zalo', adapter: 'mock-zalo', externalId: oa, name: `OA ${run}`, branchId, seal: (id) => `sealed:${id}` }, OWNER);
     });

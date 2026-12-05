@@ -1,10 +1,10 @@
-import { Body, Controller, Get, Inject, Put } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Post, Put, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
-import { audit, json } from '@crm/domain';
+import { audit, connectionStatuses, json, ListQuery, listWebhookLogs, saveConnectionCheck, WebhookLogFilter } from '@crm/domain';
 import { sealSecrets, secretHint, secretKeyConfigured, type IntegrationRegistry } from '@crm/integrations';
 import { integrationContext, secretAad } from '@crm/workers';
 import { BadRequestException } from '@nestjs/common';
-import { actorOf, Auth, DB, RequirePermission } from '@crm/nest-common';
+import { actorOf, ApiDoc, Auth, DB, RequirePermission } from '@crm/nest-common';
 import { newId, type Db } from '@crm/db';
 import { z } from 'zod';
 import { TenantController } from './base.js';
@@ -24,6 +24,8 @@ const Upsert = z.object({
   secrets: z.record(z.string().max(60), z.string().max(4000)).optional(),
 });
 
+const CheckInput = z.object({ kind: Upsert.shape.kind, adapter: z.string().min(1).max(60) });
+
 /** Integration Hub: tổng đài, SMS, email marketing, Zalo/Messenger, thanh toán đều chìa sẵn qua đây. */
 @Controller('integrations')
 export class IntegrationsController extends TenantController {
@@ -40,6 +42,39 @@ export class IntegrationsController extends TenantController {
       secretStorage: secretKeyConfigured(),
       items: await tx.selectFrom('integration_configs').select(['id', 'kind', 'adapter', 'enabled', 'settings', 'secret_ref', 'secret_hint', 'updated_at']).execute(),
     }));
+  }
+
+  /** M12c: trạng thái từng kết nối (Đang chạy, Giả lập, Lỗi gần đây, Token sắp hết hạn) */
+  @Get('status') @RequirePermission('integration:configure')
+  @ApiDoc({ summary: 'Trạng thái kết nối và số webhook 24 giờ qua' })
+  status(@Auth() p: Principal) {
+    return this.tx(p, (tx) => connectionStatuses(tx));
+  }
+
+  /** M12c: nhật ký webhook dùng chung (30 ngày, không có nội dung tin hay SĐT) */
+  @Get('webhook-logs') @RequirePermission('integration:configure')
+  @ApiDoc({ summary: 'Nhật ký webhook', query: WebhookLogFilter })
+  logs(@Auth() p: Principal, @Query() query: Record<string, string>) {
+    return this.tx(p, (tx) => listWebhookLogs(tx, ListQuery.parse(query), WebhookLogFilter.parse(query)));
+  }
+
+  /** M12c: nút "Kiểm tra": gọi một thao tác an toàn của adapter (lấy thông tin tài khoản...) và báo kết quả bằng lời dễ hiểu */
+  @Post('check') @RequirePermission('integration:configure')
+  @ApiDoc({ summary: 'Kiểm tra kết nối', body: CheckInput })
+  async check(@Auth() p: Principal, @Body() body: unknown) {
+    const b = CheckInput.parse(body);
+    let adapter;
+    try { adapter = this.reg.get(b.kind, b.adapter); } catch { throw new BadRequestException('Kết nối không tồn tại'); }
+    const row = await this.tx(p, (tx) => tx.selectFrom('integration_configs').selectAll().where('kind', '=', b.kind).where('adapter', '=', b.adapter).executeTakeFirst());
+    if (!row && !b.adapter.startsWith('mock')) return { ok: false, detail: 'Chưa nhập thông tin kết nối: bấm Cấu hình trước' };
+    if (!adapter.check) return { ok: null, detail: b.adapter.startsWith('mock') ? 'Giả lập: luôn sẵn sàng' : 'Kết nối này chưa có thao tác kiểm tra tự động; xem nhật ký webhook để biết có nhận được sự kiện không' };
+    const ctx = row ? integrationContext(p.tenantId, row) : { tenantId: p.tenantId, settings: {}, secrets: {} };
+    let r: { ok: boolean; detail: string };
+    try {
+      const detail = await Promise.race([adapter.check(ctx), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Nhà cung cấp không phản hồi sau 15 giây')), 15_000))]);
+      r = { ok: true, detail };
+    } catch (e) { r = { ok: false, detail: e instanceof Error ? e.message : String(e) }; }
+    return this.tx(p, async (tx) => (row ? saveConnectionCheck(tx, b.kind, b.adapter, r) : { ...r, at: new Date().toISOString() }));
   }
 
   @Put() @RequirePermission('integration:configure')

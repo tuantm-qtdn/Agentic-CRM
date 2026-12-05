@@ -14,20 +14,28 @@ import { useRealtime } from '../realtime'
 import { Composer } from './inbox/Composer'
 import { CustomerPanel } from './inbox/CustomerPanel'
 import { SummaryBox } from './inbox/SummaryBox'
+import { OnDutyDot, PresenceToggle } from '../presence'
+import { AuthFileLink, AuthImage } from '../components/AuthFile'
 import type { Att, Canned, Conv, Detail, Label, Msg, People } from './inbox/types'
 
 const SENDER: Record<string, string> = { agent: 'AI', user: 'Nhân viên', contact: 'Khách', system: 'Hệ thống' }
 const LABEL: Record<string, string> = { ...CHANNEL_LABEL, webchat: 'Webchat' }
 
 /** Ảnh, tệp, vị trí, sticker trong tin nhắn (link từ kênh hoặc link tệp đã ký của CRM). */
-function Attachments({ items }: { items?: Att[] }) {
+function Attachments({ items, onRetry }: { items?: Att[]; onRetry?: () => void }) {
   if (!items?.length) return null
   return <Space orientation="vertical" size={4} style={{ marginBottom: 4 }}>
-    {items.map((a, i) => a.type === 'image' || a.type === 'sticker'
-      ? a.url ? <Image key={i} src={a.url} alt={a.name ?? 'Ảnh'} width={180} style={{ borderRadius: 8 }} /> : <i key={i}>[Ảnh]</i>
-      : a.type === 'location' && a.lat != null
-        ? <a key={i} href={`https://maps.google.com/?q=${a.lat},${a.lng}`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>📍 Vị trí</a>
-        : <a key={i} href={a.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}><PaperClipOutlined /> {a.name ?? 'Tệp'}</a>)}
+    {items.map((a, i) => {
+      // M12c: tệp WhatsApp, Telegram tải về kho CRM; lỗi thì cho thử lại, đang chờ thì báo đang tải
+      if (a.error) return <span key={i} className="media-failed"><PaperClipOutlined /> Không tải được tệp{onRetry && <>, <a onClick={onRetry}>thử lại</a></>}</span>
+      if (!a.url && a.attachmentId) return a.type === 'image' || a.type === 'sticker' ? <AuthImage key={i} id={a.attachmentId} alt={a.name} /> : <AuthFileLink key={i} id={a.attachmentId} name={a.name} />
+      if (!a.url && a.mediaId) return <i key={i}>[Đang tải tệp…]</i>
+      return a.type === 'image' || a.type === 'sticker'
+        ? a.url ? <Image key={i} src={a.url} alt={a.name ?? 'Ảnh'} width={180} style={{ borderRadius: 8 }} /> : <i key={i}>[Ảnh]</i>
+        : a.type === 'location' && a.lat != null
+          ? <a key={i} href={`https://maps.google.com/?q=${a.lat},${a.lng}`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>📍 Vị trí</a>
+          : <a key={i} href={a.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}><PaperClipOutlined /> {a.name ?? 'Tệp'}</a>
+    })}
   </Space>
 }
 
@@ -155,7 +163,8 @@ export default function Inbox() {
         {!wide && <Button size="small" icon={<IdcardOutlined />} onClick={() => setPanel(true)}>Khách</Button>}
         {reply && <Select size="small" style={{ width: 170 }} className="assignee-select" placeholder="Chưa giao" allowClear value={cur.assignee_id ?? undefined}
           disabled={!manage && !!cur.assignee_id && cur.assignee_id !== me?.userId} aria-label="Người phụ trách"
-          options={(people.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name }))} showSearch optionFilterProp="label"
+          options={(people.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name, title: u.onDuty ? 'Đang trực' : 'Vắng' }))} showSearch optionFilterProp="label"
+          optionRender={(o) => <Space size={6}><OnDutyDot on={people.data?.users.find((u) => u.id === o.value)?.onDuty} />{o.label}</Space>}
           onChange={(userId) => act(api.post(`/conversations/${cur.id}/assign`, { userId: userId ?? null }), userId ? 'Đã giao' : 'Đã bỏ giao')} />}
         {reply && !cur.assignee_id && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/claim`), 'Đã nhận hội thoại')}>Nhận</Button>}
         {reply && cur.mode === 'ai' && cur.status !== 'closed' && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/take-over`), 'Đã tiếp quản, AI tạm dừng')}>Tiếp quản</Button>}
@@ -182,7 +191,7 @@ export default function Inbox() {
               border: draftMsg ? '1px dashed #FAAD14' : note ? '1px solid #FAAD14' : '1px solid var(--line2)' }}>
               {draftMsg && <Typography.Text strong style={{ display: 'block', fontSize: 12 }}>Nháp của AI (chưa gửi)</Typography.Text>}
               {note && <Typography.Text strong style={{ display: 'block', fontSize: 12 }}>Ghi chú nội bộ (khách không thấy)</Typography.Text>}
-              <Attachments items={m.attachments} />
+              <Attachments items={m.attachments} onRetry={() => act(api.post(`/conversations/${sel}/messages/${m.id}/media/retry`, {}), 'Đã thử tải lại tệp')} />
               {m.text && <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>}
               <div style={{ fontSize: 11, opacity: 0.75, marginTop: 2 }}><Space size={4}>{m.sender_name ?? SENDER[m.sender_type] ?? m.sender_type} · {dt(m.created_at)} <StatusIcon m={m} /></Space></div>
               {m.status === 'failed' && <div className="msg-failed" style={{ fontSize: 12, marginTop: 4 }}>Không gửi được: {m.error ?? 'lỗi kênh'} {reply && <Button size="small" onClick={() => act(api.post(`/messages/${m.id}/resend`), 'Đã gửi lại')}>Gửi lại</Button>}</div>}
@@ -207,6 +216,7 @@ export default function Inbox() {
     <>
       <PageTitle title="Hộp thư hợp nhất" sub="Zalo OA, Facebook, Instagram, WhatsApp, Telegram, web chat trong một màn hình"
         extra={<Space wrap>
+          {reply && <PresenceToggle />}
           {reply && !narrow && <Space.Compact style={{ width: 420 }}>
             <Input value={sim} onChange={(e) => setSim(e.target.value)} prefix={<ExperimentOutlined style={{ color: 'var(--muted)' }} />} aria-label="Tin giả lập" />
             <Button onClick={async () => { const r = await act(api.post('/dev/simulate-inbound', { text: sim, displayName: 'Khách demo' })); if (r?.conversationId) setSel(r.conversationId) }}>Giả lập khách nhắn</Button>

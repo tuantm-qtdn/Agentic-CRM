@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { inCampaignWindow, runCampaigns, autoMergeDuplicates, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepStaleRingingCalls, sweepTicketSla, sweepWorkReminders, weeklyInsightDigest, tenantsNeedingWorkSweep } from '@crm/domain';
+import { inCampaignWindow, runCampaigns, autoMergeDuplicates, purgeWebhookLogs, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepStaleRingingCalls, sweepTicketSla, sweepWorkReminders, weeklyInsightDigest, tenantsNeedingWorkSweep } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -109,7 +109,9 @@ export function startScheduler(db: Db, log: Logger, everyMs = Number(process.env
         let merged = 0;
         const tenants = await tx.selectFrom('tenants').select('id').where('auto_merge_duplicates', '=', true).where('status', '=', 'active').execute();
         for (const t of tenants) merged += await autoMergeDuplicates(tx, t.id);
-        log.info({ found, merged }, 'quét hồ sơ trùng hằng đêm');
+        // M12c: nhật ký webhook chỉ giữ 30 ngày
+        const purged = await purgeWebhookLogs(tx);
+        log.info({ found, merged, purged }, 'quét hồ sơ trùng hằng đêm, xoá nhật ký webhook cũ');
       });
     }
     return 0;

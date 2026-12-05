@@ -9,6 +9,7 @@ import {
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, switchTenant } from './api'
 import { can, useAuth, type Membership } from './auth'
+import { usePresenceHeartbeat } from './presence'
 import { getNumFmt, ROLE_LABEL, setNumFmt } from './format'
 import Login from './pages/Login'
 import { ThemeToggle } from './appearance'
@@ -223,6 +224,7 @@ export default function App() {
   const [mobile, setMobile] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
+  usePresenceHeartbeat(me?.kind === 'user' && can(me, 'conversation:read'))
   // Các cửa hàng của tài khoản: có từ 2 trở lên thì hiện mục chuyển cửa hàng
   const [stores, setStores] = useState<Membership[]>([])
   useEffect(() => { if (me?.kind === 'user') api.get('/auth/memberships').then((r) => setStores(r.data)).catch(() => {}) }, [me?.tenantId])
