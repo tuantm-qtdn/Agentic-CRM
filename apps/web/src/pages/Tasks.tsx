@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Badge, Button, Card, Empty, Input, Segmented, Select, Space, Tag } from 'antd'
-import { BarChartOutlined, PlusOutlined, RobotOutlined, SettingOutlined, UserAddOutlined } from '@ant-design/icons'
+import { BarChartOutlined, CalendarOutlined, PlusOutlined, RobotOutlined, SettingOutlined, UserAddOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
@@ -12,7 +12,8 @@ import { useLoad } from '../useLoad'
 import { message } from '../feedback'
 import { DoneButton, DueText, isActive, SOURCE_LABEL, TaskCreateDrawer, TaskDetailDrawer, TypeTag, useTaskMeta, type Task } from './tasks/shared'
 
-type Mine = { overdue: Task[]; today: Task[]; upcoming: Task[]; queue: Task[]; doneToday: number }
+type MyAppt = { id: string; title: string; starts_at: string; ends_at: string; status: string; contact_name: string | null; type_name: string | null; type_color: string | null }
+type Mine = { overdue: Task[]; today: Task[]; upcoming: Task[]; queue: Task[]; doneToday: number; appointments?: MyAppt[] }
 
 /** Công việc (M7): "Việc của tôi" chia quá hạn, hôm nay, sắp tới, hàng chờ nhóm; "Tất cả" là bảng lọc theo phạm vi dữ liệu. */
 export default function Tasks() {
@@ -44,6 +45,9 @@ export default function Tasks() {
   )
 }
 
+const APPT_STATUS: Record<string, [string, string]> = { booked: ['Đã đặt', 'blue'], confirmed: ['Khách xác nhận', 'cyan'], checked_in: ['Khách đã đến', 'gold'], done: ['Xong', 'green'], no_show: ['Không đến', 'red'] }
+const hm = (v: string) => new Date(v).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
+
 function MyTasks({ header, onOpen, edit }: { header: ReactNode; onOpen: (id: string) => void; edit: boolean }) {
   const { data, loading, error, reload } = useLoad<Mine>('/tasks/mine')
   const [title, setTitle] = useState('')
@@ -54,11 +58,19 @@ function MyTasks({ header, onOpen, edit }: { header: ReactNode; onOpen: (id: str
     const end = new Date(); end.setHours(17, 30, 0, 0)
     if (await call(api.post('/tasks', { title: t, dueAt: (end > new Date() ? end : new Date(Date.now() + 3_600_000)).toISOString() }), 'Đã thêm việc')) { setTitle(''); void reload() }
   }
-  const section = (key: string, label: string, items: Task[] | undefined, tone?: 'err') => (
+  const section = (key: string, label: string, items: Task[] | undefined, tone?: 'err', appts?: MyAppt[]) => (
     <Card key={key} size="small" className={`task-section task-section-${key}`} loading={loading && !data}
-      title={<Space>{label}<Badge count={items?.length ?? 0} showZero color={tone === 'err' && items?.length ? 'var(--err)' : '#bfbfbf'} /></Space>} style={{ marginBottom: 12 }}>
+      title={<Space>{label}<Badge count={(items?.length ?? 0) + (appts?.length ?? 0)} showZero color={tone === 'err' && items?.length ? 'var(--err)' : '#bfbfbf'} /></Space>} style={{ marginBottom: 12 }}>
+      {/* K4: lịch hẹn hôm nay của mình, chỉ xem; bấm mở trang Lịch hẹn */}
+      {appts?.map((a) => <Link key={a.id} to={`/calendar?open=${a.id}`} className="my-appt-line"
+        style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 0', borderBottom: '1px solid var(--border, #f0f0f0)', color: 'inherit' }}>
+        <CalendarOutlined style={{ color: a.type_color ?? 'var(--p)' }} />
+        <b style={{ minWidth: 92 }}>{hm(a.starts_at)}–{hm(a.ends_at)}</b>
+        <span style={{ flex: 1 }}>{a.title}</span>
+        <Tag color={APPT_STATUS[a.status]?.[1]}>{APPT_STATUS[a.status]?.[0] ?? a.status}</Tag>
+      </Link>)}
       {items?.length ? items.map((t) => <TaskLine key={t.id} t={t} onOpen={onOpen} onDone={reload} edit={edit} queue={key === 'queue'} />)
-        : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có việc" />}
+        : !appts?.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có việc" />}
     </Card>
   )
   return (
@@ -70,7 +82,7 @@ function MyTasks({ header, onOpen, edit }: { header: ReactNode; onOpen: (id: str
       {edit && <AiTaskInput onDone={reload} />}
       {data && <div style={{ color: 'var(--muted)', marginBottom: 8 }}>Hôm nay đã xong {data.doneToday} việc</div>}
       {section('overdue', 'Quá hạn', data?.overdue, 'err')}
-      {section('today', 'Hôm nay', data?.today)}
+      {section('today', 'Hôm nay', data?.today, undefined, data?.appointments)}
       {section('upcoming', 'Sắp tới, không hạn', data?.upcoming)}
       {!!data?.queue.length && section('queue', 'Chờ nhận trong nhóm', data.queue)}
     </>

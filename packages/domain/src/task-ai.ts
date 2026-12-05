@@ -12,6 +12,23 @@ import { addBusinessMinutes, businessHours } from './workflow-engine';
 
 const nullStr = (max: number) => z.preprocess((v) => (v === '' || v === 'null' ? null : v), z.string().trim().max(max).nullish());
 /** JSON LLM trích từ câu lệnh. Hạn, khách, người làm đều được CRM kiểm lại. */
+
+const TIME = String.raw`(?:lúc\s+)?\d{1,2}\s*(?:h|giờ|g)(?:\s*\d{1,2})?(?:\s*(?:sáng|trưa|chiều|tối))?(?:\s*(?:hôm nay|ngày mai|ngày kia|nay|mai|mốt))?`;
+const DAY = String.raw`(?:(?:sáng|trưa|chiều|tối)\s+(?:nay|mai|mốt)|hôm nay|ngày mai|ngày kia)`;
+/**
+ * K10: tiêu đề việc do AI tạo bỏ phần giờ hạn và độ gấp (đã tách thành hạn, ưu tiên):
+ * "Gọi lại chị Lan 3h chiều mai về báo giá sofa, gấp" thành "Gọi lại chị Lan về báo giá sofa".
+ */
+export function cleanTaskTitle(title: string): string {
+  const t = title
+    .replace(new RegExp(`(^|[\\s,])${TIME}(?=$|[\\s,.])`, 'giu'), '$1')
+    .replace(new RegExp(`(^|[\\s,])${DAY}(?=$|[\\s,.])`, 'giu'), '$1')
+    .replace(/(^|[\s,])(?:gấp|khẩn|khẩn cấp|ưu tiên|quan trọng)(?=$|[\s,.!])/giu, '$1')
+    .replace(/\s*,\s*(?=,|$)/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '').trim();
+  const out = t.length >= 2 ? t : title.trim();
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
 export const TaskDraft = z.object({
   title: z.string().trim().min(2).max(200),
   customer: nullStr(200),
@@ -69,7 +86,7 @@ export async function taskFromDraft(tx: Tx, tenantId: string, d: TaskDraft, acto
   const typeId = d.type ? (await tx.selectFrom('task_types').select('id').where('code', '=', d.type).where('active', '=', true).executeTakeFirst())?.id ?? null : null;
   const dueAt = d.dueAt && d.dueAt > now ? d.dueAt : null;
   const task = await createTask(tx, tenantId, {
-    title: d.title, typeId, priority: d.priority, contactId: contact?.id ?? null, dueAt, ...(assigneeId ? { assigneeId } : {}),
+    title: cleanTaskTitle(d.title), typeId, priority: d.priority, contactId: contact?.id ?? null, dueAt, ...(assigneeId ? { assigneeId } : {}),
   }, actor, { access: opts.access, source: actor.type === 'agent' ? 'agent' : 'user' });
   return { task, contact: contact ? { id: contact.id, fullName: contact.full_name } : null, droppedDue: !!d.dueAt && !dueAt, unmatchedAssignee: !!d.assignee && !assigneeId };
 }
