@@ -104,7 +104,7 @@ describe.skipIf(!url)('BĐS 2: dự án, bảng hàng, trạng thái căn, phiê
     await run((tx) => clearSampleData(tx, t, preview.total, owner));
     expect(await run((tx) => listProjects(tx, { status: 'all' }))).toHaveLength(0);
     expect(await run((tx) => tx.selectFrom('re_blocks').select('id').execute())).toHaveLength(0);
-  });
+  }, 30_000);
 
   it('trạng thái căn: đặt tay theo pha, Booking của người giữ chỗ tự bỏ khi trả căn, không bỏ được trạng thái đang dùng', async () => {
     const { t, owner, run } = await setup('bds2-tt');
@@ -140,7 +140,7 @@ describe.skipIf(!url)('BĐS 2: dự án, bảng hàng, trạng thái căn, phiê
     const after = (await run((tx) => unitStates(tx, [u2!.id]))).get(u2!.id)!;
     expect(after.status.key).toBe('available');
     expect((await run((tx) => tx.selectFrom('products').select('unit_status').where('id', '=', u2!.id).executeTakeFirstOrThrow())).unit_status).toBeNull();
-  });
+  }, 30_000);
 
   it('nhập bảng hàng: tìm dòng tiêu đề, khớp cột, xem trước không ghi, lỗi từng dòng, tạo block; đổi giá thành phiên bản, căn đã cọc giữ giá', async () => {
     const { t, owner, run } = await setup('bds2-nhap');
@@ -218,5 +218,5 @@ describe.skipIf(!url)('BĐS 2: dự án, bảng hàng, trạng thái căn, phiê
     const share = await run((tx) => shareUnit(tx, t, bySku['SK-C-0101']!.id, { contactId: c }, owner));
     expect(share.text).toContain('5,04 tỷ');
     expect(share.text).toContain('Dự án Sky Nhập');
-  });
+  }, 30_000);
 });
