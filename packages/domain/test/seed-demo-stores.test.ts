@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, migrate, seedDemo, withSystem, type Db } from '@crm/db';
-import { DEMO_OWNER_EMAIL, DEMO_STORES, seedDemoStores } from '../src';
+import { DEMO_OWNER_EMAIL, DEMO_STORES, seedDemoStores, signupTenant } from '../src';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -40,5 +40,17 @@ describe.skipIf(!url)('Nạp cửa hàng demo theo ngành khi SEED_DEMO (cần T
     }
     expect(await seedDemoStores(db)).toEqual([]);
     expect(await snapshot()).toEqual(first);
+  }, 300_000);
+
+  it('cửa hàng đã tạo nhưng nạp mẫu bị ngắt (chưa có khách) thì lần sau nạp lại', async () => {
+    const slug = DEMO_STORES[0].slug;
+    await withSystem(db, async (tx) => {
+      const t = await tx.selectFrom('tenants').select('id').where('slug', '=', slug).executeTakeFirstOrThrow();
+      await tx.updateTable('tenants').set({ slug: `${slug}-cu-${Date.now().toString(36)}` }).where('id', '=', t.id).execute();
+      const c = await signupTenant(tx, { name: 'Demo dở dang', ownerEmail: DEMO_OWNER_EMAIL, ownerName: 'Chủ shop', industry: 'retail' }, undefined, { slug });
+      expect(c.created).toBe(true);
+    });
+    expect(await seedDemoStores(db)).toEqual([slug]);
+    expect((await snapshot())[slug]!.contacts).toBeGreaterThan(10);
   }, 300_000);
 });

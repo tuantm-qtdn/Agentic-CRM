@@ -22,12 +22,20 @@ export async function seedDemoStores(db: Db, ownerEmail: string = DEMO_OWNER_EMA
   const created: string[] = [];
   for (const s of DEMO_STORES) {
     const r = await withSystem(db, async (tx) => {
-      if (await tx.selectFrom('tenants').select('id').where('slug', '=', s.slug).executeTakeFirst()) return null;
-      return signupTenant(tx, { name: s.name, ownerEmail, ownerName: 'Chủ shop', industry: s.industry }, { type: 'system', id: 'seed-demo' }, { slug: s.slug });
+      const existing = await tx.selectFrom('tenants').select('id').where('slug', '=', s.slug).executeTakeFirst();
+      if (existing) {
+        // Đã có cửa hàng: chỉ nạp mẫu nếu lần trước chưa nạp xong (chưa có khách nào); có dữ liệu thì không đụng
+        if (await tx.selectFrom('contacts').select('id').where('tenant_id', '=', existing.id).executeTakeFirst()) return null;
+        const owner = await tx.selectFrom('users').select('id').where('tenant_id', '=', existing.id).where('role', '=', 'owner').orderBy('created_at').executeTakeFirst();
+        return owner ? { tenantId: existing.id, ownerId: owner.id } : null;
+      }
+      const c = await signupTenant(tx, { name: s.name, ownerEmail, ownerName: 'Chủ shop', industry: s.industry }, { type: 'system', id: 'seed-demo' }, { slug: s.slug });
+      return c.owner ? { tenantId: c.tenant.id, ownerId: c.owner.id } : null;
     });
-    if (!r?.created || !r.owner) continue;
-    const actor = { type: 'user' as const, id: r.owner.id };
-    await withTenant(db, r.tenant.id, async (tx) => { await loadSampleData(tx, r.tenant.id, actor); await enableTrialAgents(tx, r.tenant.id, actor); });
+    if (!r) continue;
+    const actor = { type: 'user' as const, id: r.ownerId };
+    // Nạp mẫu trong một transaction: bị ngắt giữa chừng thì rollback, lần khởi động sau nạp lại
+    await withTenant(db, r.tenantId, async (tx) => { await loadSampleData(tx, r.tenantId, actor); await enableTrialAgents(tx, r.tenantId, actor); });
     created.push(s.slug);
   }
   return created;
