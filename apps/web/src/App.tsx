@@ -2,9 +2,9 @@ import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd'
 import {
-  ApartmentOutlined, ApiOutlined, PhoneOutlined, MailOutlined, NotificationOutlined, SmileOutlined, CustomerServiceOutlined, QuestionCircleOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  ApiOutlined, PhoneOutlined, MailOutlined, NotificationOutlined, SmileOutlined, CustomerServiceOutlined, QuestionCircleOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
-  SearchOutlined, SettingOutlined, ShopOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
+  SearchOutlined, SettingOutlined, ShopOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, switchTenant } from './api'
@@ -181,50 +181,96 @@ type Labels = Partial<Record<'products' | 'deals' | 'orders' | 'contacts' | 'lea
 
 function buildMenu(me: any, labels: Labels = {}, industry?: string): MenuNode[] {
   const has = (p: string) => can(me, p)
+  const canReport = has('report:read')
+  const canConverse = has('conversation:read')
+  const canReadLeads = has('lead:read')
+  const canReadDeals = has('deal:read')
+  const canReadOrders = has('order:read')
+  const canReadAgentLogs = has('agent:read_logs')
+
+  const group = (key: string, label: string, children: MenuNode[], icon?: MenuNode['icon']): MenuNode[] =>
+    children.length ? [{ key, label, icon, children }] : []
+
   return [
-    ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }, { key: '/ask', icon: <QuestionCircleOutlined />, label: 'Hỏi đáp số liệu' }] : []),
-    ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }, { key: '/calls', icon: <PhoneOutlined />, label: 'Cuộc gọi' }, { key: '/sms', icon: <CommentOutlined />, label: 'SMS' }, { key: '/email', icon: <MailOutlined />, label: 'Email' }] : []),
-    ...(has('campaign:manage') ? [{ key: '/campaigns', icon: <NotificationOutlined />, label: 'Chiến dịch' }] : []),
-    ...(has('report:read') ? [{ key: '/surveys', icon: <SmileOutlined />, label: 'Khảo sát NPS' }] : []),
-    ...(has('contact:read') ? [{ key: 'grp-customers', icon: <TeamOutlined />, label: 'Khách hàng', children: [
+    ...group('grp-overview', 'Tổng quan', canReport ? [
+      { key: '/', label: 'Dashboard' },
+      { key: '/ask', icon: <QuestionCircleOutlined />, label: 'Hỏi đáp số liệu' },
+    ] : [], <DashboardOutlined />),
+    ...group('grp-inbox', 'Hộp thư', [
+      ...(canConverse ? [
+        { key: '/inbox', icon: <MessageOutlined />, label: 'Hội thoại hợp nhất' },
+        { key: '/calls', icon: <PhoneOutlined />, label: 'Cuộc gọi' },
+        { key: '/sms', icon: <CommentOutlined />, label: 'SMS' },
+        { key: '/email', icon: <MailOutlined />, label: 'Email' },
+      ] : []),
+      ...(has('ticket:read') ? [{ key: '/tickets', icon: <CustomerServiceOutlined />, label: 'Ticket CSKH' }] : []),
+    ], <MessageOutlined />),
+    ...group('grp-customers', 'Khách hàng', has('contact:read') ? [
       { key: '/contacts', label: labels.contacts ? `Danh sách ${labels.contacts.toLowerCase()}` : 'Danh sách khách' },
       { key: '/companies', label: 'Công ty' },
       ...(has('contact:merge') ? [{ key: '/duplicates', label: 'Gộp hồ sơ trùng' }] : []),
       ...(has('privacy:handle') ? [{ key: '/privacy', label: 'Yêu cầu về dữ liệu cá nhân' }] : []),
-    ] }] : []),
-    ...(has('lead:read') || has('deal:read') ? [{ key: 'grp-sales', icon: <FundOutlined />, label: 'Bán hàng', children: [
-      ...(has('lead:read') ? [{ key: '/sales/leads', label: 'Lead' }] : []),
-      ...(has('deal:read') ? [{ key: '/sales/pipeline', label: `${labels.deals ?? 'Cơ hội'} (pipeline)` }] : []),
-      ...(has('report:read') ? [{ key: '/sales/reports', label: 'Báo cáo bán hàng' }] : []),
-    ] }] : []),
-    ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
-      // BĐS 2: dự án và bảng hàng dạng lưới
-      ...(industry === 'real_estate' ? [{ key: '/projects', label: 'Dự án & bảng hàng' }] : []),
-      { key: '/orders', label: labels.orders ?? 'Đơn hàng' },
-      { key: '/sales/quotes', label: 'Báo giá' },
-      { key: '/marketplaces', label: 'Sàn TMĐT' },
-      { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
-      ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
-      ...(has('invoice:view') ? [{ key: '/invoices', label: 'Hoá đơn điện tử' }] : []),
-    ] }] : []),
-    ...(has('ticket:read') ? [{ key: '/tickets', icon: <CustomerServiceOutlined />, label: 'Ticket CSKH' }] : []),
-    ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }, { key: '/calendar', icon: <CalendarOutlined />, label: 'Lịch hẹn' }] : []),
-    ...(has('agent:read_logs') || has('agent:approve') ? [{ key: 'grp-ai', icon: <RobotOutlined />, label: 'AI Agent', children: [
-      ...(has('agent:read_logs') ? [{ key: '/ai/agents', label: 'Cấu hình agent' }] : []),
-      ...(has('agent:read_logs') ? [{ key: '/ai/knowledge', label: 'Kho kiến thức' }] : []),
-      ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
-      ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký và chi phí' }] : []),
-    ] }] : []),
-    ...(has('workflow:read') ? [{ key: 'grp-automation', icon: <ApartmentOutlined />, label: 'Tự động hóa', children: [
-      { key: '/automation', label: 'Workflow' },
-      { key: '/automation/runs', label: 'Lịch sử chạy workflow' },
-    ] }] : []),
-    ...(has('user:manage') || has('integration:configure') || has('audit:read') || has('settings:manage') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
-      ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh và nhóm' }] : []),
-      ...(has('settings:manage') ? [{ key: '/admin/store', label: 'Thông tin cửa hàng' }, { key: '/admin/sales', label: 'Cài đặt bán hàng' }, { key: '/admin/custom-fields', label: 'Trường tùy biến' }, { key: '/admin/task-types', label: 'Loại việc' }] : []),
-      ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
-      ...(has('audit:read') ? [{ key: '/admin/audit-logs', label: 'Nhật ký thao tác' }, { key: '/admin/access-logs', label: 'Nhật ký truy cập dữ liệu' }] : []),
-    ] }] : []),
+    ] : [], <TeamOutlined />),
+    ...group('grp-sales', 'Bán hàng', [
+      ...group('sec-presales', 'Trước bán', [
+        ...(canReadLeads ? [{ key: '/sales/leads', label: 'Lead' }] : []),
+        ...(canReadDeals ? [{ key: '/sales/pipeline', label: `${labels.deals ?? 'Cơ hội'} (pipeline)` }] : []),
+        ...(canReadOrders ? [{ key: '/sales/quotes', label: 'Báo giá' }] : []),
+      ]),
+      ...group('sec-transactions', 'Giao dịch', canReadOrders ? [
+        { key: '/orders', label: labels.orders ?? 'Đơn hàng' },
+        ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
+        ...(has('invoice:view') ? [{ key: '/invoices', label: 'Hoá đơn điện tử' }] : []),
+      ] : []),
+      ...group('sec-catalog', 'Danh mục & kênh bán', canReadOrders ? [
+        { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
+        { key: '/marketplaces', label: 'Sàn TMĐT' },
+        ...(industry === 'real_estate' ? [{ key: '/projects', label: 'Dự án & bảng hàng' }] : []),
+      ] : []),
+      ...(canReport && (canReadLeads || canReadDeals) ? [{ key: '/sales/reports', label: 'Báo cáo bán hàng' }] : []),
+    ], <FundOutlined />),
+    ...group('grp-marketing', 'Marketing', [
+      ...(has('campaign:manage') ? [{ key: '/campaigns', icon: <NotificationOutlined />, label: 'Chiến dịch' }] : []),
+      ...(canReport ? [{ key: '/surveys', icon: <SmileOutlined />, label: 'Khảo sát NPS' }] : []),
+    ], <NotificationOutlined />),
+    ...group('grp-work', 'Công việc', has('task:read') ? [
+      { key: '/tasks', label: 'Danh sách công việc' },
+      { key: '/calendar', icon: <CalendarOutlined />, label: 'Lịch hẹn' },
+    ] : [], <CheckSquareOutlined />),
+    ...group('grp-ai', 'AI & Tự động hóa', [
+      ...group('sec-agents', 'AI Agent', [
+        ...(canReadAgentLogs ? [
+          { key: '/ai/agents', label: 'Cấu hình agent' },
+          { key: '/ai/knowledge', label: 'Kho kiến thức' },
+        ] : []),
+        ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
+        ...(canReadAgentLogs ? [{ key: '/ai/runs', label: 'Nhật ký và chi phí' }] : []),
+      ]),
+      ...group('sec-workflows', 'Workflow', has('workflow:read') ? [
+        { key: '/automation', label: 'Danh sách workflow' },
+        { key: '/automation/runs', label: 'Lịch sử chạy workflow' },
+      ] : []),
+    ], <RobotOutlined />),
+    ...group('grp-admin', 'Quản trị', [
+      ...group('sec-organization', 'Tổ chức', has('user:manage') ? [
+        { key: '/admin/users', label: 'Người dùng' },
+        { key: '/admin/roles', label: 'Vai trò & quyền' },
+        { key: '/admin/branches', label: 'Chi nhánh và nhóm' },
+      ] : []),
+      ...group('sec-settings', 'Cài đặt', [
+        ...(has('settings:manage') ? [
+          { key: '/admin/store', label: 'Thông tin cửa hàng' },
+          { key: '/admin/sales', label: 'Cài đặt bán hàng' },
+          { key: '/admin/custom-fields', label: 'Trường tùy biến' },
+          { key: '/admin/task-types', label: 'Loại việc' },
+        ] : []),
+        ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
+      ]),
+      ...group('sec-audit', 'Nhật ký', has('audit:read') ? [
+        { key: '/admin/audit-logs', label: 'Nhật ký thao tác' },
+        { key: '/admin/access-logs', label: 'Nhật ký truy cập dữ liệu' },
+      ] : []),
+    ], <SettingOutlined />),
   ]
 }
 
@@ -279,14 +325,21 @@ export default function App() {
   const selKey = cur?.key || path
   // Cấp 1 hiện trên sidebar; nhóm có cấp con mở panel liền bên phải sidebar
   const topKey = cur?.path?.[0]?.key || cur?.key || path
-  const sideItems = (items as any[]).map((i) => i.children ? {
+  const sideItems = items.map((i) => ({
     key: i.key, icon: i.icon, className: panel === i.key ? 'sb-grp sb-grp-open' : 'sb-grp',
-    label: <span className="sb-grp-lbl">{i.label}<RightOutlined className="sb-chev" /></span>,
-  } : i.key === '/inbox' ? { ...i, label: <InboxMenuLabel label={i.label} /> } : i)
-  const panelGroup: any = panel ? (items as any[]).find((i) => i.key === panel) : null
+    label: <span className="sb-grp-lbl">
+      {i.key === 'grp-inbox' && can(me, 'conversation:read') ? <InboxMenuLabel label={i.label} /> : i.label}
+      <RightOutlined className="sb-chev" />
+    </span>,
+  }))
+  const panelGroup = items.find((i) => i.key === panel)
   const go = (k: string) => { nav(k); setPanel(null); setNavOpen(false) }
+  const renderMenuLink = (item: MenuNode) => (
+    <button key={item.key} className={`sb-link sb-link-top ${item.key === selKey ? 'on' : ''}`}
+      aria-current={item.key === selKey ? 'page' : undefined} onClick={() => go(item.key)}>{item.icon}{item.label}</button>
+  )
   const initials = me.full_name.split(' ').filter((w) => /^\p{L}/u.test(w)).slice(-2).map((w) => w[0]).join('').toUpperCase()
-  const home = items[0]?.key ?? '/'
+  const home = flat[0]?.key ?? '/'
   return (
     <>
       <header className="topbar">
@@ -333,7 +386,7 @@ export default function App() {
         collapsed={mobile && !navOpen} onBreakpoint={(b) => { setMobile(b); setNavOpen(false) }}>
         <div className="sb-scroll">
           <Menu mode="inline" selectedKeys={[topKey]} items={sideItems}
-            onClick={(e) => { const g = (items as any[]).find((i) => i.key === e.key && i.children); if (g) setPanel((p) => p === g.key ? null : g.key); else go(e.key) }} />
+            onClick={({ key }) => setPanel((current) => current === key ? null : key)} />
         </div>
         <div className="sb-foot" title={`Bản ${APP_VERSION}${RELEASE ? ` (${RELEASE.slice(0, 7)})` : ''}`}>
           <InfoCircleOutlined /> Agentic CRM · v{APP_VERSION}
@@ -349,7 +402,12 @@ export default function App() {
             {!mobile && <button className="icon-btn" aria-label="Đóng" title="Đóng (Esc)" onClick={() => setPanel(null)}><CloseOutlined style={{ fontSize: 13 }} /></button>}
           </div>
           <div className="sb-panel-body">
-            {panelGroup.children.map((c: any) => <button key={c.key} className={`sb-link sb-link-top ${c.key === selKey ? 'on' : ''}`} onClick={() => go(c.key)}>{c.icon}{c.label}</button>)}
+            {panelGroup.children?.map((item) => item.children ? (
+              <div key={item.key} className="sb-sec">
+                <div className="sb-sec-t">{item.label}</div>
+                {item.children.map(renderMenuLink)}
+              </div>
+            ) : renderMenuLink(item))}
           </div>
         </aside>
       </>}
