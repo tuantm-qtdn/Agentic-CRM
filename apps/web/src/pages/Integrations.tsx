@@ -49,7 +49,7 @@ const KIND: Record<string, string> = { messaging: 'Nhắn tin (Zalo, Messenger)'
 export default function Integrations() {
   const { me } = useAuth()
   const adapters = useLoad<Adapter[]>('/integrations/adapters')
-  const configs = useLoad<{ secretStorage: boolean; items: Cfg[] }>('/integrations')
+  const configs = useLoad<{ secretStorage: boolean; zaloPlatformReady: boolean; items: Cfg[] }>('/integrations')
   const [ask, setAsk] = useState<Adapter>()
   const [edit, setEdit] = useState<Adapter>()
   const [secretRef, setSecretRef] = useState('')
@@ -81,7 +81,7 @@ export default function Integrations() {
       {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
         title="Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY): chưa nhập được Client ID, Secret Token trên trang này." />}
       <div style={{ marginBottom: 16 }}>
-        <ChannelAccounts ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
+        <ChannelAccounts platformReady={!!configs.data?.zaloPlatformReady} ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
       </div>
       <Row gutter={[16, 16]}>
         {kinds.map((k) => (
@@ -89,7 +89,7 @@ export default function Integrations() {
             <Card size="small" title={<BrandLabel id={k}>{KIND[k] ?? k}</BrandLabel>}>
               <Table size="small" rowKey="id" pagination={false} showHeader={false} dataSource={adapters.data?.filter((a) => a.kind === k)} className={`integrations-${k}`}
                 columns={[
-                  { dataIndex: 'name', render: (v, a) => <><BrandLabel id={a.id} fallback={a.kind} size={18} gap={8}>{v}</BrandLabel> {stOf(a) && stOf(a)!.status !== 'off' && <Tag color={STATUS_COLOR[stOf(a)!.status]} className="conn-status">{stOf(a)!.label}</Tag>}
+                  { dataIndex: 'name', render: (v, a) => <><BrandLabel id={a.id} fallback={a.kind} size={18} gap={8}>{a.id === 'zalo-oa' ? 'Zalo OA (App riêng)' : v}</BrandLabel> {stOf(a) && stOf(a)!.status !== 'off' && <Tag color={STATUS_COLOR[stOf(a)!.status]} className="conn-status">{stOf(a)!.label}</Tag>}
                     {cfg(a)?.secret_hint && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Đã lưu {cfg(a)!.secret_hint}</div>}
                     {stOf(a)?.lastCheck && <div style={{ fontSize: 12, color: stOf(a)!.lastCheck!.ok ? 'var(--muted)' : '#cf1322' }}>Kiểm tra {dt(stOf(a)!.lastCheck!.at)}: {stOf(a)!.lastCheck!.detail}</div>}</> },
                   { dataIndex: 'id', width: 90, render: (v) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{v}</Typography.Text> },

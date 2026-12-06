@@ -31,7 +31,7 @@ const TILE = new Set(['zalo'])
 
 /** Đổi mã kênh/adapter/nguồn trong CRM về một khóa logo. */
 const ALIAS: Record<string, string> = {
-  'zalo-oa': 'zalo', zns: 'zalo', zalo_oa: 'zalo',
+  'zalo-oa': 'zalo', 'zalo-oa-shared': 'zalo', zns: 'zalo', zalo_oa: 'zalo',
   'tiktok-shop': 'tiktok', tiktok_shop: 'tiktok',
   web: 'webchat', web_form: 'webchat', smtp: 'email', 'generic-http': 'sms', 'generic-sip-webhook': 'voice', call: 'voice', phone: 'voice',
   'vnpt-invoice': 'vnpt', transfer: 'bank', chat: 'ai', manual: 'person',

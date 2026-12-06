@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import type { Request, Response } from 'express';
 import { migrate, seedDemo, type Db } from '@crm/db';
 import type { EventBus } from '@crm/kafka';
 import { AuthGuard, bootstrap, BUS, CoreModule, DB, HealthController, ObservabilityController } from '@crm/nest-common';
@@ -43,6 +44,21 @@ function rootModule(): DynamicModule {
 
 await bootstrap(name, rootModule(), {
   beforeListen: async (app) => {
+    // Zalo kiểm tra tệp HTML ở thư mục gốc của máy chủ demo trước khi cho phép lưu callback OA.
+    if (process.env.APP_ENV === 'demo') {
+      app.getHttpAdapter().get('/zalo_verifierVSAu3hRn219cp8yPjDm4G4dYj5QbbsO8Cpam.html', (_req: Request, res: Response) => {
+        res.type('html').send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta property="zalo-platform-site-verification" content="VSAu3hRn219cp8yPjDm4G4dYj5QbbsO8Cpam" />
+</head>
+<body>
+There Is No Limit To What You Can Accomplish Using Zalo!
+</body>
+</html>
+`);
+      });
+    }
     app.setGlobalPrefix(API_PREFIX, { exclude: ['healthz', 'readyz', 'version', 'metrics', 'webhooks/{*path}', 'v1/{*path}'] });
     const db = app.get<Db>(DB);
     if (process.env.MIGRATE_ON_START === 'true') {
