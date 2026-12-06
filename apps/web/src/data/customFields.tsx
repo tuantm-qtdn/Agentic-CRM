@@ -7,6 +7,7 @@ import { message } from '../feedback'
 import { num, numInputProps, vnd } from '../format'
 import type { ListColumn } from '../templates'
 import { useLoad } from '../useLoad'
+import { useAuth } from '../auth'
 
 export type CustomFieldType = 'text' | 'textarea' | 'number' | 'money' | 'percent' | 'date' | 'select' | 'multiselect' | 'boolean'
   | 'phone' | 'email' | 'url' | 'user' | 'file' | 'ref' | 'formula'
@@ -224,13 +225,17 @@ export const dropEmptyCustom = (o: Record<string, unknown>) => Object.fromEntrie
 
 /**
  * Khối "Thông tin thêm" trong trang chi tiết: hiện trường tùy chỉnh theo nhóm, nút sửa mở hộp thoại
- * và gửi `{ custom }` tới `saveUrl` (PATCH, hoặc PUT/POST theo `method`).
+ * và lưu qua `PATCH /custom-fields/values/:entity/:id` (không cần quyền sửa đối tượng với trường giao đích danh cho vai trò).
  */
-export function CustomFieldsCard({ entity, recordId, values, saveUrl, method = 'patch', canWrite, onSaved, extraBody, title = 'Thông tin thêm' }: {
-  entity: string; recordId: string; values?: Record<string, unknown> | null; saveUrl: string; method?: 'patch' | 'put' | 'post'
-  canWrite: boolean; onSaved?: () => void; extraBody?: Record<string, unknown>; title?: string
+export function CustomFieldsCard({ entity, recordId, values, canWrite, onSaved, title = 'Thông tin thêm' }: {
+  entity: string; recordId: string; values?: Record<string, unknown> | null
+  /** Có quyền sửa đối tượng; không có thì chỉ sửa trường giao đích danh cho vai trò */
+  canWrite: boolean; onSaved?: () => void; title?: string; saveUrl?: string; extraBody?: Record<string, unknown>
 }) {
-  const defs = useCustomFields(entity)
+  const all = useCustomFields(entity)
+  const { me } = useAuth()
+  // Không có quyền sửa đối tượng: chỉ sửa được trường giao đích danh cho vai trò của mình (ví dụ kế toán nhập phí môi giới)
+  const defs = useMemo(() => (canWrite ? all : all.map((d) => ({ ...d, editable: d.editable !== false && !!me?.role && !!d.editRoles?.includes(me.role) }))), [all, canWrite, me?.role])
   const rows = useMemo(() => [{ custom: values ?? {} }], [values])
   const titles = useRefTitles(defs, rows)
   const [open, setOpen] = useState(false)
@@ -242,14 +247,14 @@ export function CustomFieldsCard({ entity, recordId, values, saveUrl, method = '
     try { v = await form.validateFields() } catch { return }
     setBusy(true)
     try {
-      if (await call(api[method](saveUrl, { ...(extraBody ?? {}), custom: customFromForm(defs, v.custom) }), 'Đã lưu')) { setOpen(false); onSaved?.() }
+      if (await call(api.patch(`/custom-fields/values/${entity}/${recordId}`, { custom: customFromForm(defs, v.custom) }), 'Đã lưu')) { setOpen(false); onSaved?.() }
     } finally { setBusy(false) }
   }
   const anyEditable = defs.some(canEdit)
   return <>
     <Space style={{ marginTop: 20, marginBottom: 8, width: '100%', justifyContent: 'space-between' }}>
       <Typography.Title level={5} style={{ margin: 0 }}>{title}</Typography.Title>
-      {canWrite && anyEditable && <Button size="small" icon={<EditOutlined />} onClick={() => setOpen(true)}>Sửa</Button>}
+      {anyEditable && <Button size="small" icon={<EditOutlined />} onClick={() => setOpen(true)}>Sửa</Button>}
     </Space>
     {groupFields(defs).map((g, i) => (
       <Descriptions key={g.group ?? `_${i}`} size="small" column={1} bordered title={g.group ? <span style={{ fontSize: 13 }}>{g.group}</span> : undefined} style={{ marginBottom: 8 }}

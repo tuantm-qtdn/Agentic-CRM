@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { audit } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
-import { contactScope, type DataAccess } from './scope';
+import { contactScope, entityInScope, type DataAccess } from './scope';
 
 /**
  * Trường tùy chỉnh đa ngành (BĐS 1, phần A của đặc tả). Mỗi cửa hàng tự thêm trường cho mọi đối tượng;
@@ -563,7 +563,11 @@ export async function resolveCustom(tx: Tx, entity: CustomEntity, input: Record<
     const def = byKey.get(k);
     if (!def) throw invalid(`Trường tùy chỉnh "${k}" chưa được khai báo`);
     if (def.hidden || def.type === 'formula') continue;
-    if (guard && !canViewField(def, opts.access)) continue;
+    if (guard && !canViewField(def, opts.access)) {
+      // Ô trống gửi kèm (form cũ) thì bỏ qua; gửi giá trị thật vào trường không được xem thì báo rõ, không im lặng bỏ
+      if (raw === null || raw === undefined || raw === '' || (Array.isArray(raw) && !raw.length)) continue;
+      throw new DomainError('forbidden', `Vai trò của bạn không được xem, sửa trường "${def.label}"`);
+    }
     const v = coerceCustomValue(def, raw);
     if (same(v, current[k])) continue;
     if (guard && !canEditField(def, opts.access)) throw new DomainError('forbidden', `Vai trò của bạn không được sửa trường "${def.label}"`);
@@ -700,4 +704,40 @@ export async function contactCustomParams(tx: Tx, contactId: string | null | und
   const out: Record<string, string> = {};
   for (const d of defs) out[`${CONTACT_PARAM_PREFIX}${d.key}`] = await customText(tx, d, values[d.key]);
   return out;
+}
+
+
+// ---------- Sửa riêng giá trị trường tùy chỉnh (vai trò được giao sửa trường) ----------
+
+export const UpdateCustomValuesInput = z.object({ custom: z.record(z.string(), z.unknown()) });
+
+/**
+ * Sửa giá trị trường tùy chỉnh của một bản ghi. Dùng khi người sửa có quyền ghi đối tượng, hoặc khi chỉ xem được
+ * đối tượng nhưng được giao sửa đích danh trường đó (vai trò nằm trong "vai trò được sửa"), ví dụ kế toán nhập
+ * phí môi giới của giao dịch mà không có quyền sửa giao dịch.
+ */
+export async function updateCustomValues(tx: Tx, tenantId: string, entity: CustomEntity, id: string, raw: unknown, actor: Actor,
+  access: DataAccess, opts: { entityWrite: boolean }) {
+  const { custom: input } = UpdateCustomValuesInput.parse(raw);
+  if (!(await entityInScope(tx, entity, id, access))) throw notFound('bản ghi');
+  const table = CUSTOM_TABLE[entity];
+  const row = await (tx.selectFrom(table) as any).selectAll().where('id', '=', id).forUpdate().executeTakeFirst() as Record<string, any> | undefined;
+  if (!row) throw notFound('bản ghi');
+  const current = (row.custom ?? {}) as Record<string, unknown>;
+  const out = await resolveCustom(tx, entity, input, current, { access, recordId: id });
+  const changed = Object.keys(input).filter((k) => !same(out[k], current[k]));
+  if (!opts.entityWrite) {
+    const defs = new Map((await listCustomFields(tx, entity)).map((d) => [d.key, d]));
+    const denied = changed.filter((k) => !(defs.get(k)?.editRoles.includes(access.role ?? '')));
+    if (denied.length) throw new DomainError('forbidden', `Bạn chỉ được sửa trường được giao đích danh cho vai trò của mình (${denied.map((k) => defs.get(k)?.label ?? k).join(', ')})`);
+  }
+  if (!changed.length) return (await customRedactor(tx, entity, access))({ id, custom: current });
+  // Đang ở bước cần trường thì không cho xoá trống
+  if (entity === 'deal') { if (row.status === 'open') await assertStageFields(tx, 'deal', out, row.stage_id, { pipelineId: row.pipeline_id }); }
+  else if (STAGE_FLOWS[entity] && row.status) await assertStageFields(tx, entity, out, row.status);
+  await (tx.updateTable(table) as any).set({ custom: json(out), ...('updated_at' in row ? { updated_at: new Date() } : {}) }).where('id', '=', id).execute();
+  const sens = new Set((await listCustomFields(tx, entity, { includeHidden: true })).filter((d) => d.sensitive).map((d) => d.key));
+  const mask = (o: Record<string, unknown>) => Object.fromEntries(changed.map((k) => [k, sens.has(k) && o[k] !== undefined ? '***' : o[k] ?? null]));
+  await audit(tx, tenantId, actor, `${entity}.custom_update`, table, id, mask(current), mask(out));
+  return (await customRedactor(tx, entity, access))({ id, custom: out });
 }

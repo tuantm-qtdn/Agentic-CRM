@@ -5,7 +5,7 @@ import {
   canEditField, canViewField, coerceCustomValue, convertLeadToDeal, createContact, createDeal, createLead, createProduct, CustomFilter,
   customFieldMeta, deleteCustomField, evalFormula, getDeal, getLead, LeadFilter, listCustomFields, listLeads, listProducts, ListQuery,
   breakdownFields, loadFacts, loadSampleData, runQueryPlan, moveDealStage, parseFormula, ProductFilter, render, reorderCustomFields, saveCustomField, setCustomFieldHidden,
-  signupTenant, updateDeal, updateLead, workflowCatalog, type CustomFieldDef, type DataAccess,
+  signupTenant, updateCustomValues, updateDeal, updateLead, workflowCatalog, type CustomFieldDef, type DataAccess,
 } from '../src';
 
 const base: CustomFieldDef = {
@@ -113,14 +113,15 @@ describe.skipIf(!url)('BĐS 1: trường tùy chỉnh mọi đối tượng, gó
     expect(() => CustomFilter.parse(JSON.stringify(Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`k${i}`, 'x']))))).toThrow();
   });
 
-  it('trường nhạy cảm (thu nhập) ẩn với sale, chủ thấy; sale gửi kèm giá trị cũng không ghi đè', async () => {
+  it('trường nhạy cảm (thu nhập) ẩn với sale không có quyền nhạy cảm, chủ thấy; sale gửi giá trị thì bị báo lỗi, ô trống thì bỏ qua', async () => {
     const c = await run((tx) => createContact(tx, t, { fullName: `Anh Minh ${sfx}`, phone: '0912000111' }, owner, { access: boss }));
     const l = await run((tx) => createLead(tx, t, { contactId: c.id, source: 'manual', custom: { ngan_sach: 4, thu_nhap_thang: 80_000_000 } }, owner, boss));
     const seenBySale = await run((tx) => getLead(tx, l.id, sale)) as { custom: Record<string, unknown> };
     expect(seenBySale.custom.ngan_sach).toBe(4);
     expect(seenBySale.custom.thu_nhap_thang).toBeUndefined();
     expect(((await run((tx) => getLead(tx, l.id, boss))) as { custom: Record<string, unknown> }).custom.thu_nhap_thang).toBe(80_000_000);
-    await run((tx) => updateLead(tx, t, l.id, { custom: { thu_nhap_thang: 1, ngan_sach: 5.5 } }, saleActor, sale));
+    await expect(run((tx) => updateLead(tx, t, l.id, { custom: { thu_nhap_thang: 1, ngan_sach: 5.5 } }, saleActor, sale))).rejects.toThrow(/không được xem/);
+    await run((tx) => updateLead(tx, t, l.id, { custom: { thu_nhap_thang: null, ngan_sach: 5.5 } }, saleActor, sale));
     const raw = await run((tx) => tx.selectFrom('leads').select('custom').where('id', '=', l.id).executeTakeFirstOrThrow());
     expect(raw.custom).toMatchObject({ thu_nhap_thang: 80_000_000, ngan_sach: 5.5 });
     // Workflow chèn được trường thường, trường nhạy cảm để trống
@@ -211,5 +212,26 @@ describe.skipIf(!url)('BĐS 1: trường tùy chỉnh mọi đối tượng, gó
     expect(loan.rows.map((r) => r.label)).toEqual(expect.arrayContaining(['Có']));
     await expect(run((tx) => runQueryPlan(tx, { metric: 'new_leads', period: 'last_90_days', groupBy: 'custom', field: 'ngan_sach' }, boss))).rejects.toThrow(/lựa chọn/);
     await expect(run((tx) => runQueryPlan(tx, { metric: 'new_leads', groupBy: 'custom' }, boss))).rejects.toThrow();
+  });
+
+  it('trường giao đích danh cho kế toán: sale sửa bị báo lỗi rõ; kế toán không có quyền sửa giao dịch vẫn sửa được trường đó', async () => {
+    const deal = await run((tx) => tx.selectFrom('deals').select(['id']).where('status', '=', 'open').executeTakeFirstOrThrow());
+    await run((tx) => saveCustomField(tx, t, { entity: 'deal', key: `phi_${sfx}`, label: 'Phí môi giới', type: 'money', editRoles: ['accountant'] }, owner));
+    await run((tx) => saveCustomField(tx, t, { entity: 'deal', key: `kin_${sfx}`, label: 'Ghi chú kín', type: 'text', viewRoles: ['accountant'] }, owner));
+    // Sale gửi giá trị vào trường chỉ được xem: báo lỗi, không im lặng bỏ
+    await expect(run((tx) => updateDeal(tx, t, deal.id, { custom: { [`phi_${sfx}`]: 1_000_000 } }, saleActor, sale))).rejects.toThrow(/không được sửa/);
+    // Sale gửi giá trị vào trường không được xem: cũng báo lỗi; gửi ô trống thì bỏ qua
+    await expect(run((tx) => updateDeal(tx, t, deal.id, { custom: { [`kin_${sfx}`]: 'x' } }, saleActor, sale))).rejects.toThrow(/không được xem/);
+    await run((tx) => updateDeal(tx, t, deal.id, { custom: { [`kin_${sfx}`]: '' } }, saleActor, sale));
+
+    const acc = await run((tx) => tx.selectFrom('users').select('id').where('role', '=', 'accountant').executeTakeFirst());
+    const accountant: DataAccess = { scope: 'all', userId: acc?.id ?? owner.id, role: 'accountant' };
+    const accActor: Actor = { type: 'user', id: accountant.userId };
+    const r = await run((tx) => updateCustomValues(tx, t, 'deal', deal.id, { custom: { [`phi_${sfx}`]: 1_500_000 } }, accActor, accountant, { entityWrite: false })) as { custom: Record<string, unknown> };
+    expect(r.custom[`phi_${sfx}`]).toBe(1_500_000);
+    // Không có quyền sửa giao dịch thì không sửa được trường không giao đích danh
+    await expect(run((tx) => updateCustomValues(tx, t, 'deal', deal.id, { custom: { ma_can: 'X-01' } }, accActor, accountant, { entityWrite: false }))).rejects.toThrow(/đích danh/);
+    const audit = await run((tx) => tx.selectFrom('audit_logs').select('action').where('entity_id', '=', deal.id).where('action', '=', 'deal.custom_update').execute());
+    expect(audit.length).toBe(1);
   });
 });
