@@ -102,7 +102,9 @@ h3.page-title.ant-typography { font-size: 22px; font-weight: 700; letter-spacing
 .call-log-note { max-width: 260px; overflow-wrap: anywhere; }
 .list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .list-toolbar > .ant-input-search { flex: 0 1 auto; max-width: 100%; }
-.inbox-simulate { width: 470px; max-width: calc(100vw - 48px); }
+.inbox-simulate { display: flex; align-items: flex-start; gap: 8px; width: 470px; max-width: calc(100vw - 48px); }
+.inbox-simulate textarea { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.inbox-simulate .ant-btn { flex: none; }
 
 /* ---------- Badge (Tag dạng viên thuốc có chấm) ---------- */
 .ant-tag { border-radius: 999px !important; border: 0 !important; padding: 2px 9px !important; font-size: 12px; font-weight: 600; display: inline-flex !important; align-items: center; gap: 6px; }

@@ -105,5 +105,5 @@ test('Email giữ bộ lọc và thao tác cùng hàng, Hộp thư hiện đủ 
   await page.goto('/inbox');
   const example = page.getByRole('textbox', { name: 'Tin giả lập' });
   await expect(example).toHaveValue('Shop ơi kem chống nắng giá bao nhiêu?');
-  await expect.poll(() => example.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect.poll(() => example.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
 });
