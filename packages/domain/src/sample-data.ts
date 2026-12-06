@@ -213,8 +213,10 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     const b = r.pick(Object.keys(branch));
     const addr = (SAMPLE_NAMES.addresses as Record<string, { streets: readonly string[]; districts: readonly string[] }>)[city(b)] ?? SAMPLE_NAMES.addresses.hcm;
     const phone = `0100${String(phoneNo++).padStart(6, '0')}`;
+    // Một nửa khách sinh thêm có email mẫu (tên miền example.vn, không gửi thật) để chạy thử chiến dịch email
+    const email = i % 2 === 0 ? `${removeVietnameseTones(fullName).toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '')}.${i}@example.vn` : undefined;
     generated.push(await addContact({
-      fullName, gender: female ? 'f' : 'm', phone, branch: b, owner: nextOwner(b), custom: customFor('contact', new Date()),
+      fullName, gender: female ? 'f' : 'm', phone, email, branch: b, owner: nextOwner(b), custom: customFor('contact', new Date()),
       address: `${r.int(1, 399)} ${r.pick(addr.streets)}, ${r.pick(addr.districts)}`,
     }, -r.int(1, 180)));
   }
