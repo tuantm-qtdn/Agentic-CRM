@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, Inject, Param, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Header, Inject, Param, Patch, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { hasPermission, type Permission, type Principal } from '@crm/auth';
 import type { Db } from '@crm/db';
@@ -6,6 +6,7 @@ import {
   addAttachment, AttachmentEntities, AuditFilter, hiddenCustomKeys, ContactFilter, contactImportTemplate, CustomEntities, deleteAttachment,
   entityInScope, exportContacts, refTitles, RefEntities, searchRefs, visibleCustomFields, getAttachment, importContacts, invalid, listAttachments, listAuditLogs, ListQuery,
   notFound, readAttachment, logAccess, ImportConsent,
+  updateCustomValues, UpdateCustomValuesInput,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, DB, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
@@ -90,6 +91,17 @@ export class DataController extends TenantController {
   customFields(@Auth() p: Principal, @Query('entity') entity?: string) {
     const e = entity ? z.enum(CustomEntities).parse(entity) : undefined;
     return this.tx(p, (tx) => visibleCustomFields(tx, e, accessOf(p)));
+  }
+
+  @Patch('custom-fields/values/:entity/:id')
+  @ApiDoc({ summary: 'Sửa giá trị trường tùy chỉnh của một bản ghi. Không có quyền sửa đối tượng thì chỉ sửa được trường giao đích danh cho vai trò của mình', body: UpdateCustomValuesInput })
+  updateCustomValues(@Auth() p: Principal, @Param('entity') entity: string, @Param('id') id: string, @Body() body: unknown) {
+    const e = z.enum(CustomEntities).parse(entity);
+    const [read, write] = ENTITY_PERM[e]!;
+    if (!hasPermission(p, read)) throw new ForbiddenException('Không có quyền xem loại bản ghi này');
+    const access = accessOf(p);
+    if (!access) throw new ForbiddenException('Chỉ nhân viên được sửa trường tùy chỉnh ở đây');
+    return this.tx(p, (tx) => updateCustomValues(tx, p.tenantId, e, z.string().uuid().parse(id), body, actorOf(p), access, { entityWrite: hasPermission(p, write) }));
   }
 
   @Get('custom-fields/refs')

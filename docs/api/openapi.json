@@ -9823,6 +9823,70 @@
         }
       }
     },
+    "/api/v1/custom-fields/values/{entity}/{id}": {
+      "patch": {
+        "operationId": "data_updateCustomValues",
+        "tags": [
+          "Data"
+        ],
+        "summary": "Sửa giá trị trường tùy chỉnh của một bản ghi. Không có quyền sửa đối tượng thì chỉ sửa được trường giao đích danh cho vai trò của mình",
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "custom"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard": {
       "get": {
         "operationId": "crm_dashboard",
