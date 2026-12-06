@@ -68,4 +68,12 @@ describe('cấu hình theo môi trường', () => {
     expect(p.join(' ')).toMatch(/OIDC/);
     expect(p.join(' ')).not.toMatch(/S3/);
   });
+  it('llm-gateway ngoài dev bắt buộc LLM_GATEWAY_TOKEN', () => {
+    const demo = { ...base, APP_ENV: 'demo', AUTH_DEV_SECRET: 's' };
+    expect(() => loadConfig({ ...demo, SERVICES: 'api,llm-gateway' })).toThrow(/LLM_GATEWAY_TOKEN/);
+    expect(loadConfig({ ...demo, SERVICES: 'llm-gateway', LLM_GATEWAY_TOKEN: 'khoa-gateway-0123456789' }).APP_ENV).toBe('demo');
+    // SERVICES=all không còn bật llm-gateway (server gọi LLM trong tiến trình)
+    expect(loadConfig({ ...demo, SERVICES: 'all' }).APP_ENV).toBe('demo');
+    expect(loadConfig({ ...base, AUTH_DEV_SECRET: 's', SERVICES: 'llm-gateway' }).APP_ENV).toBe('dev');
+  });
 });
