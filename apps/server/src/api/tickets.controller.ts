@@ -4,7 +4,7 @@ import { hasPermission, type Principal } from '@crm/auth';
 import type { AutonomyLevel } from '@crm/contracts';
 import type { Db, Tx } from '@crm/db';
 import {
-  addTicketComment, assertAgentBudget, changeTicketStatus, contactInScope, contactTickets, createTicket, finishRun, getTicket, getTicketSettings, invalid, knowledgeFor,
+  addTicketComment, assertAgentBudget, changeTicketStatus, contactInScope, refundTicket, TicketRefundInput, contactTickets, createTicket, finishRun, getTicket, getTicketSettings, invalid, knowledgeFor,
   ListQuery, listTickets, notFound, parseAiTriage, saveTicketTriage, startRun, TicketCommentInput, TicketFilter, TicketInput, ticketAiContext, ticketReport, TicketReportQuery,
   TicketSettings, TicketStatusInput, updateTicket, UpdateTicketInput, updateTicketSettings,
 } from '@crm/domain';
@@ -71,6 +71,12 @@ export class TicketsController extends TenantController {
     const b = TicketCommentInput.parse(body);
     if (!b.internal && !hasPermission(p, 'conversation:reply')) throw invalid('Anh/chị không có quyền trả lời khách');
     return this.tx(p, (tx) => addTicketComment(tx, p.tenantId, uuid.parse(id), b, actorOf(p), { access: accessOf(p) }));
+  }
+
+  @Post('tickets/:id/refund') @RequirePermission('payment:refund') @HttpCode(200)
+  @ApiDoc({ summary: 'Hoàn tiền cho khách ngay trên ticket (kế toán, chủ cửa hàng); tiền hoàn cộng vào báo cáo ticket', body: TicketRefundInput })
+  refund(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
+    return this.tx(p, (tx) => refundTicket(tx, p.tenantId, uuid.parse(id), body, actorOf(p), { access: accessOf(p) }));
   }
 
   @Post('tickets/:id/status') @RequirePermission('ticket:write') @HttpCode(200)

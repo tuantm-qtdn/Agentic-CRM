@@ -81,7 +81,10 @@ export async function campaignAudience(tx: Tx, raw: unknown) {
       sql<string>`count(*) filter (where ${hasAddress(b.channel)})`.as('reachable'),
       sql<string>`count(*) filter (where ${hasAddress(b.channel)} and ${consentGranted(b.channel, purpose)})`.as('eligible'),
     ]).executeTakeFirstOrThrow();
-  return { purpose, segment: Number(r.segment), reachable: Number(r.reachable), eligible: Number(r.eligible) };
+  // R4: khách mẫu đủ điều kiện, chỉ dùng để chạy thử (không gửi tin thật) khi chưa có khách thật nào nhận được
+  const sample = await tx.selectFrom('contacts').where('contacts.deleted_at', 'is', null).where(segmentWhere(f)).where(sql<boolean>`not ${notSample}`)
+    .where(hasAddress(b.channel)).where(consentGranted(b.channel, purpose)).select(sql<string>`count(*)`.as('n')).executeTakeFirstOrThrow();
+  return { purpose, segment: Number(r.segment), reachable: Number(r.reachable), eligible: Number(r.eligible), sampleEligible: Number(sample.n) };
 }
 
 const notSample = sql<boolean>`not exists (select 1 from sample_records sr where sr.table_name = 'contacts' and sr.record_id = contacts.id)`;
@@ -148,10 +151,12 @@ export async function launchCampaign(tx: Tx, tenantId: string, id: string, raw: 
   const f = await filterOf(tx, input);
 
   const audience = await campaignAudience(tx, { channel: c.channel, segmentId: c.segment_id, filter: c.filter, templateId: c.template_id });
-  if (audience.eligible === 0) throw invalid('Không có khách nào đủ điều kiện nhận (có SĐT/email và đang đồng ý nhận tin)');
+  // Chưa có khách thật nào nhận được nhưng có khách mẫu: chạy thử (đi đủ các bước, không gửi tin thật)
+  const rehearsal = audience.eligible === 0 && audience.sampleEligible > 0;
+  if (audience.eligible === 0 && !rehearsal) throw invalid('Không có khách nào đủ điều kiện nhận (có SĐT/email và đang đồng ý nhận tin)');
   if (audience.eligible > CAMPAIGN_MAX_RECIPIENTS) throw invalid(`Tối đa ${CAMPAIGN_MAX_RECIPIENTS.toLocaleString('vi-VN')} người nhận mỗi chiến dịch, hãy thu hẹp phân khúc`);
 
-  const rows = await tx.selectFrom('contacts').select('contacts.id').where('contacts.deleted_at', 'is', null).where(segmentWhere(f)).where(notSample)
+  const rows = await tx.selectFrom('contacts').select('contacts.id').where('contacts.deleted_at', 'is', null).where(segmentWhere(f)).where(rehearsal ? sql<boolean>`not ${notSample}` : notSample)
     .where(hasAddress(c.channel)).where(consentGranted(c.channel, purpose)).orderBy(sql`random()`).execute();
   const nB = c.template_b_id ? Math.round((rows.length * c.split_b) / 100) : 0;
   for (let i = 0; i < rows.length; i += 1000) {
@@ -162,7 +167,7 @@ export async function launchCampaign(tx: Tx, tenantId: string, id: string, raw: 
   }
   await tx.updateTable('campaigns').set({
     status: 'scheduled', send_at: at, total: rows.length, track_base: c.channel === 'email' ? links!.trackBase : null, updated_at: new Date(),
-    excluded: json({ noAddress: audience.segment - audience.reachable, noConsent: audience.reachable - audience.eligible }),
+    excluded: json({ noAddress: audience.segment - audience.reachable, noConsent: audience.reachable - audience.eligible, ...(rehearsal && { rehearsal: true }) }),
   }).where('id', '=', id).execute();
   await audit(tx, tenantId, actor, 'campaign.launch', 'campaigns', id, null, { recipients: rows.length, sendAt: at.toISOString(), variantB: nB });
   return getCampaign(tx, id);
@@ -194,7 +199,12 @@ export async function runCampaigns(tx: Tx, tenantId: string, now = new Date(), b
     if (c.status === 'scheduled') await tx.updateTable('campaigns').set({ status: 'sending', started_at: now }).where('id', '=', c.id).execute();
     const pending = await tx.selectFrom('campaign_recipients').selectAll().where('campaign_id', '=', c.id).where('status', '=', 'pending')
       .orderBy('id').limit(batch).forUpdate().skipLocked().execute();
+    const rehearsal = (c.excluded as { rehearsal?: boolean } | null)?.rehearsal === true;
     for (const r of pending) {
+      if (rehearsal) {
+        await tx.updateTable('campaign_recipients').set({ status: 'skipped', error: 'Chạy thử với khách mẫu: không gửi tin thật', processed_at: now }).where('id', '=', r.id).execute();
+        continue;
+      }
       const templateId = r.variant === 'B' && c.template_b_id ? c.template_b_id : c.template_id;
       const body = { contactId: r.contact_id, templateId, params: c.params as Record<string, string | number>, ref: { type: 'campaign', id: c.id } };
       let status: 'queued' | 'skipped' | 'failed' = 'queued', messageId: string | null = null, error: string | null = null;

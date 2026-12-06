@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common
 import type { Principal } from '@crm/auth';
 import {
   ContactFilter, createContact, CreateContactInput, listContacts, ListQuery, updateContact, UpdateContactInput, getContact,
-  contactInScope, normalizeVnPhone, notFound, phoneOwnedElsewhere, phoneTakenMessage, recordConsent, searchContacts, logAccess, RecordConsentInput, consentHistory,
+  aiActiveByAccount, contactInScope, contactScope, inboxScope, inScopedContacts, taskScope, normalizeVnPhone, notFound, phoneOwnedElsewhere, phoneTakenMessage, recordConsent, searchContacts, logAccess, RecordConsentInput, consentHistory,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
@@ -13,20 +13,28 @@ import { ContactLookupRow, ContactRow, listQueryWith, Ok } from './schemas.js';
 export class CrmController extends TenantController {
   @Get('dashboard') @RequirePermission('report:read')
   dashboard(@Auth() p: Principal) {
+    // R3: số liệu theo phạm vi dữ liệu của người xem (sale chỉ thấy khách mình phụ trách)
+    const a = accessOf(p);
     return this.tx(p, async (tx) => {
-      const count = async (t: 'contacts' | 'leads' | 'deals' | 'orders' | 'conversations' | 'approval_requests' | 'tasks', where?: [string, string]) => {
-        let q = tx.selectFrom(t).select((eb) => eb.fn.countAll<string>().as('n'));
-        if (where) q = q.where(where[0] as never, '=', where[1] as never);
-        return Number((await q.executeTakeFirstOrThrow()).n);
-      };
-      const revenue = await tx.selectFrom('orders').select((eb) => eb.fn.sum<string>('paid_vnd').as('v')).where('status', '!=', 'cancelled').executeTakeFirstOrThrow();
-      return {
-        contacts: await count('contacts'), leads: await count('leads'), openDeals: await count('deals'),
-        orders: await count('orders'), paidRevenueVnd: Number(revenue.v ?? 0),
-        pendingConversations: await count('conversations', ['status', 'pending']),
-        pendingApprovals: await count('approval_requests', ['status', 'pending']),
-        openTasks: Number((await tx.selectFrom('tasks').select((eb) => eb.fn.countAll<string>().as('n')).where('status', 'in', ['open', 'in_progress']).executeTakeFirstOrThrow()).n),
-      };
+      const n = async (q: { executeTakeFirstOrThrow(): Promise<{ n: string | number }> }) => Number((await q.executeTakeFirstOrThrow()).n);
+      const cnt = (eb: any) => eb.fn.countAll().as('n');
+      const contacts = await n(tx.selectFrom('contacts').select(cnt).where('deleted_at', 'is', null).where(contactScope(a)) as never);
+      const leads = await n(tx.selectFrom('leads').select(cnt).where(inScopedContacts(a, 'leads.contact_id')) as never);
+      const openDeals = await n(tx.selectFrom('deals').select(cnt).where('deals.status', '=', 'open').where(inScopedContacts(a, 'deals.contact_id')) as never);
+      const orders = await n(tx.selectFrom('orders').select(cnt).where(inScopedContacts(a, 'orders.contact_id')) as never);
+      const revenue = await tx.selectFrom('orders').select((eb) => eb.fn.sum<string>('paid_vnd').as('v')).where('status', '!=', 'cancelled')
+        .where(inScopedContacts(a, 'orders.contact_id')).executeTakeFirstOrThrow();
+      // Hội thoại chờ nhân viên: khách chờ người trả lời, hoặc chưa giao mà AI không trả lời (tắt hoặc đã chuyển người)
+      const aiOn = (await aiActiveByAccount(tx, []))(null);
+      const pendingConversations = await n(tx.selectFrom('conversations').innerJoin('contacts', 'contacts.id', 'conversations.contact_id').select(cnt)
+        .where('conversations.status', '!=', 'closed').where(inboxScope(a))
+        .where((eb) => eb.or([
+          eb('conversations.status', '=', 'pending'),
+          eb.and([eb('conversations.assignee_id', 'is', null), aiOn ? eb('conversations.mode', '=', 'human') : eb.lit(true)]),
+        ])) as never);
+      const pendingApprovals = await n(tx.selectFrom('approval_requests').select(cnt).where('status', '=', 'pending') as never);
+      const openTasks = await n(tx.selectFrom('tasks').select(cnt).where('status', 'in', ['open', 'in_progress']).where(taskScope(a)) as never);
+      return { contacts, leads, openDeals, orders, paidRevenueVnd: Number(revenue.v ?? 0), pendingConversations, pendingApprovals, openTasks };
     });
   }
 

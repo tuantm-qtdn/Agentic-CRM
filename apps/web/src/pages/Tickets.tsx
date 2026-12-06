@@ -155,12 +155,16 @@ function DetailDrawer({ id, onClose, onChanged }: { id?: string; onClose: () => 
   const isOpenStatus = t && ['new', 'open', 'pending'].includes(t.status)
   return (
     <Drawer open={!!id} onClose={onClose} size="large" title={t ? <>{t.code} <StatusTag map={TICKET_STATUS} value={t.status} /></> : 'Ticket'}
-      extra={t && write && <Space>
+      extra={t && (write || can(me, 'payment:refund')) && <Space>
+        {/* R5: kế toán, chủ hoàn tiền ngay trên ticket (không cần quyền sửa ticket) */}
+        {can(me, 'payment:refund') && t.status !== 'closed' && t.order && Number(t.order.paid_vnd) > 0 && <RefundButton ticket={t} onDone={changed} />}
+        {write && <>
         {isOpenStatus && t.status !== 'pending' && <Button onClick={() => void status('pending')}>Chờ khách</Button>}
         {t.status === 'pending' && <Button onClick={() => void status('open')}>Tiếp tục xử lý</Button>}
         {isOpenStatus && <Button type="primary" icon={<CheckOutlined />} onClick={() => setResolving(true)}>Đã xử lý…</Button>}
         {t.status === 'resolved' && <Button onClick={() => void status('closed')}>Đóng ticket</Button>}
         {!isOpenStatus && <Button onClick={() => void status('open')}>Mở lại</Button>}
+        </>}
       </Space>}>
       {t && <>
         <Typography.Title level={5} style={{ marginTop: 0 }}>{t.subject}</Typography.Title>
@@ -229,10 +233,30 @@ function ResolveModal({ ticket, open, onClose, onDone }: { ticket: Detail; open:
         {kind === 'refund' && (canRefund ? <Space>
           <Form.Item name="refundVnd" label={`Số tiền hoàn (tối đa ${vnd(ticket.order!.paid_vnd)})`}><InputNumber min={1} max={Number(ticket.order!.paid_vnd)} style={{ width: 200 }} /></Form.Item>
           <Form.Item name="refundMethod" label="Hình thức"><Select style={{ width: 150 }} options={opts({ transfer: 'Chuyển khoản', cash: 'Tiền mặt', card: 'Thẻ', other: 'Khác' })} /></Form.Item>
-        </Space> : <Alert type="warning" showIcon title={ticket.order ? 'Anh/chị không có quyền hoàn tiền hoặc đơn chưa thu tiền. Ghi cách xử lý, kế toán hoàn tiền ở trang đơn hàng.' : 'Ticket chưa gắn đơn hàng nên không hoàn tiền từ đây được.'} />)}
+        </Space> : <Alert type="warning" showIcon title={ticket.order ? 'Anh/chị không có quyền hoàn tiền hoặc đơn chưa thu tiền. Kế toán hoặc chủ cửa hàng bấm "Hoàn tiền" ngay trên ticket này; số tiền được cộng vào báo cáo ticket.' : 'Ticket chưa gắn đơn hàng nên không hoàn tiền từ đây được.'} />)}
       </Form>
     </Modal>
   )
+}
+
+function RefundButton({ ticket, onDone }: { ticket: Detail; onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [form] = Form.useForm()
+  const max = Number(ticket.order!.paid_vnd)
+  const save = async () => {
+    const v = await form.validateFields()
+    if (await call(api.post(`/tickets/${ticket.id}/refund`, { amountVnd: v.amountVnd, method: v.method, note: v.note || undefined }), 'Đã hoàn tiền')) { setOpen(false); form.resetFields(); onDone() }
+  }
+  return <>
+    <Button className="ticket-refund" onClick={() => setOpen(true)}>Hoàn tiền</Button>
+    <Modal open={open} onCancel={() => setOpen(false)} title={`Hoàn tiền đơn ${ticket.order!.code}`} okText="Hoàn tiền" onOk={() => void save()} destroyOnHidden>
+      <Form form={form} layout="vertical" initialValues={{ method: 'transfer' }}>
+        <Form.Item name="amountVnd" label={`Số tiền hoàn (tối đa ${vnd(max)})`} rules={[{ required: true, message: 'Nhập số tiền' }]}><InputNumber min={1} max={max} style={{ width: 200 }} /></Form.Item>
+        <Form.Item name="method" label="Hình thức"><Select style={{ width: 150 }} options={opts({ transfer: 'Chuyển khoản', cash: 'Tiền mặt', card: 'Thẻ', other: 'Khác' })} /></Form.Item>
+        <Form.Item name="note" label="Ghi chú"><Input maxLength={500} /></Form.Item>
+      </Form>
+    </Modal>
+  </>
 }
 
 function SettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {

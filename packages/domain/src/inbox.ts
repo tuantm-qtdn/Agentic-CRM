@@ -3,6 +3,7 @@ import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
 import { audit } from './audit';
+import { channelSettings } from './channels';
 import { contactSearch } from './contacts';
 import { invalid, notFound } from './errors';
 import { json } from './json';
@@ -222,6 +223,10 @@ export async function claimConversation(tx: Tx, tenantId: string, convId: string
   if (conv.assignee_id === actor.id) return { ok: true as const };
   if (conv.assignee_id) throw invalid(`Hội thoại đã giao cho ${await userName(tx, conv.assignee_id)}`);
   await setAssignee(tx, tenantId, conv, actor.id, actor, 'tự nhận', false);
+  // R1: khách chưa ai phụ trách thì người nhận hội thoại thành người phụ trách khách
+  if (actor.type === 'user') {
+    await tx.updateTable('contacts').set({ owner_id: actor.id, updated_at: new Date() }).where('id', '=', conv.contact_id).where('owner_id', 'is', null).execute();
+  }
   return { ok: true as const };
 }
 
@@ -233,7 +238,8 @@ export async function takeOver(tx: Tx, tenantId: string, convId: string, actor: 
   if (conv.mode === 'human' && conv.assignee_id) return { ok: true as const };
   await tx.updateTable('conversations').set({ mode: 'human' }).where('id', '=', convId).execute();
   if (!conv.assignee_id && actor.type === 'user') await setAssignee(tx, tenantId, conv, actor.id, actor, 'tiếp quản', false);
-  await systemLine(tx, tenantId, convId, `${await userName(tx, actor.id) || 'Nhân viên'} tiếp quản, AI tạm dừng`, actor);
+  const aiWasOn = (await aiActiveByAccount(tx, [conv.channel_account_id]))(conv.channel_account_id);
+  await systemLine(tx, tenantId, convId, `${await userName(tx, actor.id) || 'Nhân viên'} ${aiWasOn ? 'tiếp quản, AI tạm dừng' : 'nhận xử lý'}`, actor);
   await emit(tx, tenantId, conv, 'taken_over', actor);
   return { ok: true as const };
 }
@@ -476,8 +482,26 @@ export function inboxScope(a: DataAccess | undefined) {
     if (!a || a.scope === 'all') return eb.lit(true);
     const parts = [contactScope(a)(eb), eb('conversations.assignee_id', '=', a.userId)];
     if (a.branchId) parts.push(eb.and([eb('conversations.assignee_id', 'is', null), eb('conversations.branch_id', '=', a.branchId)]));
+    // R1: khách mới chưa ai phụ trách, hội thoại chưa giao: nhân viên (cùng chi nhánh, hoặc hội thoại chưa gắn chi nhánh) thấy và tự nhận được
+    parts.push(eb.and([
+      eb('conversations.assignee_id', 'is', null), eb('contacts.owner_id', 'is', null), eb('conversations.status', '!=', 'closed'),
+      ...(a.branchId ? [eb.or([eb('conversations.branch_id', 'is', null), eb('conversations.branch_id', '=', a.branchId)])] : []),
+    ]));
     return eb.or(parts);
   };
+}
+
+/**
+ * R2: AI có thật sự trả lời các hội thoại này không (agent bán hàng không tắt và kênh bật AI).
+ * Hội thoại mode 'ai' mà AI không chạy thì giao diện hiện "Chờ nhân viên" thay vì "AI".
+ */
+export async function aiActiveByAccount(tx: Tx, accountIds: (string | null)[]): Promise<(accountId: string | null) => boolean> {
+  const cfg = await tx.selectFrom('agent_configs').select('autonomy').where('agent_key', '=', 'sales_chat').executeTakeFirst();
+  const agentOn = !!cfg && cfg.autonomy !== 'off';
+  const ids = [...new Set(accountIds.filter((x): x is string => !!x))];
+  const accs = agentOn && ids.length ? await tx.selectFrom('channel_accounts').select(['id', 'settings']).where('id', 'in', ids).execute() : [];
+  const off = new Set(accs.filter((a) => !channelSettings(a.settings).aiEnabled).map((a) => a.id));
+  return (accountId) => agentOn && !(accountId && off.has(accountId));
 }
 
 const unreadExpr = (userId: string) => sql<number>`(select count(*)::int from messages m where m.conversation_id = conversations.id and m.direction = 'in'
@@ -490,7 +514,7 @@ export async function listInbox(tx: Tx, raw: unknown, userId: string, access?: D
     .leftJoin('users as assignee', 'assignee.id', 'conversations.assignee_id')
     .select([
       'conversations.id', 'conversations.channel', 'conversations.status', 'conversations.mode', 'conversations.last_message_at', 'conversations.assignee_id',
-      'conversations.response_due_at', 'conversations.branch_id', 'conversations.handoff_reason',
+      'conversations.response_due_at', 'conversations.branch_id', 'conversations.handoff_reason', 'conversations.channel_account_id',
       'contacts.id as contact_id', 'contacts.full_name', 'contacts.phone', 'channel_accounts.name as account_name', 'assignee.full_name as assignee_name',
       unreadExpr(userId).as('unread'),
       sql<string>`(select coalesce(nullif(m.text, ''), '[' || m.kind || ']') from messages m where m.conversation_id = conversations.id and m.kind not in ('note', 'system') and m.status <> 'draft' order by m.created_at desc limit 1)`.as('preview'),
@@ -522,8 +546,9 @@ export async function listInbox(tx: Tx, raw: unknown, userId: string, access?: D
   const labels = items.length ? await tx.selectFrom('conversation_labels').innerJoin('inbox_labels', 'inbox_labels.id', 'conversation_labels.label_id')
     .select(['conversation_labels.conversation_id', 'inbox_labels.id', 'inbox_labels.name', 'inbox_labels.color'])
     .where('conversation_labels.conversation_id', 'in', items.map((r) => r.id)).execute() : [];
+  const aiOn = await aiActiveByAccount(tx, items.map((r) => r.channel_account_id));
   return {
-    items: items.map((r) => ({ ...r, unread: Number(r.unread), labels: labels.filter((l) => l.conversation_id === r.id).map(({ id, name, color }) => ({ id, name, color })) })),
+    items: items.map((r) => ({ ...r, ai_active: aiOn(r.channel_account_id), unread: Number(r.unread), labels: labels.filter((l) => l.conversation_id === r.id).map(({ id, name, color }) => ({ id, name, color })) })),
     nextBefore: rows.length > f.limit ? (items[items.length - 1]!.last_message_at as Date).toISOString() : null,
   };
 }

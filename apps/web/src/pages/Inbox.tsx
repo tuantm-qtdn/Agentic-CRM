@@ -137,7 +137,7 @@ export default function Inbox() {
               </div>
               <div style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.preview ?? ''}</div>
               <Space size={4} wrap style={{ marginTop: 2 }}>
-                {c.mode === 'human' ? <Tag icon={<UserOutlined />} color="blue">Nhân viên</Tag> : <Tag icon={<RobotOutlined />}>AI</Tag>}
+                {c.mode === 'human' ? <Tag icon={<UserOutlined />} color="blue">Nhân viên</Tag> : c.ai_active === false ? <Tag color="orange" className="conv-waiting-staff">Chờ nhân viên</Tag> : <Tag icon={<RobotOutlined />}>AI</Tag>}
                 {c.status === 'pending' && <Tag color="warning">Chờ nhân viên</Tag>}
                 {overdue(c) && <Tag color="error" className="conv-overdue">Quá hạn</Tag>}
                 {c.assignee_name ? <small style={{ color: 'var(--muted)' }}>{c.assignee_name}</small> : <small style={{ color: '#d46b08' }}>Chưa giao</small>}
@@ -157,7 +157,8 @@ export default function Inbox() {
         {narrow && <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => setSel()} aria-label="Về danh sách" />}
         <Link to={`/contacts/${cur.contact_id}`}>{list.find((c) => c.id === sel)?.full_name ?? 'Khách'}</Link>
         <StatusTag map={CONV_STATUS} value={cur.status} />
-        {cur.mode === 'human' ? <Tag icon={<UserOutlined />} color="blue" className="conv-mode">Nhân viên xử lý</Tag> : <Tag icon={<RobotOutlined />} className="conv-mode">AI xử lý</Tag>}
+        {cur.mode === 'human' ? <Tag icon={<UserOutlined />} color="blue" className="conv-mode">Nhân viên xử lý</Tag>
+          : cur.ai_active === false ? <Tag color="orange" className="conv-mode">Chờ nhân viên (AI đang tắt)</Tag> : <Tag icon={<RobotOutlined />} className="conv-mode">AI xử lý</Tag>}
       </Space>}
       extra={cur && <Space wrap size={6}>
         {!wide && <Button size="small" icon={<IdcardOutlined />} onClick={() => setPanel(true)}>Khách</Button>}
@@ -167,8 +168,10 @@ export default function Inbox() {
           optionRender={(o) => <Space size={6}><OnDutyDot on={people.data?.users.find((u) => u.id === o.value)?.onDuty} />{o.label}</Space>}
           onChange={(userId) => act(api.post(`/conversations/${cur.id}/assign`, { userId: userId ?? null }), userId ? 'Đã giao' : 'Đã bỏ giao')} />}
         {reply && !cur.assignee_id && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/claim`), 'Đã nhận hội thoại')}>Nhận</Button>}
-        {reply && cur.mode === 'ai' && cur.status !== 'closed' && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/take-over`), 'Đã tiếp quản, AI tạm dừng')}>Tiếp quản</Button>}
-        {reply && cur.mode === 'human' && <Button size="small" icon={<RobotOutlined />} onClick={() => act(api.post(`/conversations/${cur.id}/return-to-ai`), 'Đã trả lại cho AI')}>Trả lại AI</Button>}
+        {reply && cur.mode === 'ai' && cur.status !== 'closed' && (cur.ai_active === false
+          ? <Button size="small" type="primary" onClick={() => act(api.post(`/conversations/${cur.id}/take-over`), 'Đã nhận xử lý')}>Nhận xử lý</Button>
+          : <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/take-over`), 'Đã tiếp quản, AI tạm dừng')}>Tiếp quản</Button>)}
+        {reply && cur.mode === 'human' && cur.ai_active !== false && <Button size="small" icon={<RobotOutlined />} onClick={() => act(api.post(`/conversations/${cur.id}/return-to-ai`), 'Đã trả lại cho AI')}>Trả lại AI</Button>}
         {reply && cur.status !== 'closed' && <Popconfirm title="Đóng hội thoại?" okText="Đóng" cancelText="Hủy" onConfirm={() => act(api.post(`/conversations/${cur.id}/close`), 'Đã đóng hội thoại')}>
           <Button size="small">Đóng</Button>
         </Popconfirm>}
