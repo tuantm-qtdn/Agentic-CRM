@@ -7,6 +7,8 @@ export interface Principal {
   userId: string;
   /** Mã vai trò: vai trò hệ thống (owner, sales...) hoặc vai trò tùy chỉnh của tenant. */
   role: string;
+  /** Tên vai trò hiển thị (vai trò tùy chỉnh: tên chủ đặt, vd "Cộng tác viên"), dùng cho thông báo lỗi */
+  roleName?: string;
   kind: 'user' | 'agent' | 'service';
   email?: string;
   /** Token OIDC: email đã được Keycloak xác minh (dùng để liên kết tài khoản lần đầu). */

@@ -31,6 +31,7 @@ const Contacts = lazy(() => import('./pages/Contacts'))
 const ContactDetail = lazy(() => import('./pages/ContactDetail'))
 const Projects = lazy(() => import('./pages/projects/Projects'))
 const ProjectDetail = lazy(() => import('./pages/projects/ProjectDetail'))
+const PriceSheets = lazy(() => import('./pages/projects/PriceSheets'))
 const Companies = lazy(() => import('./pages/Companies'))
 const CompanyDetail = lazy(() => import('./pages/Companies').then((m) => ({ default: m.CompanyDetail })))
 const Duplicates = lazy(() => import('./pages/Duplicates'))
@@ -385,6 +386,7 @@ export default function App() {
               <Route path="/payments" element={<RequirePerm any={['payment:read']}><Payments /></RequirePerm>} />
               <Route path="/invoices" element={<RequirePerm any={['invoice:view']}><Invoices /></RequirePerm>} />
               <Route path="/projects" element={<RequirePerm any={['order:read']}><Projects /></RequirePerm>} />
+              <Route path="/projects/price-sheets" element={<RequirePerm any={['order:read']}><PriceSheets /></RequirePerm>} />
               <Route path="/projects/:id" element={<RequirePerm any={['order:read']}><ProjectDetail /></RequirePerm>} />
               <Route path="/products" element={<RequirePerm any={['order:read']}><Products /></RequirePerm>} />
               <Route path="/tickets" element={<RequirePerm any={['ticket:read']}><Tickets /></RequirePerm>} />

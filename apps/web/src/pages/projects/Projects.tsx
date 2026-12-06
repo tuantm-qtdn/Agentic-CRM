@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Input, Segmented, Space, Table, Tag } from 'antd'
-import { PlusOutlined, BgColorsOutlined } from '@ant-design/icons'
+import { PlusOutlined, BgColorsOutlined, CalculatorOutlined } from '@ant-design/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api'
 import { can, useAuth } from '../../auth'
@@ -26,6 +26,7 @@ export default function Projects() {
   return <>
     <PageTitle title="Dự án" sub="Mỗi dự án có block hoặc phân khu, bảng hàng dạng lưới theo tầng, phiên bản giá theo đợt mở bán"
       extra={<>
+        <Link to="/projects/price-sheets"><Button icon={<CalculatorOutlined />} className="open-price-sheets">Phiếu tính giá</Button></Link>
         {manage && <Button icon={<BgColorsOutlined />} onClick={() => setStatusesOpen(true)} className="open-unit-statuses">Trạng thái căn</Button>}
         {manage && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm dự án</Button>}
       </>} />

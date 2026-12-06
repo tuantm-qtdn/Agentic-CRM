@@ -72,7 +72,7 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
 };
 
 /** Câu báo thiếu quyền: "Kế toán không có quyền thêm, sửa giao dịch, cơ hội". */
-export function permissionDeniedText(role: string, permission: Permission): string {
-  const who = isSystemRole(role) ? SYSTEM_ROLES[role].name : `Vai trò "${role}"`;
+export function permissionDeniedText(role: string, permission: Permission, roleName?: string | null): string {
+  const who = roleName ? `Vai trò "${roleName}"` : isSystemRole(role) ? SYSTEM_ROLES[role].name : `Vai trò "${role}"`;
   return `${who} không có quyền ${PERMISSION_LABEL[permission] ?? permission}`;
 }

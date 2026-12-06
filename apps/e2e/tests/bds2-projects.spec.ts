@@ -49,9 +49,9 @@ test('sàn BĐS: bảng hàng lưới, xem nhanh căn, nhập bảng hàng từ 
   await expect(qv).toContainText('Thông tin căn');
   await expect(qv).toContainText('Diện tích thông thủy');
   await qv.locator('.unit-calc').click();
-  const pm = page.locator('.unit-price-modal');
-  await expect(pm).toContainText('Giá trước VAT');
-  await expect(pm).toContainText('Phí bảo trì 2%');
+  const pm = page.locator('.price-sheet-modal');
+  await expect(pm.locator('.calc-view')).toContainText('Kinh phí bảo trì');
+  await expect(pm.locator('.calc-view')).toContainText('Giá sau chiết khấu');
   await pm.locator('.ant-modal-footer').getByRole('button', { name: 'Đóng' }).click();
   await qv.locator('.unit-share').click();
   const sm = page.locator('.unit-share-modal');

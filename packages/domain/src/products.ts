@@ -24,6 +24,17 @@ export const UnitHoldSettings = z.object({
   autoReleaseOnExpire: z.boolean().default(true),
 });
 
+/** BĐS 3: ngưỡng duyệt chiết khấu thêm của sale trên phiếu tính giá (hai cấp) và hạn phiếu */
+export const RePricingSettings = z.object({
+  /** Chiết khấu thêm của sale (tính theo % giá căn) tới mức này thì không cần duyệt */
+  freeExtraPct: z.number().min(0).max(20).default(0.5),
+  /** Trên mức miễn duyệt tới mức này thì quản lý duyệt; cao hơn thì chỉ chủ duyệt */
+  managerMaxExtraPct: z.number().min(0).max(50).default(2),
+  /** Số ngày hiệu lực của phiếu tính giá */
+  sheetValidDays: z.number().int().min(1).max(60).default(7),
+}).refine((v) => v.managerMaxExtraPct >= v.freeExtraPct, { message: 'Ngưỡng quản lý duyệt phải từ ngưỡng miễn duyệt trở lên', path: ['managerMaxExtraPct'] });
+export type RePricingSettings = z.infer<typeof RePricingSettings>;
+
 export const CommerceSettings = z.object({
   /** Q4: mặc định không cho bán khi hết hàng; cửa hàng tự bật */
   allowNegativeStock: z.boolean().default(false),
@@ -49,6 +60,7 @@ export const CommerceSettings = z.object({
   unitHold: UnitHoldSettings.default({ enabled: false, defaultHoldHours: 48, maxHoldsPerSales: 3, autoReleaseOnExpire: true }),
   /** BĐS 2: trạng thái căn cấu hình được (tên, màu, pha dùng được, bán được hay không) */
   unitStatuses: z.array(UnitStatusDef).max(30).default(DEFAULT_UNIT_STATUSES),
+  rePricing: RePricingSettings.default({ freeExtraPct: 0.5, managerMaxExtraPct: 2, sheetValidDays: 7 }),
 });
 export type CommerceSettings = z.infer<typeof CommerceSettings>;
 
@@ -72,13 +84,14 @@ export const CommerceSettingsPatch = z.object({
   quantityDecimals: z.record(z.string().trim().min(1).max(30), z.number().int().min(0).max(3)).optional(),
   unitHold: UnitHoldSettings.partial().optional(),
   unitStatuses: z.array(UnitStatusDef).min(1).max(30).optional(),
+  rePricing: z.object({ freeExtraPct: z.number().min(0).max(20), managerMaxExtraPct: z.number().min(0).max(50), sheetValidDays: z.number().int().min(1).max(60) }).partial().optional(),
 });
 export async function updateCommerceSettings(tx: Tx, tenantId: string, raw: unknown, actor: Actor) {
   const patch = CommerceSettingsPatch.parse(raw);
   if (patch.quantityDecimals) patch.quantityDecimals = normalizeUnitDecimals(patch.quantityDecimals);
   if (patch.unitStatuses) patch.unitStatuses = normalizeUnitStatuses(patch.unitStatuses);
   const cur = await getCommerceSettings(tx);
-  const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), unitHold: { ...cur.unitHold, ...patch.unitHold } });
+  const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), unitHold: { ...cur.unitHold, ...patch.unitHold }, rePricing: { ...cur.rePricing, ...patch.rePricing } });
   await tx.updateTable('tenants').set({ commerce_settings: json(next) }).where('id', '=', tenantId).execute();
   await audit(tx, tenantId, actor, 'commerce.settings', 'tenant', tenantId, cur, next);
   return next;

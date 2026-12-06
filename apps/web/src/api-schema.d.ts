@@ -5153,6 +5153,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/re/price-sheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách phiếu tính giá (sale phạm vi "của mình" chỉ thấy phiếu mình lập hoặc của khách mình)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["rePricing_list"];
+        put?: never;
+        /**
+         * Lập phiếu tính giá. Chiết khấu thêm vượt ngưỡng thì chờ duyệt (quản lý hoặc chủ)
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["rePricing_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/price-sheets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết phiếu tính giá (bản chụp lúc lập)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["rePricing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/price-sheets/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Huỷ phiếu tính giá
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["rePricing_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/price-sheets/{id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duyệt hoặc từ chối chiết khấu: mức quản lý thì Quản lý hoặc Chủ, mức chủ thì chỉ Chủ
+         * @description Quyền cần có: `order:read`
+         */
+        post: operations["rePricing_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/price-sheets/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tải PDF phiếu tính giá (phiếu chờ duyệt, bị từ chối, hết hạn không in được)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["rePricing_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/price-sheets/{id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi khách: soạn tin (dán Zalo, SMS), lưu PDF vào hồ sơ khách, ghi lịch sử
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["rePricing_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/price-sheets/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xem trước phiếu tính giá (không lưu): giá từ DB, chiết khấu áp được và lý do chưa áp được, lịch đợt, khoản vay, mức duyệt
+         * @description Quyền cần có: `order:read`
+         */
+        post: operations["rePricing_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/re/projects": {
         parameters: {
             query?: never;
@@ -5289,6 +5433,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/re/projects/{id}/discounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chiết khấu của dự án và điều kiện áp dụng
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["rePricing_discounts"];
+        put?: never;
+        /**
+         * Thêm chiết khấu (% hoặc số tiền, cộng dồn hay không, điều kiện)
+         * @description Quyền cần có: `product:manage`
+         */
+        post: operations["rePricing_addDiscount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/discounts/{discountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa chiết khấu
+         * @description Quyền cần có: `product:manage`
+         */
+        put: operations["rePricing_editDiscount"];
+        post?: never;
+        /**
+         * Xoá chiết khấu (đã dùng trong phiếu thì chỉ tắt)
+         * @description Quyền cần có: `product:manage`
+         */
+        delete: operations["rePricing_delDiscount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/re/projects/{id}/import": {
         parameters: {
             query?: never;
@@ -5304,6 +5496,54 @@ export interface paths {
          */
         post: operations["reProjects_import"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/payment-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phương án thanh toán của dự án (đợt theo % hoặc số tiền, hạn theo số ngày sau cọc, ngày cố định hoặc mốc xây dựng)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["rePricing_plans"];
+        put?: never;
+        /**
+         * Thêm phương án thanh toán (tổng % các đợt bằng 100%)
+         * @description Quyền cần có: `product:manage`
+         */
+        post: operations["rePricing_addPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/payment-plans/{planId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa phương án thanh toán (phiếu đã lập giữ bản chụp cũ)
+         * @description Quyền cần có: `product:manage`
+         */
+        put: operations["rePricing_editPlan"];
+        post?: never;
+        /**
+         * Xoá phương án (đã dùng trong phiếu thì chỉ tắt)
+         * @description Quyền cần có: `product:manage`
+         */
+        delete: operations["rePricing_delPlan"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10143,6 +10383,11 @@ export interface operations {
                         /** @default true */
                         sellable?: boolean;
                     }[];
+                    rePricing?: {
+                        freeExtraPct?: number;
+                        managerMaxExtraPct?: number;
+                        sheetValidDays?: number;
+                    };
                 };
             };
         };
@@ -17933,6 +18178,287 @@ export interface operations {
             };
         };
     };
+    rePricing_list: {
+        parameters: {
+            query?: {
+                status?: "ready" | "pending" | "approved" | "rejected" | "cancelled" | "all";
+                projectId?: string;
+                contactId?: string;
+                productId?: string;
+                mine?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    productId: string;
+                    planId?: string | null;
+                    /** @default [] */
+                    discountIds?: string[];
+                    /** @default 0 */
+                    extraDiscountVnd?: number;
+                    extraReason?: string | null;
+                    contactId?: string | null;
+                    depositDate?: string | null;
+                    loanPct?: number | null;
+                    loanRatePct?: number | null;
+                    loanMonths?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    contactId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    productId: string;
+                    planId?: string | null;
+                    /** @default [] */
+                    discountIds?: string[];
+                    /** @default 0 */
+                    extraDiscountVnd?: number;
+                    extraReason?: string | null;
+                    contactId?: string | null;
+                    depositDate?: string | null;
+                    loanPct?: number | null;
+                    loanRatePct?: number | null;
+                    loanMonths?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     reProjects_list: {
         parameters: {
             query?: {
@@ -18316,6 +18842,174 @@ export interface operations {
             };
         };
     };
+    rePricing_discounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_addDiscount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @enum {string} */
+                    kind: "percent" | "amount";
+                    value: number;
+                    /** @default true */
+                    stackable?: boolean;
+                    /** @default {} */
+                    conditions?: {
+                        planIds?: string[];
+                        minUnits?: number;
+                        returningCustomer?: boolean;
+                        validFrom?: string;
+                        validTo?: string;
+                        blockIds?: string[];
+                    };
+                    /** @default false */
+                    needsApproval?: boolean;
+                    /** @default true */
+                    active?: boolean;
+                    position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_editDiscount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                discountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @enum {string} */
+                    kind: "percent" | "amount";
+                    value: number;
+                    /** @default true */
+                    stackable?: boolean;
+                    /** @default {} */
+                    conditions?: {
+                        planIds?: string[];
+                        minUnits?: number;
+                        returningCustomer?: boolean;
+                        validFrom?: string;
+                        validTo?: string;
+                        blockIds?: string[];
+                    };
+                    /** @default false */
+                    needsApproval?: boolean;
+                    /** @default true */
+                    active?: boolean;
+                    position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_delDiscount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                discountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     reProjects_import: {
         parameters: {
             query?: {
@@ -18331,6 +19025,216 @@ export interface operations {
         responses: {
             /** @description Thành công */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_addPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /**
+                     * @default standard
+                     * @enum {string}
+                     */
+                    kind?: "standard" | "fast" | "loan" | "other";
+                    installments: {
+                        label: string;
+                        percent?: number | null;
+                        amountVnd?: number | null;
+                        due: {
+                            /** @constant */
+                            type: "days";
+                            days: number;
+                        } | {
+                            /** @constant */
+                            type: "milestone";
+                            milestone: string;
+                        } | {
+                            /** @constant */
+                            type: "date";
+                            date: string;
+                        };
+                        /** @default false */
+                        loan?: boolean;
+                    }[];
+                    loan?: {
+                        bank?: string | null;
+                        /** @default 70 */
+                        maxPct?: number;
+                        /** @default 9 */
+                        ratePct?: number;
+                        /** @default 240 */
+                        months?: number;
+                        /** @default 0 */
+                        graceMonths?: number;
+                    } | null;
+                    note?: string | null;
+                    /** @default true */
+                    active?: boolean;
+                    position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_editPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /**
+                     * @default standard
+                     * @enum {string}
+                     */
+                    kind?: "standard" | "fast" | "loan" | "other";
+                    installments: {
+                        label: string;
+                        percent?: number | null;
+                        amountVnd?: number | null;
+                        due: {
+                            /** @constant */
+                            type: "days";
+                            days: number;
+                        } | {
+                            /** @constant */
+                            type: "milestone";
+                            milestone: string;
+                        } | {
+                            /** @constant */
+                            type: "date";
+                            date: string;
+                        };
+                        /** @default false */
+                        loan?: boolean;
+                    }[];
+                    loan?: {
+                        bank?: string | null;
+                        /** @default 70 */
+                        maxPct?: number;
+                        /** @default 9 */
+                        ratePct?: number;
+                        /** @default 240 */
+                        months?: number;
+                        /** @default 0 */
+                        graceMonths?: number;
+                    } | null;
+                    note?: string | null;
+                    /** @default true */
+                    active?: boolean;
+                    position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rePricing_delPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

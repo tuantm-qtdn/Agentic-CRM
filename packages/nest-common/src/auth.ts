@@ -82,7 +82,7 @@ export async function resolvePrincipal(db: Db, cfg: AppConfig, token: Principal,
     }));
     value = 'error' in r ? r.error! : {
       ...token, tenantId: tenantId!, userId: r.user.id, email: r.user.email, role: r.user.role, branchId: r.user.branchId, teamId: r.user.teamId,
-      accountId: r.user.accountId, permissions: r.role?.permissions ?? [], dataScope: (r.role?.dataScope ?? 'own') as DataScope,
+      accountId: r.user.accountId, permissions: r.role?.permissions ?? [], roleName: r.role && !r.role.isSystem ? r.role.name : undefined, dataScope: (r.role?.dataScope ?? 'own') as DataScope,
     };
     cache.set(key, { at: Date.now(), value });
     if (cache.size > 10_000) cache.delete(cache.keys().next().value!);
@@ -119,7 +119,7 @@ export class AuthGuard implements CanActivate {
     const requested = req.headers[TENANT_HEADER];
     req.principal = await resolvePrincipal(this.db, this.cfg, req.principal, typeof requested === 'string' && requested ? requested : undefined);
     const perm = this.reflector.getAllAndOverride<Permission | undefined>(PERMISSION, targets);
-    if (perm && !hasPermission(req.principal, perm)) throw new ForbiddenException(permissionDeniedText(req.principal.role, perm));
+    if (perm && !hasPermission(req.principal, perm)) throw new ForbiddenException(permissionDeniedText(req.principal.role, perm, req.principal.roleName));
     return true;
   }
 }
