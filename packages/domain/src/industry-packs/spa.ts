@@ -102,12 +102,6 @@ export const spa: IndustryPackFile = {
   "customFields": [
     {
       "entity": "contact",
-      "key": "ngay_sinh",
-      "label": "Ngày sinh",
-      "type": "date"
-    },
-    {
-      "entity": "contact",
       "key": "loai_da",
       "label": "Loại da",
       "type": "select",

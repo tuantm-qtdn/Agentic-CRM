@@ -99,12 +99,6 @@ export const retail: IndustryPackFile = {
   "customFields": [
     {
       "entity": "contact",
-      "key": "ngay_sinh",
-      "label": "Ngày sinh",
-      "type": "date"
-    },
-    {
-      "entity": "contact",
       "key": "kenh_ua_thich",
       "label": "Kênh liên hệ ưa thích",
       "type": "select",
