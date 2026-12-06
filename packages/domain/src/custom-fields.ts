@@ -148,6 +148,11 @@ export async function customRedactor(tx: Tx, entity: CustomEntity, a: Viewer) {
   return <T extends { custom?: unknown }>(row: T): T => redactFor(row, defs, a);
 }
 
+/** Mã các trường người xem không được thấy (nhạy cảm, giới hạn vai trò), mọi đối tượng: dùng để che nhật ký thao tác. */
+export async function hiddenCustomKeys(tx: Tx, a: Viewer): Promise<string[]> {
+  return [...new Set((await listCustomFields(tx, undefined, { includeHidden: true })).filter((d) => !canViewField(d, a)).map((d) => d.key))];
+}
+
 /** Mã các trường nhạy cảm của khách (giữ cho mã cũ). */
 export async function sensitiveKeys(tx: Tx, entity: CustomEntity = 'contact'): Promise<string[]> {
   return (await tx.selectFrom('custom_field_defs').select('key').where('entity', '=', entity).where('sensitive', '=', true).execute()).map((r) => r.key);

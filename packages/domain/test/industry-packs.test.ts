@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, migrate, withSystem, withTenant, type Db } from '@crm/db';
 import type { Actor } from '@crm/contracts';
 import {
-  applyIndustryPack, createContact, getContact, getIndustryInfo, industryCatalog, INDUSTRY_PACKS, IndustryPack, listContacts, ListQuery,
+  applyIndustryPack, createContact, getContact, getIndustryInfo, industryCatalog, INDUSTRY_PACKS, IndustryPack, hiddenCustomKeys, listAuditLogs, listContacts, ListQuery, redactAuditValue,
   searchContacts, signupTenant, toIndustryKey, updateContact, updateTenantSettings, upgradeIndustryPack, WORKFLOW_TEMPLATES,
 } from '../src';
 
@@ -127,8 +127,31 @@ describe.skipIf(!url)('Gói ngành: áp khi tạo cửa hàng (cần TEST_DATABA
     expect((page.items[0]!.custom as Record<string, unknown>).di_ung).toBeUndefined();
 
     // Nhân viên không có quyền gửi giá trị mới: bị bỏ qua, giá trị cũ giữ nguyên
-    await run((tx) => updateContact(tx, t, c.id, { custom: { di_ung: '', loai_da: 'Da khô' } }, owner, staff));
+    const updated = await run((tx) => updateContact(tx, t, c.id, { custom: { di_ung: '', loai_da: 'Da khô' } }, owner, staff));
     const raw = await run((tx) => tx.selectFrom('contacts').select('custom').where('id', '=', c.id).executeTakeFirstOrThrow());
     expect(raw.custom).toEqual({ di_ung: 'Dị ứng retinol', loai_da: 'Da khô' });
+    // Phản hồi khi sửa cũng không kèm giá trị nhạy cảm cho người không có quyền
+    expect(updated.custom).toEqual({ loai_da: 'Da khô' });
+    expect((await run((tx) => updateContact(tx, t, c.id, { tags: ['vip'] }, owner, boss))).custom).toMatchObject({ di_ung: 'Dị ứng retinol' });
+
+    // Lịch sử thay đổi (nhật ký thao tác): che giá trị nhạy cảm trừ khi người xem có quyền
+    const hiddenLogs = await run((tx) => listAuditLogs(tx, ListQuery.parse({}), { entityId: c.id }));
+    expect(JSON.stringify(hiddenLogs.items)).not.toContain('retinol');
+    expect(JSON.stringify(hiddenLogs.items)).toContain('Da khô');
+    const shownLogs = await run((tx) => listAuditLogs(tx, ListQuery.parse({}), { entityId: c.id }, { hideKeys: [] }));
+    const staffKeys = await run((tx) => hiddenCustomKeys(tx, { sensitive: false, role: 'support' }));
+    expect(staffKeys).toContain('di_ung');
+    expect(JSON.stringify((await run((tx) => listAuditLogs(tx, ListQuery.parse({}), { entityId: c.id }, { hideKeys: staffKeys }))).items)).not.toContain('retinol');
+    expect(await run((tx) => hiddenCustomKeys(tx, boss))).not.toContain('di_ung');
+    expect(JSON.stringify(shownLogs.items)).toContain('retinol');
+  });
+});
+
+describe('Che trường nhạy cảm trong nhật ký', () => {
+  it('xóa khóa nhạy cảm trong mọi đối tượng custom, kể cả lồng nhau khi gộp khách', () => {
+    const v = { kept: { full_name: 'A', custom: { di_ung: 'x', size: 'M' } }, merged: [{ custom: { di_ung: 'y' } }], custom: 'chuỗi giữ nguyên' };
+    expect(redactAuditValue(v, ['di_ung'])).toEqual({ kept: { full_name: 'A', custom: { size: 'M' } }, merged: [{ custom: {} }], custom: 'chuỗi giữ nguyên' });
+    expect(redactAuditValue(null, ['di_ung'])).toBeNull();
+    expect(redactAuditValue(v, [])).toBe(v);
   });
 });

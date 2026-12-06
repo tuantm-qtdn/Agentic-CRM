@@ -1,13 +1,13 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Permissions, type Principal } from '@crm/auth';
 import {
-  AuditFilter, applyIndustryPack, CustomEntities, customFieldMeta, deleteCustomField, listAuditLogs, listCustomFields, ListQuery, reorderCustomFields, ReorderCustomFieldsInput,
+  AuditFilter, hiddenCustomKeys, applyIndustryPack, CustomEntities, customFieldMeta, deleteCustomField, listAuditLogs, listCustomFields, ListQuery, reorderCustomFields, ReorderCustomFieldsInput,
   saveCustomField, SaveCustomFieldInput, setCustomFieldHidden,
   deleteBranch, deleteRole, deleteTeam, handoverPreview, inviteUser, InviteUserInput, listBranches, listRoles, listTeams, listUsers,
   offboardUser, OffboardInput, resendInvite, saveBranch, SaveBranchInput, saveRole, SaveRoleInput, saveTeam, SaveTeamInput,
   updateUser, UpdateUserInput,
 } from '@crm/domain';
-import { actorOf, ApiDoc, Auth, invalidatePrincipals, managerOf, PageOf, RequirePermission } from '@crm/nest-common';
+import { accessOf, actorOf, ApiDoc, Auth, invalidatePrincipals, managerOf, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
 import { AuditRow, CustomFieldMeta, CustomFieldRow, listQueryWith, Ok } from './schemas.js';
 import { TenantController } from './base.js';
@@ -151,7 +151,7 @@ export class AdminController extends TenantController {
   auditLogs(@Auth() p: Principal, @Query() query: Record<string, string>) {
     const q = ListQuery.parse(query);
     const f = AuditFilter.parse(query);
-    return this.tx(p, (tx) => listAuditLogs(tx, q, f));
+    return this.tx(p, async (tx) => listAuditLogs(tx, q, f, { hideKeys: await hiddenCustomKeys(tx, accessOf(p)) }));
   }
 
   // ---- Trường tùy chỉnh (BĐS 1, phần A) ----

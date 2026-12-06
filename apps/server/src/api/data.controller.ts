@@ -3,7 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { hasPermission, type Permission, type Principal } from '@crm/auth';
 import type { Db } from '@crm/db';
 import {
-  addAttachment, AttachmentEntities, AuditFilter, ContactFilter, contactImportTemplate, CustomEntities, deleteAttachment,
+  addAttachment, AttachmentEntities, AuditFilter, hiddenCustomKeys, ContactFilter, contactImportTemplate, CustomEntities, deleteAttachment,
   entityInScope, exportContacts, refTitles, RefEntities, searchRefs, visibleCustomFields, getAttachment, importContacts, invalid, listAttachments, listAuditLogs, ListQuery,
   notFound, readAttachment, logAccess, ImportConsent,
 } from '@crm/domain';
@@ -80,7 +80,7 @@ export class DataController extends TenantController {
   history(@Auth() p: Principal, @Param('id') id: string, @Query() query: Record<string, string>) {
     return this.tx(p, async (tx) => {
       if (!(await entityInScope(tx, 'contact', id, accessOf(p)))) throw notFound('khách hàng');
-      return listAuditLogs(tx, ListQuery.parse(query), AuditFilter.parse({ entityId: id }));
+      return listAuditLogs(tx, ListQuery.parse(query), AuditFilter.parse({ entityId: id }), { hideKeys: await hiddenCustomKeys(tx, accessOf(p)) });
     });
   }
 
