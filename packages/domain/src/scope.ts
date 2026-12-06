@@ -34,6 +34,10 @@ export function contactScope(a: DataAccess | undefined, table = 'contacts'): Whe
       owner,
       eb.exists((eb.selectFrom('conversations') as any).select(eb.lit(1).as('x')).whereRef('conversations.contact_id', '=', 'contacts.id').where(assigned('conversations.assignee_id'))),
       eb.exists((eb.selectFrom('leads') as any).select(eb.lit(1).as('x')).whereRef('leads.contact_id', '=', 'contacts.id').where(assigned('leads.owner_id'))),
+      // Khách mới chưa ai phụ trách đang có hội thoại chưa giao (cùng chi nhánh hoặc chưa gắn chi nhánh): xem được để nhận xử lý
+      eb.and([eb('contacts.owner_id', 'is', null), eb.exists((eb.selectFrom('conversations') as any).select(eb.lit(1).as('x'))
+        .whereRef('conversations.contact_id', '=', 'contacts.id').where('conversations.assignee_id', 'is', null).where('conversations.status', '!=', 'closed')
+        .where((e: ExpressionBuilder<any, any>) => a.branchId ? e.or([e('conversations.branch_id', 'is', null), e('conversations.branch_id', '=', a.branchId)]) : e.lit(true)))]),
     ]);
   };
 }

@@ -12,7 +12,7 @@ import { useLoad } from '../useLoad'
 type Stats = { recipients: number; pending: number; queued: number; skipped: number; failed: number; sent: number; delivered: number; opened: number; clicked: number }
 type Campaign = {
   id: string; name: string; channel: 'sms' | 'email'; status: string; segment_id: string | null; filter: Record<string, unknown>; template_id: string; template_b_id: string | null
-  split_b: number; params: Record<string, string>; send_at: string | null; total: number; excluded: { noAddress?: number; noConsent?: number }; created_at: string; finished_at: string | null
+  split_b: number; params: Record<string, string>; send_at: string | null; total: number; excluded: { noAddress?: number; noConsent?: number; rehearsal?: boolean }; created_at: string; finished_at: string | null
   stats: Stats; template_name?: string; template_b_name?: string | null; segment_name?: string | null; variants?: (Stats & { variant: string })[]
   winner?: { variant: 'A' | 'B' | null; note: string } | null
 }
@@ -68,7 +68,7 @@ function EditDrawer({ value, onClose, onSaved }: { value: Campaign | 'new' | nul
   const segmentId = Form.useWatch('segmentId', form)
   const tpls = useLoad<Tpl[]>(value ? `/${channel}/templates` : null)
   const segments = useLoad<{ id: string; name: string }[]>(value ? '/segments' : null)
-  const [aud, setAud] = useState<{ segment: number; reachable: number; eligible: number; purpose: string }>()
+  const [aud, setAud] = useState<{ segment: number; reachable: number; eligible: number; sampleEligible?: number; purpose: string }>()
   const [launching, setLaunching] = useState<string>()
   const usable = (tpls.data ?? []).filter((t) => t.purpose !== 'transactional')
   const need = [...new Set([templateId, templateBId].flatMap((id) => usable.find((t) => t.id === id)?.params ?? []))].filter((k) => !AUTO.has(k))
@@ -96,7 +96,7 @@ function EditDrawer({ value, onClose, onSaved }: { value: Campaign | 'new' | nul
       extra={<Space>
         {!isNew && <Popconfirm title="Xóa chiến dịch nháp này?" okText="Xóa" okButtonProps={{ danger: true }} cancelText="Thôi" onConfirm={remove}><Button danger>Xóa</Button></Popconfirm>}
         <Button onClick={async () => { if (await save()) onSaved() }}>Lưu nháp</Button>
-        <Button type="primary" icon={<SendOutlined />} disabled={!aud?.eligible} onClick={async () => { const c = await save(); if (c) setLaunching(c.id) }}>Gửi…</Button>
+        <Button type="primary" icon={<SendOutlined />} disabled={!aud?.eligible && !aud?.sampleEligible} onClick={async () => { const c = await save(); if (c) setLaunching(c.id) }}>Gửi…</Button>
       </Space>}>
       <Form form={form} layout="vertical">
         <Form.Item name="name" label="Tên chiến dịch" rules={[{ required: true, message: 'Nhập tên chiến dịch' }]}><Input maxLength={200} placeholder="Ví dụ: Khuyến mãi cuối tuần tháng 12" /></Form.Item>
@@ -107,6 +107,9 @@ function EditDrawer({ value, onClose, onSaved }: { value: Campaign | 'new' | nul
           <Select aria-label="Phân khúc" allowClear placeholder="Mọi khách đang đồng ý nhận tin" showSearch optionFilterProp="label"
             options={(segments.data ?? []).map((s) => ({ value: s.id, label: s.name }))} />
         </Form.Item>
+        {aud && !aud.eligible && !!aud.sampleEligible && <Alert className="campaign-rehearsal" type="info" showIcon style={{ marginBottom: 8 }}
+          title={`Chạy thử với ${num(aud.sampleEligible)} khách mẫu`}
+          description="Chưa có khách thật nào nhận được nên chiến dịch sẽ chạy thử với khách mẫu: đi đủ các bước, ghi nhận người nhận, nhưng không gửi tin thật." />}
         {aud && <Alert className="campaign-audience" type={aud.eligible ? 'info' : 'warning'} showIcon style={{ marginBottom: 16 }}
           title={`${num(aud.eligible)} khách sẽ nhận tin`}
           description={`Phân khúc có ${num(aud.segment)} khách; ${num(aud.reachable)} có ${channel === 'sms' ? 'SĐT' : 'email'}; ${num(aud.eligible)} đang đồng ý nhận tin ${aud.purpose === 'care' ? 'chăm sóc' : 'quảng cáo'} qua ${CHANNEL[channel]}.`} />}
@@ -122,7 +125,7 @@ function EditDrawer({ value, onClose, onSaved }: { value: Campaign | 'new' | nul
         ))}
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>{'{shop}'} và {'{name}'} tự điền theo tên cửa hàng và tên từng khách.</Typography.Text>
       </Form>
-      <LaunchModal id={launching} eligible={aud?.eligible ?? 0} onClose={() => setLaunching(undefined)} onDone={() => { setLaunching(undefined); onSaved() }} />
+      <LaunchModal id={launching} eligible={aud?.eligible || aud?.sampleEligible || 0} onClose={() => setLaunching(undefined)} onDone={() => { setLaunching(undefined); onSaved() }} />
     </Drawer>
   )
 }
@@ -168,6 +171,7 @@ function DetailDrawer({ id, onClose, onChanged }: { id?: string; onClose: () => 
           { label: 'Gửi lúc', children: dt(c.send_at) },
           { label: 'Mẫu A', children: c.template_name },
           ...(c.template_b_id ? [{ label: 'Mẫu B', children: `${c.template_b_name} (${c.split_b}% khách)` }] : []),
+          ...(c.excluded?.rehearsal ? [{ label: 'Chạy thử', children: 'Gửi cho khách mẫu, không gửi tin thật' }] : []),
           { label: 'Không gửi', children: `${num(c.excluded?.noAddress ?? 0)} thiếu ${c.channel === 'sms' ? 'SĐT' : 'email'}, ${num(c.excluded?.noConsent ?? 0)} chưa đồng ý` },
         ]} />
         <Card size="small" className="campaign-stats" style={{ marginBottom: 12 }}><Space size={28} wrap>

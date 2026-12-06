@@ -67,8 +67,10 @@ describe.skipIf(!url)('phân quyền và phạm vi dữ liệu (cần TEST_DATAB
     const b = await run((tx) => saveBranch(tx, t, null, { name: `CN ${suffix}` }, owner));
     const seller = await run((tx) => inviteUser(tx, t, { email: `s.${suffix}@shop-demo.vn`, fullName: 'Sale CN', role: 'sales', branchId: b.id }, owner));
     const mine = await run((tx) => createContact(tx, t, { fullName: `Khách của sale ${suffix}` }, { type: 'user', id: seller.id }, { branchId: b.id }));
-    const own = await run((tx) => searchContacts(tx, { limit: 200 }, { scope: 'own', userId: seller.id }));
-    expect(own.map((c) => c.id)).toEqual([mine.id]);
+    const own = await run((tx) => searchContacts(tx, { limit: 200 }, { scope: 'own', userId: seller.id, branchId: b.id }));
+    // Thấy khách mình phụ trách; khách của người khác thì không (khách mới chưa ai phụ trách đang chờ nhận hội thoại thì thấy được)
+    expect(own.map((c) => c.id)).toContain(mine.id);
+    expect(own.every((c) => c.owner_id === seller.id || c.owner_id === null)).toBe(true);
     const branch = await run((tx) => searchContacts(tx, { limit: 200 }, { scope: 'branch', userId: owner.id, branchId: b.id }));
     expect(branch.map((c) => c.id)).toEqual([mine.id]);
     expect((await run((tx) => searchContacts(tx, { limit: 200 }))).length).toBeGreaterThan(1);

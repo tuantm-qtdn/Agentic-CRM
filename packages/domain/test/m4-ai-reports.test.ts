@@ -111,6 +111,8 @@ describe.skipIf(!url)('M4 bước 3: số liệu phản hồi, tóm tắt, báo 
     expect(ctx.transcript).not.toContain('nháp chưa gửi');
     expect(ctx.transcript).not.toContain('AI chuyển nhân viên');
     // Phạm vi "own": nhân viên khác không lấy được ngữ cảnh hội thoại của khách người khác
+    // (khách chưa ai phụ trách có hội thoại chưa giao thì ai cũng nhận được, nên gán người phụ trách trước)
+    await tx((t) => t.updateTable('contacts').set({ owner_id: owner.id }).where('id', '=', a.contactId).execute());
     await expect(tx((t) => conversationContext(t, a.conversationId, { scope: 'own', userId: crypto.randomUUID() }))).rejects.toThrow(/hội thoại/);
 
     const s = await tx((t) => saveConversationSummary(t, T, a.conversationId, '- Khách khiếu nại đơn hàng', { type: 'agent', id: 'copilot' }));
@@ -130,7 +132,9 @@ describe.skipIf(!url)('M4 bước 3: số liệu phản hồi, tóm tắt, báo 
     expect(r.byChannel[0]).toMatchObject({ channel: 'zalo' });
     expect(r.byStaff.find((x) => x.userId === owner.id)?.responses).toBe(2);
     expect(r.byDay).toEqual([expect.objectContaining({ day: today })]);
-    // Phạm vi own của người khác: không thấy gì
+    // Phạm vi own của người khác: không thấy gì (khách hôm nay đều đã có người phụ trách)
+    await tx((t) => t.updateTable('contacts').set({ owner_id: owner.id }).where('owner_id', 'is', null)
+      .where('id', 'in', t.selectFrom('conversations').select('contact_id').where('created_at', '>=', new Date(Date.now() - 86_400_000))).execute());
     const none = await tx((t) => inboxReport(t, { from: today, to: today }, { scope: 'own', userId: crypto.randomUUID() }));
     expect(none.totals.total).toBe(0);
     await expect(tx((t) => inboxReport(t, { from: today, to: '2020-01-01' }))).rejects.toThrow(/sau ngày bắt đầu/);

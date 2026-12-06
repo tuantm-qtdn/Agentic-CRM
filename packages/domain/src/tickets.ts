@@ -382,6 +382,29 @@ const ALLOWED: Record<string, readonly string[]> = {
 };
 const STATUS_LABEL: Record<string, string> = { new: 'Mới', open: 'Đang xử lý', pending: 'Chờ khách', resolved: 'Đã xử lý', closed: 'Đã đóng' };
 
+export const TicketRefundInput = z.object({
+  amountVnd: z.number().int().positive('Số tiền phải lớn hơn 0'),
+  method: z.enum(['cash', 'transfer', 'card', 'other']),
+  note: z.string().trim().max(500).optional(),
+});
+
+/**
+ * R5: hoàn tiền ngay trên ticket (kế toán, chủ: quyền payment:refund; không cần quyền sửa ticket).
+ * Số tiền kiểm theo số đã thu của đơn trong DB. Cộng dồn vào refund_vnd của ticket để báo cáo tính đúng.
+ */
+export async function refundTicket(tx: Tx, tenantId: string, id: string, raw: unknown, actor: Actor, opts: { access?: DataAccess } = {}) {
+  const b = TicketRefundInput.parse(raw);
+  const t = await lockTicket(tx, id, opts.access);
+  if (!t.order_id) throw invalid('Ticket chưa gắn đơn hàng, không hoàn tiền được');
+  if (t.status === 'closed') throw invalid('Ticket đã đóng, mở lại trước khi hoàn tiền');
+  await refundPayment(tx, tenantId, t.order_id, { amountVnd: b.amountVnd, method: b.method, note: `Ticket ${t.code}${b.note ? `: ${b.note}` : ''}`.slice(0, 1000) }, actor);
+  const total = Number(t.refund_vnd ?? 0) + b.amountVnd;
+  await tx.updateTable('tickets').set({ refund_vnd: total, updated_at: new Date() }).where('id', '=', id).execute();
+  await ticketEvent(tx, tenantId, id, 'note', `Đã hoàn ${b.amountVnd.toLocaleString('vi-VN')}đ cho khách${b.note ? `: ${b.note}` : ''}`, actor, { refundVnd: b.amountVnd });
+  await emit(tx, Topics.TicketUpdated, tenantId, actor, { ticketId: id, change: 'refund', contactId: t.contact_id, refundVnd: b.amountVnd });
+  return getTicket(tx, id);
+}
+
 export async function changeTicketStatus(tx: Tx, tenantId: string, id: string, raw: unknown, actor: Actor, opts: { access?: DataAccess; canRefund?: boolean; now?: Date } = {}) {
   const b = TicketStatusInput.parse(raw);
   const now = opts.now ?? new Date();
@@ -393,7 +416,7 @@ export async function changeTicketStatus(tx: Tx, tenantId: string, id: string, r
   let refunded: number | null = null;
   if (b.status === 'resolved') {
     if (b.refund) {
-      if (!opts.canRefund) throw new DomainError('forbidden', 'Anh/chị không có quyền hoàn tiền. Nhờ kế toán hoặc chủ cửa hàng hoàn tiền');
+      if (!opts.canRefund) throw new DomainError('forbidden', 'Anh/chị không có quyền hoàn tiền. Kế toán hoặc chủ cửa hàng bấm "Hoàn tiền" ngay trên ticket này, sau đó anh/chị đánh dấu đã xử lý');
       if (!t.order_id) throw invalid('Ticket chưa gắn đơn hàng, không hoàn tiền được');
       // Số tiền kiểm theo số đã thu của đơn trong DB (refundPayment chặn hoàn quá)
       await refundPayment(tx, tenantId, t.order_id, { amountVnd: b.refund.amountVnd, method: b.refund.method, note: `Ticket ${t.code}: ${b.resolution}`.slice(0, 1000) }, actor);
@@ -471,7 +494,9 @@ export async function ticketReport(tx: Tx, raw: unknown = {}, now = new Date()) 
     sql<string>`count(*) filter (where resolved_at is not null or resolve_due < ${now})`.as('rs_due'),
     sql<string | null>`avg(extract(epoch from first_responded_at - created_at) / 60)`.as('avg_fr_min'),
     sql<string | null>`avg(extract(epoch from resolved_at - created_at) / 3600)`.as('avg_rs_hours'),
-    sql<string>`coalesce(sum(refund_vnd), 0)`.as('refund_vnd'),
+    // Hoàn tiền ghi trên ticket; nếu ticket hướng hoàn tiền mà tiền hoàn ở trang đơn thì lấy các lần hoàn của đơn từ lúc mở ticket
+    sql<string>`coalesce(sum(coalesce(refund_vnd, case when resolution_kind = 'refund' and order_id is not null then (select sum(p.amount_vnd) from payments p
+      where p.order_id = tickets.order_id and p.kind = 'refund' and p.status = 'succeeded' and p.created_at >= tickets.created_at) end)), 0)`.as('refund_vnd'),
   ]).executeTakeFirstOrThrow();
   const byKind = await base().select(['kind', sql<string>`count(*)`.as('n')]).groupBy('kind').orderBy(sql`2`, 'desc').execute();
   const byCategory = await base().select([sql<string>`coalesce(category, 'Chưa phân nhóm')`.as('category'), sql<string>`count(*)`.as('n')]).groupBy(sql`1`).orderBy(sql`2`, 'desc').limit(10).execute();

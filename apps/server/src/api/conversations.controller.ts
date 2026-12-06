@@ -4,7 +4,7 @@ import { ChannelKind } from '@crm/contracts';
 import {
   json,
   heartbeat, isOnDuty, PresenceInput, setPresence,
-  addNote, assignConversation, claimConversation, closeConversation, conversationMessages, conversationWindow, deleteCanned, deleteInboxSettings, getAttachment,
+  addNote, aiActiveByAccount, assignConversation, claimConversation, closeConversation, conversationMessages, conversationWindow, deleteCanned, deleteInboxSettings, getAttachment,
   inboxCounts, inboxScope, invalid, listCanned, listInbox, listInboxSettings, listLabels, markConversationRead, notFound, recordInbound, renderCanned, reopenConversation,
   requestReply, resendMessage, returnToAi, saveCanned, saveInboxSettings, saveLabel, sendDraft, setConversationLabels, takeOver, type MessageAttachment,
   AssignInput, CannedInput, InboxQuery, InboxSettings, LabelInput, NoteInput,
@@ -60,7 +60,8 @@ export class ConversationsController extends TenantController {
       const labels = await tx.selectFrom('conversation_labels').innerJoin('inbox_labels', 'inbox_labels.id', 'conversation_labels.label_id')
         .select(['inbox_labels.id', 'inbox_labels.name', 'inbox_labels.color']).where('conversation_labels.conversation_id', '=', id).execute();
       const assignee = c.assignee_id ? await tx.selectFrom('users').select(['id', 'full_name']).where('id', '=', c.assignee_id).executeTakeFirst() : null;
-      return { ...c, account: acc ?? null, assignee: assignee ?? null, labels, window: await conversationWindow(tx, c, true) };
+      const aiOn = await aiActiveByAccount(tx, [c.channel_account_id]);
+      return { ...c, ai_active: aiOn(c.channel_account_id), account: acc ?? null, assignee: assignee ?? null, labels, window: await conversationWindow(tx, c, true) };
     });
   }
 
