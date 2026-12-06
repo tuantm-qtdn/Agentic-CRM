@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { safeEqual } from '../safe-equal';
 import type {
   AdapterContext, ConfigField, EmailMessage, InboundSms, EmailProvider, RawWebhookInput, SmsProvider, SmsStatusEvent, VoiceEvent, VoiceProvider,
 } from '../types';
@@ -15,12 +16,12 @@ export class GenericHttpSms implements SmsProvider {
     { key: 'endpoint', label: 'URL API gửi tin của nhà cung cấp', required: true, placeholder: 'https://sms.example.vn/api/send' },
     { key: 'brandname', label: 'Brandname đã đăng ký', required: true, placeholder: 'SHOPABC' },
     { key: 'apiKey', label: 'API key', secret: true, required: true },
-    { key: 'webhookToken', label: 'Mã xác thực webhook (header x-webhook-token)', secret: true },
+    { key: 'webhookToken', label: 'Mã xác thực webhook (header x-webhook-token)', secret: true, required: true },
   ];
 
   verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean {
     const want = ctx.secrets.webhookToken;
-    return !want || req.headers['x-webhook-token'] === want;
+    return safeEqual(req.headers['x-webhook-token'], want);
   }
 
   async send(ctx: AdapterContext, p: { to: string; text: string; brandname?: string; templateId?: string; unicode?: boolean }) {
@@ -70,13 +71,13 @@ export class GenericWebhookVoice implements VoiceProvider {
   readonly configFields: ConfigField[] = [
     { key: 'callUrl', label: 'URL gọi ra (click-to-call) của tổng đài', required: true, placeholder: 'https://pbx.example.vn/api/call' },
     { key: 'apiKey', label: 'API key tổng đài', secret: true, required: true },
-    { key: 'webhookToken', label: 'Mã xác thực webhook (tổng đài gửi trong header x-webhook-token)', secret: true },
+    { key: 'webhookToken', label: 'Mã xác thực webhook (tổng đài gửi trong header x-webhook-token)', secret: true, required: true },
   ];
 
-  /** Có cấu hình mã webhook thì bắt buộc header x-webhook-token khớp; không cấu hình thì nhận (môi trường thử). */
+  /** Bắt buộc header x-webhook-token khớp mã đã cấu hình; chưa cấu hình mã thì từ chối (không nhận webhook ẩn danh). */
   verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): boolean {
     const want = ctx.secrets.webhookToken;
-    return !want || req.headers['x-webhook-token'] === want;
+    return safeEqual(req.headers['x-webhook-token'], want);
   }
 
   /** Nhận một sự kiện hoặc mảng sự kiện theo định dạng VoiceEvent */

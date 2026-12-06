@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { safeEqual } from '../safe-equal';
 import type { AdapterContext, CreatePaymentInput, PaymentProvider, PaymentResult, RawWebhookInput } from '../types';
 
 /**
@@ -46,7 +47,7 @@ export class VnpayPayment implements PaymentProvider {
 
   verifyWebhook(ctx: AdapterContext, req: RawWebhookInput): PaymentResult | null {
     const q = req.body as Record<string, string>;
-    if (!q?.vnp_SecureHash || vnpSign(q, ctx.secrets.hashSecret) !== q.vnp_SecureHash) return null;
+    if (!q?.vnp_SecureHash || !ctx.secrets.hashSecret || !safeEqual(vnpSign(q, ctx.secrets.hashSecret).toLowerCase(), String(q.vnp_SecureHash).toLowerCase())) return null;
     return {
       orderCode: q.vnp_TxnRef,
       amountVnd: Number(q.vnp_Amount) / 100,
