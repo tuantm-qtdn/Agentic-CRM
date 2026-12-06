@@ -9,6 +9,7 @@ import { ContactSelect } from '../../templates'
 import { useLoad } from '../../useLoad'
 import { CustomFieldsCard } from '../../data/customFields'
 import { UnitHoldPanel } from '../sales/UnitHold'
+import { PriceSheetModal } from './pricing'
 import { PHASE_LABEL, StatusTag, textOn, type Project, type UnitPhase, type UnitStatus } from './shared'
 
 type Unit = {
@@ -135,7 +136,7 @@ function UnitQuickView({ unit, project, statuses, onClose, onChanged }: { unit: 
       title={<Space>Căn {unit.sku}<StatusTag s={unit.status} /></Space>}
       extra={<Link to={`/products?open=${unit.id}`}>Mở chi tiết</Link>}>
       <Space wrap style={{ marginBottom: 12 }}>
-        <Button icon={<CalculatorOutlined />} onClick={() => setCalc(true)} className="unit-calc">Tính giá</Button>
+        <Button icon={<CalculatorOutlined />} onClick={() => setCalc(true)} disabled={unit.phase === 'deposited' || unit.phase === 'sold' || (unit.phase === 'open' && !unit.status.sellable)} className="unit-calc">Tính giá</Button>
         <Button icon={<SendOutlined />} onClick={() => setShare(true)} disabled={!(unit.phase === 'open' && unit.status.sellable)} className="unit-share">Gửi khách</Button>
         {choices.length > 1 && <Select size="middle" style={{ width: 200 }} value={unit.status.key} className="unit-status-select"
           options={choices.map((s) => ({ value: s.key, label: s.label }))} onChange={setStatus} />}
@@ -150,29 +151,10 @@ function UnitQuickView({ unit, project, statuses, onClose, onChanged }: { unit: 
       {p.data && <CustomFieldsCard entity="product" recordId={unit.id} values={p.data.custom} canWrite={manage} title="Thông tin căn" onSaved={() => { void p.reload(); onChanged() }} />}
       {(unit.phase === 'open' || unit.phase === 'held') && !(unit.phase === 'open' && !unit.status.sellable) && <UnitHoldPanel productId={unit.id} onChanged={onChanged} />}
       {unit.phase === 'open' && !unit.status.sellable && <Alert style={{ marginTop: 12 }} type="warning" showIcon title={`Căn đang "${unit.status.label}": chưa giữ chỗ, chưa cọc được`} />}
-      <PriceModal open={calc} unit={unit} onClose={() => setCalc(false)} />
+      {calc && <PriceSheetModal open={calc} unit={unit} onClose={() => setCalc(false)} />}
       <ShareModal open={share} unit={unit} onClose={() => setShare(false)} />
     </Drawer>
   )
-}
-
-/** Tính giá từ giá trong DB: giá trước VAT, VAT, phí bảo trì, tổng; đơn giá/m². Phương án thanh toán, chiết khấu có ở BĐS 3. */
-function PriceModal({ open, unit, onClose }: { open: boolean; unit: Unit; onClose: () => void }) {
-  const c = unit.custom ?? {}
-  const before = typeof c.gia_truoc_vat === 'number' ? c.gia_truoc_vat : null
-  const area = typeof c.dt_thong_thuy === 'number' ? c.dt_thong_thuy : null
-  return <Modal open={open} onCancel={onClose} footer={<Button onClick={onClose}>Đóng</Button>} title={`Tính giá căn ${unit.sku}`} className="unit-price-modal">
-    <Descriptions column={1} size="small" bordered items={[
-      ...(before !== null ? [
-        { label: 'Giá trước VAT', children: vnd(before) },
-        { label: 'VAT', children: vnd(typeof c.tien_vat === 'number' ? c.tien_vat : null) },
-        { label: 'Phí bảo trì 2%', children: vnd(typeof c.phi_bao_tri === 'number' ? c.phi_bao_tri : null) },
-      ] : []),
-      { label: 'Tổng giá', children: <b className="unit-total">{vnd(unit.price_vnd)}</b> },
-      ...(area ? [{ label: 'Đơn giá/m² thông thủy', children: vnd(Math.round((before ?? unit.price_vnd) / area)) + (before === null ? ' (tính trên tổng giá)' : ' (trước VAT)') }] : []),
-    ]} />
-    <Alert style={{ marginTop: 12 }} type="info" showIcon title="Giá lấy từ bảng giá hiện hành của dự án. Phương án thanh toán, chiết khấu và phiếu tính giá PDF sẽ có ở bước tiếp theo (BĐS 3)." />
-  </Modal>
 }
 
 function ShareModal({ open, unit, onClose }: { open: boolean; unit: Unit; onClose: () => void }) {

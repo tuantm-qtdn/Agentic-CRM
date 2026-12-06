@@ -12,6 +12,7 @@ import { CustomFieldsCard } from '../../data/customFields'
 import { Attachments } from '../../data/Attachments'
 import { ProjectBoard } from './Board'
 import { BoardImport } from './BoardImport'
+import { PricingPolicy } from './pricing'
 import { PROJECT_STATUS, PROPERTY_TYPES, ProjectFields, projectFromForm, projectToForm, type Block, type Project } from './shared'
 
 /** BĐS 2: chi tiết dự án: bảng hàng, thông tin và tài liệu, block, phiên bản giá. */
@@ -49,6 +50,7 @@ export default function ProjectDetail() {
           <h4 style={{ marginTop: 20 }}>Tài liệu (brochure, mặt bằng, bảng giá)</h4>
           <Attachments entity="project" entityId={p.id} canWrite={manage} />
         </> },
+        { key: 'pricing', label: 'Chính sách bán hàng', children: <PricingPolicy project={p} manage={manage} /> },
         { key: 'blocks', label: `Block (${p.blocks?.length ?? 0})`, children: <Blocks project={p} manage={manage} onChanged={reloadAll} /> },
         { key: 'prices', label: 'Phiên bản giá', children: <PriceVersions project={p} manage={manage} onChanged={reloadAll} key={tick} /> },
       ] : []} />
