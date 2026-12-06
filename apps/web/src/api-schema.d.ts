@@ -3397,7 +3397,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Shop sàn đã kết nối (kho sàn, người phụ trách, số đơn cần khớp sản phẩm)
+         * Shop sàn đã kết nối (kho sàn, người phụ trách, số đơn cần khớp sản phẩm, số đơn chưa cập nhật được)
          * @description Quyền cần có: `order:read`
          */
         get: operations["marketplaces_list"];
@@ -3578,12 +3578,32 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Đơn sàn đã nhận (lọc shop, cần khớp sản phẩm, trạng thái sàn)
+         * Đơn sàn đã nhận (lọc shop, cần khớp sản phẩm, chưa cập nhật được, trạng thái sàn)
          * @description Quyền cần có: `order:read`
          */
         get: operations["marketplaces_orders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/orders/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thử cập nhật lại đơn sàn chưa cập nhật được (thiếu hàng, ...)
+         * @description Quyền cần có: `order:write`
+         */
+        post: operations["marketplaces_retry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6114,7 +6134,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa (để vẽ khung lịch)
+         * Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa và múi giờ (để vẽ khung lịch)
          * @description Quyền cần có: `task:read`
          */
         get: operations["appointments_settings"];
@@ -13758,6 +13778,7 @@ export interface operations {
                 q?: string;
                 shopId?: string;
                 needsMatching?: "1" | "true";
+                syncFailed?: "1" | "true";
                 status?: "pending" | "confirmed" | "shipping" | "completed" | "cancelled" | "returned";
             };
             header?: never;
@@ -13768,6 +13789,35 @@ export interface operations {
         responses: {
             /** @description Thành công */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    marketplaces_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19655,6 +19705,7 @@ export interface operations {
                                 string
                             ];
                         };
+                        timezone: string;
                     };
                 };
             };

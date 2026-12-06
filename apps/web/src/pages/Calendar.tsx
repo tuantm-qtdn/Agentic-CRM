@@ -3,6 +3,8 @@ import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Form, Input, In
 import { CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined, SettingOutlined, BellOutlined, LinkOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import dayjs, { type Dayjs } from 'dayjs'
+import utc from 'dayjs/plugin/utc'
+import timezone from 'dayjs/plugin/timezone'
 import { api, API_URL, call } from '../api'
 import { can, useAuth } from '../auth'
 import { PageTitle } from '../components/common'
@@ -11,6 +13,9 @@ import { dt, StatusTag } from '../format'
 import { useLoad } from '../useLoad'
 import { message } from '../feedback'
 import { useTaskMeta } from './tasks/shared'
+
+dayjs.extend(utc)
+dayjs.extend(timezone)
 
 const DOW = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
@@ -23,7 +28,7 @@ type Appt = {
   contact_phone: string | null; type_id: string | null; type_name: string | null; type_color: string | null; type_outcomes: string[] | null; note: string | null; outcome: string | null
   cancel_reason: string | null; source: string; notifications?: { id: string; channel: string; status: string; provider: string | null; error: string | null; created_at: string; params: Record<string, string> }[]
 }
-type Settings = { businessHours?: Partial<Record<string, [string, string]>>; appointments: { allowOverlap: boolean; slotMinutes: number; dayStart: string; dayEnd: string }; customerReminders: { enabled: boolean; channel: 'zns' | 'sms'; template: string; beforeMinutes: number[] }; morningSummary: { enabled: boolean; hour: number } }
+type Settings = { timezone?: string; businessHours?: Partial<Record<string, [string, string]>>; appointments: { allowOverlap: boolean; slotMinutes: number; dayStart: string; dayEnd: string }; customerReminders: { enabled: boolean; channel: 'zns' | 'sms'; template: string; beforeMinutes: number[] }; morningSummary: { enabled: boolean; hour: number } }
 
 const HOUR_PX = 56
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h! * 60 + m! }
@@ -32,14 +37,17 @@ const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h! *
 export default function Calendar() {
   const { me } = useAuth()
   const [sp, setSp] = useSearchParams()
-  const day = sp.get('d') ? dayjs(sp.get('d')) : dayjs()
+  const settings = useLoad<Settings>('/work-settings')
+  // N2: lịch theo múi giờ cửa hàng (nhân viên mở trình duyệt ở múi giờ khác vẫn thấy đúng giờ hẹn)
+  const tz = settings.data?.timezone ?? 'Asia/Ho_Chi_Minh'
+  const at = (v?: string | Dayjs) => dayjs(v).tz(tz)
+  const day = sp.get('d') ? dayjs.tz(sp.get('d')!, tz) : at()
   const view = sp.get('v') === 'week' ? 'week' : 'day'
   const openId = sp.get('open')
   const set = (patch: Record<string, string | null>) => setSp((prev) => { const n = new URLSearchParams(prev); for (const [k, v] of Object.entries(patch)) { if (v) n.set(k, v); else n.delete(k) } return n }, { replace: true })
   const from = view === 'week' ? day.startOf('week') : day.startOf('day')
   const to = from.add(view === 'week' ? 7 : 1, 'day')
   const { data, loading, error, reload } = useLoad<Appt[]>('/appointments', { from: from.toISOString(), to: to.toISOString() })
-  const settings = useLoad<Settings>('/work-settings')
   const meta = useTaskMeta()
   const [book, setBook] = useState<{ staffId?: string | null; startsAt?: Dayjs } | null>(null)
   const [setOpen, setSetOpen] = useState<'shop' | 'me' | null>(null)
@@ -47,15 +55,17 @@ export default function Calendar() {
   // K5: khung lịch theo giờ mở cửa của cửa hàng (theo ngành nếu chưa cài); ngày nghỉ thì theo cài đặt lịch hẹn
   const openOf = (d: Dayjs) => settings.data?.businessHours?.[DOW[d.day()]!]
   const shown = view === 'week' ? Array.from({ length: 7 }, (_, i) => openOf(from.add(i, 'day'))).filter(Boolean) as [string, string][] : [openOf(day)].filter(Boolean) as [string, string][]
-  const startMin = shown.length ? Math.min(...shown.map((x) => hm(x[0]))) : hm(s.dayStart)
-  const endMin = shown.length ? Math.max(...shown.map((x) => hm(x[1]))) : hm(s.dayEnd)
+  // Khung lịch làm tròn ra giờ chẵn để vạch giờ khớp nhãn (mở cửa 07:30 thì khung bắt đầu 07:00)
+  const startMin = Math.floor((shown.length ? Math.min(...shown.map((x) => hm(x[0]))) : hm(s.dayStart)) / 60) * 60
+  const endMin = Math.ceil((shown.length ? Math.max(...shown.map((x) => hm(x[1]))) : hm(s.dayEnd)) / 60) * 60
   /** Ô trống gần nhất sau bây giờ (trong giờ mở cửa) của nhân viên đang đăng nhập; ngày khác thì giờ mở cửa ngày đó */
   const nextFree = () => {
     const slot = s.slotMinutes
     const open = openOf(day) ?? [s.dayStart, s.dayEnd]
     let t = day.startOf('day').add(hm(open[0]), 'minute')
     const close = day.startOf('day').add(hm(open[1]), 'minute')
-    if (day.isSame(dayjs(), 'day') && dayjs().isAfter(t)) t = dayjs().startOf('minute').add(slot - (dayjs().minute() % slot), 'minute').second(0)
+    const now = at()
+    if (day.format('YYYY-MM-DD') === now.format('YYYY-MM-DD') && now.isAfter(t)) t = now.startOf('minute').add(slot - (now.minute() % slot), 'minute').second(0)
     const mine = (data ?? []).filter((a) => a.staff_id === me?.userId && a.status !== 'cancelled')
     for (let i = 0; i < 200 && t.isBefore(close); i++, t = t.add(slot, 'minute')) {
       const end = t.add(slot, 'minute')
@@ -71,9 +81,9 @@ export default function Calendar() {
     const staff = meta.people.users.map((u) => ({ key: u.id, label: u.full_name, date: from, staffId: u.id as string | null | undefined }))
     const hasUnassigned = (data ?? []).some((a) => !a.staff_id)
     return [...staff, ...(hasUnassigned ? [{ key: 'none', label: 'Chưa giao', date: from, staffId: null }] : [])]
-  }, [view, from.valueOf(), meta.people.users, data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, from.valueOf(), tz, meta.people.users, data]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const inCol = (a: Appt, c: (typeof columns)[number]) => view === 'week' ? dayjs(a.starts_at).isSame(c.date, 'day') : c.staffId === null ? !a.staff_id : a.staff_id === c.staffId
+  const inCol = (a: Appt, c: (typeof columns)[number]) => view === 'week' ? at(a.starts_at).format('YYYY-MM-DD') === c.key : c.staffId === null ? !a.staff_id : a.staff_id === c.staffId
   const hours = Array.from({ length: Math.ceil((endMin - startMin) / 60) }, (_, i) => startMin + i * 60)
   const height = ((endMin - startMin) / 60) * HOUR_PX
 
@@ -112,7 +122,7 @@ export default function Calendar() {
                   }}>
                   {hours.map((m) => <div key={m} style={{ position: 'absolute', left: 0, right: 0, top: ((m - startMin) / 60) * HOUR_PX, borderTop: '1px dashed var(--border, #f0f0f0)' }} />)}
                   {(data ?? []).filter((a) => inCol(a, c)).map((a) => {
-                    const st = dayjs(a.starts_at), en = dayjs(a.ends_at)
+                    const st = at(a.starts_at), en = at(a.ends_at)
                     const top = Math.max(0, ((st.hour() * 60 + st.minute() - startMin) / 60) * HOUR_PX)
                     const h = Math.max(22, (en.diff(st, 'minute') / 60) * HOUR_PX - 2)
                     const [, color] = APPT_STATUS[a.status] ?? ['', 'blue']

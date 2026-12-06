@@ -12552,7 +12552,7 @@
         "tags": [
           "Marketplaces"
         ],
-        "summary": "Shop sàn đã kết nối (kho sàn, người phụ trách, số đơn cần khớp sản phẩm)",
+        "summary": "Shop sàn đã kết nối (kho sàn, người phụ trách, số đơn cần khớp sản phẩm, số đơn chưa cập nhật được)",
         "description": "Quyền cần có: `order:read`",
         "x-permission": "order:read",
         "responses": {
@@ -13083,7 +13083,7 @@
         "tags": [
           "Marketplaces"
         ],
-        "summary": "Đơn sàn đã nhận (lọc shop, cần khớp sản phẩm, trạng thái sàn)",
+        "summary": "Đơn sàn đã nhận (lọc shop, cần khớp sản phẩm, chưa cập nhật được, trạng thái sàn)",
         "description": "Quyền cần có: `order:read`",
         "x-permission": "order:read",
         "parameters": [
@@ -13150,6 +13150,18 @@
             }
           },
           {
+            "name": "syncFailed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "true"
+              ]
+            }
+          },
+          {
             "name": "status",
             "in": "query",
             "required": false,
@@ -13168,6 +13180,42 @@
         ],
         "responses": {
           "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/{id}/retry": {
+      "post": {
+        "operationId": "marketplaces_retry",
+        "tags": [
+          "Marketplaces"
+        ],
+        "summary": "Thử cập nhật lại đơn sàn chưa cập nhật được (thiếu hàng, ...)",
+        "description": "Quyền cần có: `order:write`",
+        "x-permission": "order:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
             "description": "Thành công"
           },
           "default": {
@@ -24831,7 +24879,7 @@
         "tags": [
           "Appointments"
         ],
-        "summary": "Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa (để vẽ khung lịch)",
+        "summary": "Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa và múi giờ (để vẽ khung lịch)",
         "description": "Quyền cần có: `task:read`",
         "x-permission": "task:read",
         "responses": {
@@ -24956,13 +25004,17 @@
                         "minItems": 2,
                         "maxItems": 2
                       }
+                    },
+                    "timezone": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "appointments",
                     "customerReminders",
                     "morningSummary",
-                    "businessHours"
+                    "businessHours",
+                    "timezone"
                   ],
                   "additionalProperties": false
                 }
