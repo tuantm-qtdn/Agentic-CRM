@@ -39,14 +39,14 @@ export default function Calls() {
     { key: 'status', title: 'Trạng thái', width: 130, render: (_, c) => <StatusTag map={CALL_STATUS} value={c.status} /> },
     { key: 'duration_sec', title: 'Thời lượng', dataIndex: 'duration_sec', width: 100, sortable: true, render: (v) => duration(v) },
     { key: 'user', title: 'Nhân viên', width: 150, render: (_, c) => c.user_name ?? (c.extension ? `Máy nhánh ${c.extension}` : '—') },
-    { key: 'note', title: 'Kết quả, ghi chú', render: (_, c) => c.error ?? ([c.outcome, c.note].filter(Boolean).join(': ') || '—') },
+    { key: 'note', title: 'Kết quả, ghi chú', width: 220, render: (_, c) => <div className="call-log-note">{c.error ?? ([c.outcome, c.note].filter(Boolean).join(': ') || '—')}</div> },
     { key: 'rec', title: 'Ghi âm', width: 80, render: (_, c) => c.recording_url ? <a href={c.recording_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Nghe</a> : '—' },
     { key: 'act', width: 90, render: (_, c) => reply && <span onClick={(e) => e.stopPropagation()}><CallButton size="small" contactId={c.contact_id ?? undefined} phone={c.customer_phone} label="Gọi lại" /></span> },
   ]
   const s = setup.data
   return (
     <>
-      <ListPage<Call> title="Cuộc gọi" sub={s ? `Tổng đài: ${s.adapterName}` : undefined} gridKey="calls" list={list} columns={columns} searchPlaceholder="Tìm theo SĐT hoặc tên khách"
+      <ListPage<Call> title="Cuộc gọi" sub={s ? `Tổng đài: ${s.adapterName}` : undefined} gridKey="calls" horizontalScroll list={list} columns={columns} searchPlaceholder="Tìm theo SĐT hoặc tên khách"
         onRowClick={openCallPopup}
         actions={<>
           {s?.mock && reply && <Button onClick={() => setSimOpen(true)}>Giả lập cuộc gọi đến</Button>}

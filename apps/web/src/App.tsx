@@ -83,6 +83,8 @@ const AdminAccessLogs = lazy(() => import('./pages/admin/AccessLogs'))
 const OidcCallback = lazy(() => import('./pages/OidcCallback'))
 
 const { Sider } = Layout
+const NARROW_NAV = '(max-width: 991px)'
+const MENU_DIVIDERS = new Set(['grp-sales', 'grp-work', 'grp-admin'])
 
 type MenuNode = { key: string; label: string; icon?: any; children?: MenuNode[] }
 /** Trải phẳng menu nhiều cấp, mỗi lá mang theo đường dẫn nhóm cha (dùng cho breadcrumb và ô tìm chức năng). */
@@ -278,7 +280,7 @@ export default function App() {
   const { me, logout } = useAuth()
   const [crumbTail, setCrumbTail] = useState<string>()
   const [apOpen, setApOpen] = useState(false)
-  const [mobile, setMobile] = useState(false)
+  const [mobile, setMobile] = useState(() => window.matchMedia(NARROW_NAV).matches)
   const [navOpen, setNavOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   usePresenceHeartbeat(me?.kind === 'user' && can(me, 'conversation:read'))
@@ -303,11 +305,26 @@ export default function App() {
   // Nhóm menu đang mở trong panel liền sidebar (null = đóng)
   const [panel, setPanel] = useState<string | null>(null)
   useEffect(() => {
-    if (!panel) return
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(null) }
-    document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h)
-  }, [panel])
-  useEffect(() => { setPanel(null) }, [loc.pathname])
+    const media = window.matchMedia(NARROW_NAV)
+    const onChange = () => {
+      setMobile(media.matches)
+      setNavOpen(false)
+      setPanel(null)
+    }
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [])
+  useEffect(() => {
+    if (!panel && !navOpen) return
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (panel) setPanel(null)
+      else setNavOpen(false)
+    }
+    document.addEventListener('keydown', h)
+    return () => document.removeEventListener('keydown', h)
+  }, [panel, navOpen])
+  useEffect(() => { setPanel(null); setNavOpen(false) }, [loc.pathname])
   if (!me) return <Routes><Route path="/auth/callback" element={<Suspense fallback={null}><OidcCallback /></Suspense>} /><Route path="*" element={<Login />} /></Routes>
   // Trang in (phiếu đơn, báo giá) hiện riêng, không kèm menu
   if (/^\/(orders|quotes)\/[^/]+\/print$/.test(loc.pathname)) return (
@@ -325,14 +342,21 @@ export default function App() {
   const selKey = cur?.key || path
   // Cấp 1 hiện trên sidebar; nhóm có cấp con mở panel liền bên phải sidebar
   const topKey = cur?.path?.[0]?.key || cur?.key || path
-  const sideItems = items.map((i) => ({
-    key: i.key, icon: i.icon, className: panel === i.key ? 'sb-grp sb-grp-open' : 'sb-grp',
-    label: <span className="sb-grp-lbl">
-      {i.key === 'grp-inbox' && can(me, 'conversation:read') ? <InboxMenuLabel label={i.label} /> : i.label}
-      <RightOutlined className="sb-chev" />
-    </span>,
-  }))
+  const sideItems: NonNullable<React.ComponentProps<typeof Menu>['items']> = items.flatMap((i, index) => [
+    ...(index > 0 && MENU_DIVIDERS.has(i.key) ? [{ type: 'divider' as const, key: `divider-${i.key}` }] : []),
+    {
+      key: i.key, icon: i.icon, title: i.label, 'aria-expanded': panel === i.key,
+      className: panel === i.key ? 'sb-grp sb-grp-open' : 'sb-grp',
+      label: <span className="sb-grp-lbl">
+        <span className="sb-grp-text">
+          {i.key === 'grp-inbox' && can(me, 'conversation:read') ? <InboxMenuLabel label={i.label} /> : i.label}
+        </span>
+        <RightOutlined className="sb-chev" />
+      </span>,
+    },
+  ])
   const panelGroup = items.find((i) => i.key === panel)
+  const closeMenu = () => { setNavOpen(false); setPanel(null) }
   const go = (k: string) => { nav(k); setPanel(null); setNavOpen(false) }
   const renderMenuLink = (item: MenuNode) => (
     <button key={item.key} className={`sb-link sb-link-top ${item.key === selKey ? 'on' : ''}`}
@@ -343,7 +367,8 @@ export default function App() {
   return (
     <>
       <header className="topbar">
-        {mobile && <button className="icon-btn nav-toggle" aria-label="Mở menu" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}><MenuOutlined style={{ fontSize: 18 }} /></button>}
+        {mobile && <button className="icon-btn nav-toggle" aria-label={navOpen ? 'Đóng menu' : 'Mở menu'} aria-controls="primary-navigation"
+          aria-expanded={navOpen} onClick={() => { if (navOpen) closeMenu(); else setNavOpen(true) }}><MenuOutlined style={{ fontSize: 18 }} /></button>}
         <div className="brand" onClick={() => nav(home)}>
           <span className="logo-mark">CRM</span>
           <span className="brand-text"><b>Agentic CRM</b><span>{me.tenant?.name ?? 'Bán hàng & chăm sóc khách hàng'}</span></span>
@@ -381,11 +406,11 @@ export default function App() {
         {apOpen && <Suspense fallback={null}><AppearanceModal open={apOpen} onClose={() => setApOpen(false)} /></Suspense>}
         <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} entries={flat.map((f) => ({ key: f.key, label: f.label, group: f.group }))} />
       </header>
-      {mobile && navOpen && <div className="sb-backdrop" onClick={() => setNavOpen(false)} />}
-      <Sider className="sidebar" breakpoint="lg" collapsedWidth={0} width={248} theme="light" trigger={null}
-        collapsed={mobile && !navOpen} onBreakpoint={(b) => { setMobile(b); setNavOpen(false) }}>
+      {mobile && navOpen && <div className="sb-backdrop" onClick={closeMenu} />}
+      <Sider id="primary-navigation" className={`sidebar${navOpen ? ' sidebar-open' : ''}`} width="var(--sb)" theme="light" trigger={null}
+        inert={mobile && !!panelGroup}>
         <div className="sb-scroll">
-          <Menu mode="inline" selectedKeys={[topKey]} items={sideItems}
+          <Menu mode="inline" inlineIndent={16} selectedKeys={[topKey]} items={sideItems}
             onClick={({ key }) => setPanel((current) => current === key ? null : key)} />
         </div>
         <div className="sb-foot" title={`Bản ${APP_VERSION}${RELEASE ? ` (${RELEASE.slice(0, 7)})` : ''}`}>
@@ -393,8 +418,7 @@ export default function App() {
           {ENV_BADGE && <span style={{ marginLeft: 6, padding: '0 6px', borderRadius: 4, fontSize: 11, fontWeight: 600, color: '#fff', background: ENV_BADGE.color }}>{ENV_BADGE.label}</span>}
         </div>
       </Sider>
-      {panelGroup && (!mobile || navOpen) && <>
-        {!mobile && <div className="sb-panel-mask" onClick={() => setPanel(null)} />}
+      {panelGroup && (!mobile || navOpen) && (
         <aside className="sb-panel" aria-label={panelGroup.label}>
           <div className="sb-panel-head">
             {mobile && <button className="icon-btn" aria-label="Quay lại" onClick={() => setPanel(null)}><LeftOutlined /></button>}
@@ -410,9 +434,9 @@ export default function App() {
             ) : renderMenuLink(item))}
           </div>
         </aside>
-      </>}
+      )}
       <CrumbCtx.Provider value={setCrumbTail}>
-        <main className="main">
+        <main className={panelGroup ? 'main main-panel-open' : 'main'}>
           <SampleBanner />
           <NamePrompt />
           {cur && cur.key !== '/' && (

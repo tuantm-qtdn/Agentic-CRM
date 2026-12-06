@@ -42,7 +42,7 @@ export default function Contacts() {
   ]
   return (
     <>
-      <ListPage title="Khách hàng" sub="Tìm theo tên (có hoặc không dấu), số điện thoại, email" gridKey="contacts" list={list} columns={columns}
+      <ListPage title="Khách hàng" sub="Tìm theo tên (có hoặc không dấu), số điện thoại, email" gridKey="contacts" horizontalScroll list={list} columns={columns}
         searchPlaceholder="Tìm khách hàng"
         filters={<SegmentFilters list={list} />}
         actions={<>

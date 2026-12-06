@@ -48,3 +48,24 @@ test('danh sách phân trang và sắp xếp phía server, giữ trạng thái k
   await page.reload();
   await expect(page.locator('.ant-table-row').first()).toContainText('Khách phân trang 20');
 });
+
+test('hồ sơ mở từ URL có thể thử lại sau khi API quá thời gian', async ({ page, request, consoleErrors: _ }) => {
+  test.setTimeout(45_000);
+  const token = await tokenFor(request);
+  const name = `Khách thử tải lại ${uniq()}`;
+  const contact = await apiAs(request, token).post('/contacts', { fullName: name });
+  const url = `**/api/v1/contacts/${contact.id}`;
+  await loginPage(page, token);
+  await page.route(url, () => {});
+  await page.goto(`/contacts/${contact.id}`);
+
+  await expect(page.locator('.crumb')).toContainText('Chi tiết khách hàng');
+  await expect(page.locator('main .ant-skeleton')).toBeVisible();
+  await expect(page.getByText('Máy chủ phản hồi quá lâu. Vui lòng thử lại.')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('main .ant-skeleton')).toHaveCount(0);
+
+  await page.unroute(url);
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.locator('.crumb')).toContainText(name);
+});

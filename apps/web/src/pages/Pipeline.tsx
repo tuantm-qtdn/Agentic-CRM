@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from 'react'
-import { Alert, Button, DatePicker, Empty, Form, Grid, Input, InputNumber, Modal, Select, Space, Tag, Tooltip } from 'antd'
+import { Alert, Button, DatePicker, Empty, Form, Grid, Input, InputNumber, Modal, Select, Skeleton, Space, Tag, Tooltip } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
 import { PageTitle } from '../components/common'
@@ -27,11 +27,16 @@ export default function Pipeline() {
   const screens = Grid.useBreakpoint()
   const mobile = !screens.md
   const [sp, setSp] = useSearchParams()
-  const pipelines = useLoad<PipelineRow[]>('/pipelines')
-  const pickers = useLoad<SalesPickers>('/sales/pickers')
-  const pid = sp.get('pipeline') ?? pipelines.data?.[0]?.id
+  const navigate = useNavigate()
+  const readLead = can(me, 'lead:read')
+  const settings = useLoad<{ features: { deals: boolean } }>(readLead ? '/sales/settings' : null, undefined, 15_000)
+  const pipelines = useLoad<PipelineRow[]>('/pipelines', undefined, 15_000)
+  const pickers = useLoad<SalesPickers>(readLead ? '/sales/pickers' : null)
+  const disabled = settings.data?.features.deals === false
+  const selected = pipelines.data?.find((p) => p.id === sp.get('pipeline'))
+  const pid = disabled ? undefined : selected?.id ?? pipelines.data?.[0]?.id
   const filter = { owner: sp.get('owner') ?? undefined, q: sp.get('q') ?? undefined }
-  const board = useLoad<Board>(pid ? `/pipelines/${pid}/board` : null, filter)
+  const board = useLoad<Board>(pid ? `/pipelines/${pid}/board` : null, filter, 15_000)
   const setParam = (patch: Record<string, string | undefined | null>) => setSp((prev) => {
     const n = new URLSearchParams(prev)
     for (const [k, v] of Object.entries(patch)) { if (v) n.set(k, v); else n.delete(k) }
@@ -45,6 +50,30 @@ export default function Pipeline() {
   const edit = can(me, 'deal:write')
   const openId = sp.get('open')
 
+  if (!pid) {
+    const error = pipelines.error ?? settings.error
+    const canConfigure = can(me, 'settings:manage')
+    const reason = disabled
+      ? 'Cửa hàng đang tắt Bước cơ hội (pipeline).'
+      : settings.data
+        ? 'Cửa hàng chưa có pipeline đang hoạt động.'
+        : 'Cửa hàng chưa có pipeline khả dụng. Hãy kiểm tra cấu hình Bước cơ hội và các pipeline đang hoạt động.'
+    return <>
+      <PageTitle title="Cơ hội bán hàng" />
+      {!disabled && error
+        ? <Alert type="error" showIcon title={error} action={<Button size="small" onClick={() => {
+          void pipelines.reload()
+          void settings.reload()
+        }}>Thử lại</Button>} />
+        : !disabled && (pipelines.loading || settings.loading) ? <Skeleton active />
+          : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
+            <>{reason} {!canConfigure && 'Liên hệ quản trị viên cửa hàng để kiểm tra cài đặt.'}</>
+          }>
+            {canConfigure && <Button type="primary" onClick={() => navigate('/admin/sales')}>Mở Cài đặt bán hàng</Button>}
+          </Empty>}
+    </>
+  }
+
   const move = async (deal: Card, stage: Column) => {
     if (deal.stage_id === stage.id) return
     if (deal.status !== 'open') { Modal.info({ title: 'Cơ hội đã chốt', content: 'Mở chi tiết cơ hội và bấm "Mở lại" trước khi đổi giai đoạn.', okText: 'Đã hiểu' }); return }
@@ -57,7 +86,8 @@ export default function Pipeline() {
     const r = await call(api.post('/deals', { ...v, pipelineId: pid, amountVnd: v.amountVnd ?? 0, expectedCloseDate: v.expectedCloseDate?.format('YYYY-MM-DD'), custom: customForCreate(v.custom) }), 'Đã thêm cơ hội')
     if (r) { setCreating(false); void board.reload() }
   }
-  const stages = board.data?.stages ?? []
+  const currentBoard = board.data?.pipeline.id === pid ? board.data : undefined
+  const stages = currentBoard?.stages ?? []
   const all = stages.flatMap((s) => s.deals)
   const findDeal = (id: string) => all.find((x) => x.id === id)
 
@@ -89,7 +119,7 @@ export default function Pipeline() {
       <div className="deal-col-sum">{vnd(s.amount_vnd)}{s.kind === 'open' && s.amount_vnd > 0 && <span> · dự báo {vnd(s.weighted_vnd)}</span>}</div>
     </div>
   )
-  const t = board.data?.totals
+  const t = currentBoard?.totals
   return (
     <>
       <PageTitle title="Cơ hội bán hàng" sub={t ? `Đang mở ${t.open_count} cơ hội, tổng ${vnd(t.open_amount_vnd)}, dự báo theo xác suất ${vnd(t.weighted_vnd)}` : undefined}
@@ -99,10 +129,13 @@ export default function Pipeline() {
             options={[{ value: 'me', label: 'Của tôi' }, { value: 'none', label: 'Chưa giao' }, ...(pickers.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name }))]}
             onChange={(owner) => setParam({ owner })} />
           <Input.Search allowClear placeholder="Tên cơ hội hoặc khách" style={{ width: 220 }} defaultValue={filter.q} onSearch={(q) => setParam({ q })} />
-          {edit && <Button type="primary" icon={<PlusOutlined />} disabled={!pid} onClick={() => setCreating(true)}>Thêm cơ hội</Button>}
+          {edit && <Button type="primary" icon={<PlusOutlined />} disabled={!stages.length} onClick={() => setCreating(true)}>Thêm cơ hội</Button>}
         </>} />
-      {board.error && <Alert type="error" showIcon title={board.error} style={{ marginBottom: 12 }} />}
-      {mobile ? (
+      {board.error && <Alert type="error" showIcon title={board.error} style={{ marginBottom: 12 }}
+        action={<Button size="small" onClick={() => { void board.reload() }}>Thử lại</Button>} />}
+      {board.loading && !currentBoard ? <Skeleton active /> : !stages.length
+        ? (!board.error && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Pipeline chưa có giai đoạn." />)
+        : mobile ? (
         <div className="deal-mobile">
           {stages.map((s) => (
             <section key={s.id} className="deal-mobile-stage">
@@ -118,7 +151,7 @@ export default function Pipeline() {
               onDragOver={(e) => { if (edit) { e.preventDefault(); setOver(s.id) } }} onDragLeave={() => setOver(undefined)} onDrop={(e) => onDrop(e, s)}>
               {header(s)}
               <div className="deal-col-body">
-                {s.deals.length ? s.deals.map(card) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={s.kind === 'open' ? 'Trống' : `Chưa có trong ${board.data?.closedVisibleDays} ngày`} />}
+                {s.deals.length ? s.deals.map(card) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={s.kind === 'open' ? 'Trống' : `Chưa có trong ${currentBoard?.closedVisibleDays} ngày`} />}
               </div>
             </div>
           ))}
