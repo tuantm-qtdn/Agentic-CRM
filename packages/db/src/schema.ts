@@ -36,6 +36,8 @@ export interface UsersTable extends TenantScoped {
   notification_prefs?: Generated<Json>; ical_token?: string | null; morning_digest_on?: ColumnType<string | null, string | null | undefined, string | null>;
   /** M15: máy nhánh tổng đài */
   extension?: string | null;
+  /** M12c: Đang trực / Tạm vắng; tín hiệu web gần nhất */
+  presence: Generated<string>; last_seen_at: TsOpt;
 }
 export interface RolesTable { tenant_id: string; key: string; name: string; description: string | null; permissions: string[]; data_scope: Generated<string>; is_system: Generated<boolean>; updated_at: Generated<Date> }
 export interface CompaniesTable extends TenantScoped {
@@ -316,8 +318,10 @@ export interface ApprovalRequestsTable extends TenantScoped {
   /** M8 (migration 031) */
   agent_key: Generated<string | null>; summary: Generated<string | null>; edited_args: Generated<Json | null>; result: Generated<Json | null>;
 }
-export interface IntegrationConfigsTable extends TenantScoped { kind: string; adapter: string; enabled: Generated<boolean>; settings: Generated<Json>; secret_ref: string | null; secret_enc?: string | null; secret_hint?: string | null; updated_at: Generated<Date> }
+export interface IntegrationConfigsTable extends TenantScoped { kind: string; adapter: string; enabled: Generated<boolean>; settings: Generated<Json>; secret_ref: string | null; secret_enc?: string | null; secret_hint?: string | null; updated_at: Generated<Date>; last_check?: Json | null }
 export interface OutboxTable extends TenantScoped { topic: string; key: string; payload: Json; created_at: Generated<Date>; published_at: Ts | null }
+/** M12c: nhật ký webhook (không chứa nội dung tin, SĐT) */
+export interface WebhookLogsTable extends TenantScoped { kind: string; adapter: string; event: string | null; result: string; error: string | null; ref: string | null; received_at: Generated<Date> }
 export interface ProcessedEventsTable { tenant_id: string; consumer: string; event_id: string; processed_at: Generated<Date> }
 
 export interface Database {
@@ -407,6 +411,7 @@ export interface Database {
   agent_steps: AgentStepsTable;
   approval_requests: ApprovalRequestsTable;
   integration_configs: IntegrationConfigsTable;
+  webhook_logs: WebhookLogsTable;
   outbox: OutboxTable;
   processed_events: ProcessedEventsTable;
 }

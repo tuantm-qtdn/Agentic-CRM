@@ -27,13 +27,17 @@ export interface Adapter {
   readonly displayName: string;
   /** Các ô cấu hình (thường và secret) để chủ cửa hàng tự nhập trên trang Tích hợp */
   readonly configFields?: ConfigField[];
+  /** M12c: thao tác an toàn để kiểm tra kết nối (lấy thông tin tài khoản...). Trả câu mô tả kết quả, lỗi thì ném Error với lời dễ hiểu. */
+  check?(ctx: AdapterContext): Promise<string>;
 }
 
 // ---- Messaging: Zalo OA, Messenger, Instagram, WhatsApp, Telegram, webchat ----
 export type ChatChannel = 'zalo' | 'messenger' | 'webchat' | 'instagram' | 'whatsapp' | 'telegram';
 export type MessageKind = 'text' | 'image' | 'file' | 'sticker' | 'location' | 'video' | 'audio';
 /** Tệp/ảnh/sticker/vị trí kèm tin. URL là của kênh (Zalo, Facebook) hoặc tệp đã tải lên kho của CRM. */
-export interface Attachment { type: MessageKind; url?: string; name?: string; size?: number; mime?: string; thumbnail?: string; lat?: number; lng?: number }
+export interface Attachment { type: MessageKind; url?: string; name?: string; size?: number; mime?: string; thumbnail?: string; lat?: number; lng?: number;
+  /** M12c: mã tệp của kênh (WhatsApp media id, Telegram file_id) khi kênh không gửi link; worker tải về kho tệp CRM */
+  mediaId?: string }
 export interface InboundMessage {
   externalUserId: string; externalMessageId: string; text: string; at: string; displayName?: string;
   /** Mã OA/Fanpage nhận tin: để ghép đúng tài khoản kênh (I01) và chi nhánh */
@@ -69,7 +73,10 @@ export interface MessagingProvider extends Adapter {
    * đăng ký webhook về địa chỉ của CRM, trả tài khoản kênh (WhatsApp: số điện thoại; Telegram: bot).
    */
   connect?(ctx: AdapterContext, p: { webhookUrl: string }): Promise<ConnectedAccount[]>;
+  /** M12c: tải tệp theo mã tệp của kênh (cần token kênh, nên chỉ chạy ở worker) */
+  downloadMedia?(ctx: AdapterContext, mediaId: string): Promise<MediaFile>;
 }
+export interface MediaFile { data: Buffer; mime?: string; fileName?: string }
 
 // ---- Voice: tổng đài ----
 export type VoiceEventType = 'started' | 'answered' | 'ended' | 'missed';

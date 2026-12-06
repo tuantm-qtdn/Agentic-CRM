@@ -2,6 +2,8 @@ import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, Patch
 import { hasPermission, type Principal } from '@crm/auth';
 import { ChannelKind } from '@crm/contracts';
 import {
+  json,
+  heartbeat, isOnDuty, PresenceInput, setPresence,
   addNote, assignConversation, claimConversation, closeConversation, conversationMessages, conversationWindow, deleteCanned, deleteInboxSettings, getAttachment,
   inboxCounts, inboxScope, invalid, listCanned, listInbox, listInboxSettings, listLabels, markConversationRead, notFound, recordInbound, renderCanned, reopenConversation,
   requestReply, resendMessage, returnToAi, saveCanned, saveInboxSettings, saveLabel, sendDraft, setConversationLabels, takeOver, type MessageAttachment,
@@ -12,12 +14,20 @@ import { DB } from '@crm/nest-common';
 import type { Db } from '@crm/db';
 import { z } from 'zod';
 import { TenantController } from './base.js';
+import { fetchInboundMedia } from '@crm/workers';
+import type { IntegrationRegistry } from '@crm/integrations';
+import { createLogger } from '@crm/observability';
+import { fileStores } from '../files.js';
+import { INTEGRATIONS } from '../tokens.js';
+
+const mediaStores = fileStores();
+const mediaLog = createLogger('inbound-media');
 import { publicFileUrl } from '../file-links.js';
 import type { Tx } from '@crm/db';
 
 @Controller()
 export class ConversationsController extends TenantController {
-  constructor(@Inject(DB) db: Db, @Inject(CONFIG) private readonly cfg: AppConfig) { super(db); }
+  constructor(@Inject(DB) db: Db, @Inject(CONFIG) private readonly cfg: AppConfig, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) { super(db); }
 
   /** Danh sách hộp thư: tab Của tôi, Chưa giao, Tất cả; lọc kênh, trạng thái, người phụ trách, nhãn, chưa đọc, quá hạn; tìm tên, SĐT, nội dung. */
   @Get('conversations') @RequirePermission('conversation:read')
@@ -79,6 +89,21 @@ export class ConversationsController extends TenantController {
     });
   }
 
+  /** M12c: tải lại tệp khách gửi qua WhatsApp, Telegram khi lần trước lỗi */
+  @Post('conversations/:id/messages/:messageId/media/retry') @RequirePermission('conversation:read')
+  @ApiDoc({ summary: 'Thử tải lại tệp khách gửi (WhatsApp, Telegram)' })
+  async retryMedia(@Auth() p: Principal, @Param('id') id: string, @Param('messageId') messageId: string) {
+    await this.tx(p, async (tx) => {
+      await this.scoped(tx, p, id);
+      const m = await tx.selectFrom('messages').select(['id', 'attachments']).where('id', '=', messageId).where('conversation_id', '=', id).executeTakeFirst();
+      if (!m) throw notFound('tin nhắn');
+      const atts = ((m.attachments ?? []) as unknown as MessageAttachment[]).map(({ error: _e, ...a }) => a);
+      await tx.updateTable('messages').set({ attachments: json(atts) }).where('id', '=', messageId).execute();
+    });
+    const loaded = await fetchInboundMedia({ db: this.db, integrations: this.reg, log: mediaLog, fileStore: mediaStores.forWrite() }, p.tenantId, messageId);
+    return { loaded };
+  }
+
   @Post('conversations/:id/claim') @RequirePermission('conversation:reply')
   claim(@Auth() p: Principal, @Param('id') id: string) {
     return this.tx(p, async (tx) => { await this.scoped(tx, p, id); return claimConversation(tx, p.tenantId, id, actorOf(p)); });
@@ -134,10 +159,23 @@ export class ConversationsController extends TenantController {
   @Get('inbox/people') @RequirePermission('conversation:read')
   people(@Auth() p: Principal) {
     return this.tx(p, async (tx) => ({
-      users: await tx.selectFrom('users').select(['id', 'full_name', 'branch_id', 'team_id', 'role']).where('status', 'not in', ['locked', 'left', 'expired'])
-        .where('role', 'not in', ['agent', 'workflow']).orderBy('full_name').execute(),
+      users: (await tx.selectFrom('users').select(['id', 'full_name', 'branch_id', 'team_id', 'role', 'presence', 'last_seen_at']).where('status', 'not in', ['locked', 'left', 'expired'])
+        .where('role', 'not in', ['agent', 'workflow']).orderBy('full_name').execute()).map(({ presence, last_seen_at, ...u }) => ({ ...u, onDuty: isOnDuty({ presence, last_seen_at }) })),
       teams: await tx.selectFrom('teams').select(['id', 'name', 'branch_id']).orderBy('name').execute(),
     }));
+  }
+
+  /** M12c: trạng thái trực của tôi. Web gửi tín hiệu mỗi phút khi đang mở ứng dụng. */
+  @Post('inbox/presence/heartbeat') @RequirePermission('conversation:read')
+  @ApiDoc({ summary: 'Tín hiệu đang mở ứng dụng (quá 10 phút không có thì coi là vắng)' })
+  presenceHeartbeat(@Auth() p: Principal) {
+    return this.tx(p, (tx) => heartbeat(tx, p.userId));
+  }
+
+  @Put('inbox/presence') @RequirePermission('conversation:read')
+  @ApiDoc({ summary: 'Bật Đang trực / Tạm vắng', body: PresenceInput })
+  presenceSet(@Auth() p: Principal, @Body() body: unknown) {
+    return this.tx(p, (tx) => setPresence(tx, p.tenantId, p.userId, body, actorOf(p)));
   }
 
   @Get('inbox/labels') @RequirePermission('conversation:read')

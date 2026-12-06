@@ -12,7 +12,7 @@ import type { Canned, People } from './types'
 const COLORS = ['blue', 'green', 'gold', 'orange', 'red', 'magenta', 'purple', 'cyan', 'geekblue', 'lime', 'volcano', 'default']
 type LabelRow = { id: string; name: string; color: string; position: number; active: boolean }
 type Settings = {
-  assignment: { mode: 'none' | 'round_robin' | 'least_loaded'; teamId: string | null; preferContactOwner: boolean }
+  assignment: { mode: 'none' | 'round_robin' | 'least_loaded'; teamId: string | null; preferContactOwner: boolean; ownerEvenIfAway: boolean }
   sla: { enabled: boolean; firstResponseMinutes: number; nextResponseMinutes: number; businessHoursOnly: boolean; remindAssignee: boolean; escalateMultiplier: number; escalateManagers: boolean }
   autoCloseHours: number; reopenDays: number; autoReturnToAiMinutes: number | null
   outOfHours: { enabled: boolean; message: string; onlyWhenNoAi: boolean; repeatHours: number }
@@ -94,6 +94,8 @@ function SlaSettings() {
         onFinish={async (v) => { const r = await call(api.put(`/inbox/settings/${scope}`, { ...current, ...v, assignment: { ...current?.assignment, ...v.assignment }, sla: { ...current?.sla, ...v.sla }, outOfHours: { ...current?.outOfHours, ...v.outOfHours } }), 'Đã lưu cấu hình hộp thư'); if (r) void data.reload() }}>
         <Typography.Title level={5}>Giao hội thoại mới</Typography.Title>
         <Form.Item name={['assignment', 'preferContactOwner']} label="Khách đã có người phụ trách thì giao thẳng cho người đó" valuePropName="checked"><Switch /></Form.Item>
+        <Form.Item name={['assignment', 'ownerEvenIfAway']} label="Giao cho người phụ trách khách cả khi họ đang vắng (giữ quan hệ khách quen)" valuePropName="checked"
+          extra="Xoay vòng và ít việc nhất chỉ chọn người Đang trực; cả nhóm vắng thì hội thoại để trống chờ nhận."><Switch /></Form.Item>
         <Form.Item name={['assignment', 'mode']} label="Cách giao">
           <Select options={[{ value: 'none', label: 'Không tự giao, nhân viên tự nhận' }, { value: 'round_robin', label: 'Xoay vòng trong nhóm' }, { value: 'least_loaded', label: 'Người đang ít hội thoại nhất' }]} />
         </Form.Item>

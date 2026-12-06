@@ -12,6 +12,7 @@ import { IngestModule } from './ingest/ingest.module.js';
 import { LlmGatewayModule } from './llm/llm.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
 import { SharedModule } from './shared.module.js';
+import { fileStores } from './files.js';
 
 /**
  * Một image, nhiều dịch vụ. K8s: mỗi Deployment đặt SERVICES khác nhau để scale độc lập
@@ -48,7 +49,7 @@ await bootstrap(name, rootModule(), {
     }
     if (process.env.EMBED_WORKERS === 'true') {
       const roles = (process.env.WORKER_ROLES ?? 'relay,sender,agent,scheduler,workflow').split(',') as Role[];
-      const stop = await startRoles(roles, { db, bus: app.get<EventBus>(BUS), log });
+      const stop = await startRoles(roles, { db, bus: app.get<EventBus>(BUS), log, fileStore: fileStores().forWrite() });
       process.once('SIGTERM', () => void stop());
     }
   },

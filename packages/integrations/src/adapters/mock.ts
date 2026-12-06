@@ -7,6 +7,9 @@ import type {
 /** Adapter giả lập: dùng cho dev, test và demo khi chưa có tài khoản nhà cung cấp thật. */
 export interface SentRecord { kind: string; to: string; text: string }
 
+const MOCK_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const MOCK_PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
+
 export class MockMessaging implements MessagingProvider {
   readonly kind = 'messaging' as const;
   readonly displayName: string;
@@ -21,7 +24,15 @@ export class MockMessaging implements MessagingProvider {
     this.sent.push({ kind: this.channel, ...p });
     return { externalMessageId: randomUUID() };
   }
-  verifyWebhook(): boolean { return true; }
+  /** Webhook giả lập: header x-mock-signature = "sai" để thử nhật ký "Sai chữ ký" (M12c) */
+  verifyWebhook(_ctx?: AdapterContext, req?: RawWebhookInput): boolean { return req?.headers['x-mock-signature'] !== 'sai'; }
+  async check() { return `Giả lập ${this.channel}: luôn sẵn sàng, không gửi tin thật`; }
+  /** Tệp giả lập theo mã: "mock-pdf-..." ra PDF nhỏ, "mock-loi-..." báo lỗi, còn lại ra ảnh PNG 1x1 */
+  async downloadMedia(_ctx: AdapterContext, mediaId: string) {
+    if (mediaId.startsWith('mock-loi')) throw new Error('Kênh giả lập không trả tệp');
+    if (mediaId.startsWith('mock-pdf')) return { data: Buffer.from(MOCK_PDF), mime: 'application/pdf', fileName: `${mediaId}.pdf` };
+    return { data: Buffer.from(MOCK_PNG, 'base64'), mime: 'image/png', fileName: `${mediaId}.png` };
+  }
   parseWebhook(req: RawWebhookInput): InboundMessage[] {
     const b = req.body as { event?: string; userId: string; accountId?: string; messageId?: string; text?: string; name?: string; kind?: MessageKind; attachments?: Attachment[] };
     if (b?.event === 'seen' || !b?.userId) return [];

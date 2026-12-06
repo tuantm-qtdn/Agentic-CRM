@@ -7622,6 +7622,50 @@
         }
       }
     },
+    "/api/v1/conversations/{id}/messages/{messageId}/media/retry": {
+      "post": {
+        "operationId": "conversations_retryMedia",
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Thử tải lại tệp khách gửi (WhatsApp, Telegram)",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conversations/{id}/notes": {
       "post": {
         "operationId": "conversations_note",
@@ -9933,6 +9977,80 @@
         }
       }
     },
+    "/api/v1/inbox/presence": {
+      "put": {
+        "operationId": "conversations_presenceSet",
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Bật Đang trực / Tạm vắng",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "presence": {
+                    "type": "string",
+                    "enum": [
+                      "on_duty",
+                      "away"
+                    ]
+                  }
+                },
+                "required": [
+                  "presence"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inbox/presence/heartbeat": {
+      "post": {
+        "operationId": "conversations_presenceHeartbeat",
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Tín hiệu đang mở ứng dụng (quá 10 phút không có thì coi là vắng)",
+        "description": "Quyền cần có: `conversation:read`",
+        "x-permission": "conversation:read",
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inbox/report": {
       "get": {
         "operationId": "inboxAi_report",
@@ -10045,7 +10163,8 @@
                     "default": {
                       "mode": "none",
                       "teamId": null,
-                      "preferContactOwner": true
+                      "preferContactOwner": true,
+                      "ownerEvenIfAway": true
                     },
                     "type": "object",
                     "properties": {
@@ -10072,6 +10191,10 @@
                         ]
                       },
                       "preferContactOwner": {
+                        "default": true,
+                        "type": "boolean"
+                      },
+                      "ownerEvenIfAway": {
                         "default": true,
                         "type": "boolean"
                       }
@@ -10290,6 +10413,151 @@
         "summary": "adapters",
         "description": "Quyền cần có: `integration:configure`",
         "x-permission": "integration:configure",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/check": {
+      "post": {
+        "operationId": "integrations_check",
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Kiểm tra kết nối",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "messaging",
+                      "voice",
+                      "sms",
+                      "email",
+                      "payment",
+                      "invoice",
+                      "commerce"
+                    ]
+                  },
+                  "adapter": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "kind",
+                  "adapter"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/status": {
+      "get": {
+        "operationId": "integrations_status",
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Trạng thái kết nối và số webhook 24 giờ qua",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/webhook-logs": {
+      "get": {
+        "operationId": "integrations_logs",
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Nhật ký webhook",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 30
+            }
+          },
+          {
+            "name": "adapter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "processed",
+                "duplicate",
+                "bad_signature",
+                "error"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Thành công"

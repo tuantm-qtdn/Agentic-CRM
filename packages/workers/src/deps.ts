@@ -1,3 +1,4 @@
+import type { FileStore } from '@crm/domain';
 import type { Db } from '@crm/db';
 import type { EventBus } from '@crm/kafka';
 import type { IntegrationRegistry } from '@crm/integrations';
@@ -10,6 +11,8 @@ export interface WorkerDeps {
   log: Logger;
   integrations: IntegrationRegistry;
   llm: ChatGateway;
+  /** Kho tệp (M12c: tệp khách gửi qua WhatsApp, Telegram). Không truyền thì lưu trong Postgres. */
+  fileStore?: FileStore;
 }
 
 /** Vòng lặp nền có thể dừng êm (SIGTERM từ K8s). */

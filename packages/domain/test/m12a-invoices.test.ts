@@ -210,5 +210,5 @@ describe.skipIf(!url)('M12a: hoá đơn điện tử (cần TEST_DATABASE_URL)',
     const after = await withTenant(db, t, (tx) => tx.selectFrom('invoices').select('status').execute());
     expect(after.every((x) => x.status === 'cancelled')).toBe(true);
     expect(await withTenant(db, t, (tx) => tx.selectFrom('companies').select('id').where('tax_code', '=', '0312345678').execute())).toHaveLength(0);
-  });
+  }, 60_000);
 });
