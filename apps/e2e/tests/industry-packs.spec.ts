@@ -79,10 +79,10 @@ test('bất động sản: giỏ hàng có trạng thái căn, giữ chỗ căn 
 
   await page.goto('/products');
   await expect(page.locator('.unit-state').first()).toBeVisible();
-  // K1: trang căn theo ngôn ngữ BĐS: không có cột kho, VAT; có Dự án, Diện tích, Hướng và thẻ trạng thái căn
+  // K1: trang căn theo ngôn ngữ BĐS: không có cột kho, VAT; có Dự án, Block, Tầng, diện tích, hướng (BĐS 2: lấy từ trường căn) và thẻ trạng thái căn
   await expect(page.getByRole('heading', { name: 'Giỏ hàng căn' })).toBeVisible();
   const head = page.locator('.ant-table-thead');
-  for (const col of ['Dự án', 'Diện tích', 'Hướng', 'Trạng thái']) await expect(head).toContainText(col);
+  for (const col of ['Dự án', 'Block', 'Tầng', 'Loại căn', 'DT thông thủy', 'Hướng', 'Trạng thái']) await expect(head).toContainText(col);
   for (const col of ['VAT', 'Tồn thực', 'Có thể bán']) await expect(head).not.toContainText(col);
   const counts = page.locator('.product-counts');
   await expect(counts).toContainText('Còn trống');

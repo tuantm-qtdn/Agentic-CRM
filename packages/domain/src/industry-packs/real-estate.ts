@@ -3,10 +3,18 @@ import type { IndustryPackFile } from './types';
 // Nội dung gói "Bất động sản" (tài liệu Gói ngành đã chốt 05/12). Dữ liệu mẫu nằm riêng, nạp ở bước sau.
 export const realEstate: IndustryPackFile = {
   "key": "real_estate",
-  "productView": { "mode": "units", "unitWord": "căn", "attributes": [{ "key": "project", "label": "Dự án", "from": "category" }, { "key": "area", "label": "Diện tích", "from": "description", "pattern": "(\\d+(?:[.,]\\d+)?\\s*m²)" }, { "key": "direction", "label": "Hướng", "from": "description", "pattern": "hướng\\s+([^,.;]+)" }] },
+  // BĐS 2: thuộc tính căn lấy từ dự án, block, tầng và trường căn chuẩn (không còn tách chữ từ mô tả)
+  "productView": { "mode": "units", "unitWord": "căn", "attributes": [
+    { "key": "project", "label": "Dự án", "from": "project" },
+    { "key": "block", "label": "Block", "from": "block" },
+    { "key": "floor", "label": "Tầng", "from": "floor" },
+    { "key": "loai_can", "label": "Loại căn", "from": "custom", "field": "loai_can" },
+    { "key": "area", "label": "DT thông thủy", "from": "custom", "field": "dt_thong_thuy", "suffix": " m²" },
+    { "key": "direction", "label": "Hướng ban công", "from": "custom", "field": "huong_ban_cong" }
+  ] },
   "businessHours": { "mon": ["08:00", "18:00"], "tue": ["08:00", "18:00"], "wed": ["08:00", "18:00"], "thu": ["08:00", "18:00"], "fri": ["08:00", "18:00"], "sat": ["08:00", "18:00"], "sun": ["08:00", "18:00"] },
   "name": "Bất động sản",
-  "version": 2,
+  "version": 3,
   "description": "Sàn, đại lý phân phối căn hộ, đất nền: lead từ quảng cáo, dẫn khách xem nhà, giữ chỗ, đặt cọc.",
   "labels": {
     "products": "Căn, lô",
@@ -117,7 +125,7 @@ export const realEstate: IndustryPackFile = {
     "Dự án Sky Garden",
     "Dự án Riverside Park"
   ],
-  "productKind": "Mỗi căn, lô là một sản phẩm tồn kho đúng 1 (track_stock = true, unit = 'căn'). Trạng thái lấy từ tồn và giữ chỗ: Còn, Đang giữ chỗ (có hạn, hết hạn tự trả), Đã cọc, Đã bán (Q2). Thuộc tính căn lưu ở description hoặc trường tùy chỉnh sản phẩm khi K3 hỗ trợ entity product.",
+  "productKind": "Mỗi căn, lô là một sản phẩm tồn kho đúng 1 (track_stock = true, unit = 'căn'), gắn dự án, block, tầng (BĐS 2). Trạng thái cấu hình được: tự động theo tồn và giữ chỗ (Còn, Đang giữ chỗ, Đã cọc, Đã ký HĐMB) cộng trạng thái đặt tay (Chưa mở bán, Booking, Đã bàn giao, Chủ đầu tư khoá). Thông tin căn là trường tùy chỉnh sản phẩm của gói.",
   "unitHold": {
     "defaultHoldHours": 48,
     "maxHoldsPerSales": 3,
@@ -133,7 +141,220 @@ export const realEstate: IndustryPackFile = {
     "aiRule": "Trợ lý AI không cam kết pháp lý, lợi nhuận hay giá ngoài bảng giá; không hỏi hoặc nhắc số CCCD, thu nhập của khách; câu hỏi về sổ hồng, người nước ngoài mua nhà chuyển chuyên viên.",
     "sensitiveRoles": ["sales"]
   },
+  // K1: kế toán xem được giao dịch để điền trường được giao đích danh (số tiền cọc, ngân hàng giải ngân...)
+  "extraPermissions": { "accountant": ["deal:read"] },
   "customFields": [
+  {
+    "entity": "product",
+    "key": "loai_can",
+    "label": "Loại căn",
+    "type": "select",
+    "group": "Thông tin căn",
+    "options": [
+      "Studio",
+      "1PN",
+      "1PN+",
+      "2PN",
+      "3PN",
+      "Duplex",
+      "Penthouse",
+      "Shophouse",
+      "Nhà phố",
+      "Biệt thự",
+      "Đất nền"
+    ]
+  },
+  {
+    "entity": "product",
+    "key": "so_phong_ngu",
+    "label": "Số phòng ngủ",
+    "type": "number",
+    "group": "Thông tin căn",
+    "min": 0,
+    "max": 20
+  },
+  {
+    "entity": "product",
+    "key": "so_wc",
+    "label": "Số WC",
+    "type": "number",
+    "group": "Thông tin căn",
+    "min": 0,
+    "max": 20
+  },
+  {
+    "entity": "product",
+    "key": "dt_tim_tuong",
+    "label": "Diện tích tim tường (m²)",
+    "type": "number",
+    "group": "Thông tin căn",
+    "min": 0,
+    "max": 100000
+  },
+  {
+    "entity": "product",
+    "key": "dt_thong_thuy",
+    "label": "Diện tích thông thủy (m²)",
+    "type": "number",
+    "group": "Thông tin căn",
+    "min": 0,
+    "max": 100000,
+    "help": "Diện tích ghi trên sổ hồng, dùng tính đơn giá/m²"
+  },
+  {
+    "entity": "product",
+    "key": "huong_cua",
+    "label": "Hướng cửa",
+    "type": "select",
+    "group": "Thông tin căn",
+    "options": [
+      "Đông",
+      "Tây",
+      "Nam",
+      "Bắc",
+      "Đông Nam",
+      "Đông Bắc",
+      "Tây Nam",
+      "Tây Bắc"
+    ]
+  },
+  {
+    "entity": "product",
+    "key": "huong_ban_cong",
+    "label": "Hướng ban công",
+    "type": "select",
+    "group": "Thông tin căn",
+    "options": [
+      "Đông",
+      "Tây",
+      "Nam",
+      "Bắc",
+      "Đông Nam",
+      "Đông Bắc",
+      "Tây Nam",
+      "Tây Bắc"
+    ]
+  },
+  {
+    "entity": "product",
+    "key": "view",
+    "label": "View",
+    "type": "multiselect",
+    "group": "Thông tin căn",
+    "options": [
+      "Sông",
+      "Hồ",
+      "Công viên",
+      "Hồ bơi",
+      "Nội khu",
+      "Thành phố",
+      "Đường lớn",
+      "Biển"
+    ]
+  },
+  {
+    "entity": "product",
+    "key": "gia_truoc_vat",
+    "label": "Giá trước VAT (₫)",
+    "type": "money",
+    "group": "Giá",
+    "min": 0
+  },
+  {
+    "entity": "product",
+    "key": "tien_vat",
+    "label": "VAT (₫)",
+    "type": "money",
+    "group": "Giá",
+    "min": 0,
+    "help": "Thuế VAT 10% tính trên giá trước VAT (đã trừ tiền sử dụng đất nếu chủ đầu tư tách)"
+  },
+  {
+    "entity": "product",
+    "key": "phi_bao_tri",
+    "label": "Phí bảo trì 2% (₫)",
+    "type": "money",
+    "group": "Giá",
+    "min": 0
+  },
+  {
+    "entity": "product",
+    "key": "don_gia_m2",
+    "label": "Đơn giá/m² thông thủy (₫)",
+    "type": "formula",
+    "group": "Giá",
+    "formula": "gia_truoc_vat / dt_thong_thuy",
+    "help": "Tự tính: giá trước VAT chia diện tích thông thủy"
+  },
+  {
+    "entity": "product",
+    "key": "dt_dat",
+    "label": "Diện tích đất (m²)",
+    "type": "number",
+    "group": "Đất nền",
+    "min": 0,
+    "max": 1000000
+  },
+  {
+    "entity": "product",
+    "key": "mat_tien",
+    "label": "Mặt tiền (m)",
+    "type": "number",
+    "group": "Đất nền",
+    "min": 0,
+    "max": 1000
+  },
+  {
+    "entity": "product",
+    "key": "lo_gioi",
+    "label": "Lộ giới (m)",
+    "type": "number",
+    "group": "Đất nền",
+    "min": 0,
+    "max": 200
+  },
+  {
+    "entity": "project",
+    "key": "ngan_hang_bao_lanh",
+    "label": "Ngân hàng bảo lãnh",
+    "type": "text",
+    "group": "Pháp lý, tài chính",
+    "maxLength": 100
+  },
+  {
+    "entity": "project",
+    "key": "ngan_hang_ho_tro_vay",
+    "label": "Ngân hàng hỗ trợ vay",
+    "type": "multiselect",
+    "group": "Pháp lý, tài chính",
+    "options": [
+      "Vietcombank",
+      "BIDV",
+      "VietinBank",
+      "Techcombank",
+      "MB",
+      "VPBank",
+      "ACB",
+      "Sacombank"
+    ]
+  },
+  {
+    "entity": "project",
+    "key": "quy_mo",
+    "label": "Quy mô",
+    "type": "text",
+    "group": "Tổng quan",
+    "maxLength": 200,
+    "help": "Ví dụ: 2 block, 25 tầng, 1.200 căn"
+  },
+  {
+    "entity": "project",
+    "key": "tien_ich",
+    "label": "Tiện ích nổi bật",
+    "type": "textarea",
+    "group": "Tổng quan",
+    "maxLength": 1000
+  },
     {
       "entity": "lead",
       "key": "ngan_sach",

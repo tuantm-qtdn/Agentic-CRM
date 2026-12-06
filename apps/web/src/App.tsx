@@ -29,6 +29,8 @@ const InboxReport = lazy(() => import('./pages/inbox/InboxReport'))
 const NewStore = lazy(() => import('./pages/NewStore'))
 const Contacts = lazy(() => import('./pages/Contacts'))
 const ContactDetail = lazy(() => import('./pages/ContactDetail'))
+const Projects = lazy(() => import('./pages/projects/Projects'))
+const ProjectDetail = lazy(() => import('./pages/projects/ProjectDetail'))
 const Companies = lazy(() => import('./pages/Companies'))
 const CompanyDetail = lazy(() => import('./pages/Companies').then((m) => ({ default: m.CompanyDetail })))
 const Duplicates = lazy(() => import('./pages/Duplicates'))
@@ -176,7 +178,7 @@ function CommandPalette({ open, onClose, entries }: { open: boolean; onClose: ()
 /** Tên gọi theo ngành (gói ngành): BĐS gọi sản phẩm là "Căn, lô"... */
 type Labels = Partial<Record<'products' | 'deals' | 'orders' | 'contacts' | 'leads', string>>
 
-function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
+function buildMenu(me: any, labels: Labels = {}, industry?: string): MenuNode[] {
   const has = (p: string) => can(me, p)
   return [
     ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }, { key: '/ask', icon: <QuestionCircleOutlined />, label: 'Hỏi đáp số liệu' }] : []),
@@ -195,6 +197,8 @@ function buildMenu(me: any, labels: Labels = {}): MenuNode[] {
       ...(has('report:read') ? [{ key: '/sales/reports', label: 'Báo cáo bán hàng' }] : []),
     ] }] : []),
     ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
+      // BĐS 2: dự án và bảng hàng dạng lưới
+      ...(industry === 'real_estate' ? [{ key: '/projects', label: 'Dự án & bảng hàng' }] : []),
       { key: '/orders', label: labels.orders ?? 'Đơn hàng' },
       { key: '/sales/quotes', label: 'Báo giá' },
       { key: '/marketplaces', label: 'Sàn TMĐT' },
@@ -236,10 +240,11 @@ export default function App() {
   useEffect(() => { if (me?.kind === 'user') api.get('/auth/memberships').then((r) => setStores(r.data)).catch(() => {}) }, [me?.tenantId])
   // Gói ngành: tên gọi trên menu; tự đăng ký bật thì có mục tạo cửa hàng mới
   const [labels, setLabels] = useState<Labels>({})
+  const [industry, setIndustry] = useState<string>()
   const [canSignup, setCanSignup] = useState(false)
   useEffect(() => {
     if (me?.kind !== 'user') return
-    api.get('/settings/industry').then((r) => setLabels(r.data?.labels ?? {})).catch(() => {})
+    api.get('/settings/industry').then((r) => { setLabels(r.data?.labels ?? {}); setIndustry(r.data?.industry) }).catch(() => {})
     api.get('/auth/signup-enabled').then((r) => setCanSignup(!!r.data?.enabled)).catch(() => {})
   }, [me?.tenantId])
   useEffect(() => {
@@ -264,7 +269,7 @@ export default function App() {
       <Route path="/quotes/:id/print" element={<QuotePrint />} />
     </Routes></Suspense>
   )
-  const items = buildMenu(me, labels)
+  const items = buildMenu(me, labels, industry)
   const flat: any[] = flatten(items)
   // Mục menu khớp dài nhất với đường dẫn hiện tại: /contacts/abc → "Khách hàng"
   const path = loc.pathname
@@ -379,6 +384,8 @@ export default function App() {
               <Route path="/marketplaces" element={<RequirePerm any={['order:read']}><Marketplaces /></RequirePerm>} />
               <Route path="/payments" element={<RequirePerm any={['payment:read']}><Payments /></RequirePerm>} />
               <Route path="/invoices" element={<RequirePerm any={['invoice:view']}><Invoices /></RequirePerm>} />
+              <Route path="/projects" element={<RequirePerm any={['order:read']}><Projects /></RequirePerm>} />
+              <Route path="/projects/:id" element={<RequirePerm any={['order:read']}><ProjectDetail /></RequirePerm>} />
               <Route path="/products" element={<RequirePerm any={['order:read']}><Products /></RequirePerm>} />
               <Route path="/tickets" element={<RequirePerm any={['ticket:read']}><Tickets /></RequirePerm>} />
               <Route path="/ask" element={<RequirePerm any={['report:read']}><Ask /></RequirePerm>} />

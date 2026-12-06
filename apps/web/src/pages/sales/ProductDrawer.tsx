@@ -7,6 +7,7 @@ import { dt, num, numInputProps, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { UnitHoldPanel } from './UnitHold'
 import { CustomFieldsCard } from '../../data/customFields'
+import { PlacementFields } from '../projects/shared'
 
 export type Category = { id: string; name: string; position: number; active: boolean; product_count: number }
 
@@ -81,7 +82,8 @@ export function ProductDrawer({ id, categories, onClose, onChanged }: { id: stri
     setBusy(true)
     try {
       const ok = mode === 'edit'
-        ? await call(api.patch(`/products/${id}`, { ...v, costVnd: v.costVnd ?? null, categoryId: v.categoryId ?? null, imageUrl: v.imageUrl || null, description: v.description || null }), 'Đã lưu sản phẩm')
+        ? await call(api.patch(`/products/${id}`, { ...v, costVnd: v.costVnd ?? null, categoryId: v.categoryId ?? null, imageUrl: v.imageUrl || null, description: v.description || null,
+          ...('projectId' in v ? { projectId: v.projectId ?? null, blockId: v.blockId ?? null, floor: v.floor || null } : {}) }), 'Đã lưu sản phẩm')
         : mode === 'receive'
           ? await call(api.post('/stock/receive', { productId: id, branchId: v.branchId, quantity: v.quantity, unitCostVnd: v.unitCostVnd ?? undefined, reason: v.reason || undefined }), 'Đã nhập kho')
           : await call(api.post('/stock/adjust', { productId: id, branchId: v.branchId, countedQuantity: v.countedQuantity, reason: v.reason }), 'Đã điều chỉnh tồn')
@@ -97,6 +99,7 @@ export function ProductDrawer({ id, categories, onClose, onChanged }: { id: stri
       extra={manage && p && <Button onClick={() => open('edit', {
         sku: p.sku, name: p.name, unit: p.unit, categoryId: p.category_id ?? undefined, priceVnd: Number(p.price_vnd), costVnd: p.cost_vnd == null ? undefined : Number(p.cost_vnd),
         vatRate: p.vat_rate, trackStock: p.track_stock, active: p.active, imageUrl: p.image_url ?? undefined, description: p.description ?? undefined,
+        projectId: p.project_id ?? undefined, blockId: p.block_id ?? undefined, floor: p.floor ?? undefined,
       })}>Sửa</Button>}>
       {error && <Alert type="error" showIcon title={error} />}
       {loading && !p ? <Spin /> : p && <Tabs items={[
@@ -106,8 +109,9 @@ export function ProductDrawer({ id, categories, onClose, onChanged }: { id: stri
             { label: 'Giá bán', children: vnd(p.price_vnd) },
             ...(manage ? [{ label: 'Giá vốn', children: vnd(p.cost_vnd) }] : []),
             { label: 'Thuế VAT', children: `${p.vat_rate}%` },
-            { label: 'Đơn vị', children: p.unit },
-            { label: 'Danh mục', children: p.category_name ?? '—' },
+            // Căn thuộc dự án: hiện dự án, block, tầng thay cho đơn vị, danh mục
+            ...(p.project_id ? [{ label: 'Dự án', children: <Link to={`/projects/${p.project_id}`}>{p.project_name}</Link> }, { label: 'Block / tầng', children: `${p.block_name ?? '—'} / ${p.floor ?? '—'}` }]
+              : [{ label: 'Đơn vị', children: p.unit }, { label: 'Danh mục', children: p.category_name ?? '—' }]),
             { label: 'Tồn kho', children: p.track_stock ? <StockStateTag state={p.stock_state} available={p.available} /> : 'Không quản tồn' },
             { label: 'Mô tả', span: 2, children: p.description || '—' },
           ]} />
@@ -150,7 +154,7 @@ export function ProductDrawer({ id, categories, onClose, onChanged }: { id: stri
       <Modal open={!!mode} width={mode === 'edit' ? 600 : 460} confirmLoading={busy} onOk={submit} onCancel={() => setMode(null)} destroyOnHidden okText="Lưu"
         title={mode === 'edit' ? 'Sửa sản phẩm' : mode === 'receive' ? 'Nhập kho' : 'Kiểm kho: điều chỉnh về số đếm thực tế'}>
         <Form form={form} layout="vertical" initialValues={init} preserve={false}>
-          {mode === 'edit' && <ProductFields categories={categories} showCost={manage} />}
+          {mode === 'edit' && <><ProductFields categories={categories} showCost={manage} /><PlacementFields /></>}
           {(mode === 'receive' || mode === 'adjust') && <Form.Item name="branchId" label="Kho" rules={[{ required: true, message: 'Chọn kho' }]}>
             <Select options={branchOptions} onChange={(b) => mode === 'adjust' && form.setFieldValue('countedQuantity', levels.find((l) => l.branch_id === b)?.on_hand)} />
           </Form.Item>}

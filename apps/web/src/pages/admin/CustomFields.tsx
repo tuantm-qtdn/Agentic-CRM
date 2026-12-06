@@ -10,7 +10,7 @@ import { useLoad } from '../../useLoad'
 
 type Meta = {
   entities: { key: string; label: string }[]; types: { key: CustomFieldType; label: string }[]; refEntities: { key: string; label: string }[]
-  stages: Record<string, { key: string; label: string }[]>; roles: { key: string; name: string }[]; limit: number
+  stages: Record<string, { key: string; label: string }[]>; roles: { key: string; name: string; canRead?: string[] }[]; limit: number
 }
 
 /** Bỏ dấu, chữ thường, gạch dưới: gợi ý mã trường từ tên. */
@@ -236,6 +236,19 @@ function FieldEditor({ entity, meta, def, siblings, groups, onClose, onSaved }: 
         } })]}>
         <Select mode="multiple" allowClear options={roleOpts} />
       </Form.Item>
+      <RoleReadWarning meta={meta} entity={entity} />
     </FormDrawer>
   )
+}
+
+/** K1: vai trò được giao xem/sửa trường mà không có quyền xem loại bản ghi thì không mở được bản ghi để điền */
+function RoleReadWarning({ meta, entity }: { meta: Meta; entity: string }) {
+  const form = Form.useFormInstance()
+  const view: string[] = Form.useWatch('viewRoles', form) ?? []
+  const edit: string[] = Form.useWatch('editRoles', form) ?? []
+  const lacking = meta.roles.filter((r) => [...new Set([...view, ...edit])].includes(r.key) && r.canRead && !r.canRead.includes(entity))
+  if (!lacking.length) return null
+  const label = meta.entities.find((e) => e.key === entity)?.label.toLowerCase() ?? entity
+  return <Alert type="warning" showIcon className="role-read-warning" style={{ marginBottom: 12 }}
+    title={`${lacking.map((r) => r.name).join(', ')} chưa có quyền xem ${label} nên sẽ không mở được bản ghi để xem, sửa trường này. Cấp quyền xem ở Quản trị > Vai trò & quyền.`} />
 }

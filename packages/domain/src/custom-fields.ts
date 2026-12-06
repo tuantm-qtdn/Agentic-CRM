@@ -1,4 +1,4 @@
-import { SYSTEM_ROLES } from '@crm/auth';
+import { permissionsOf, SYSTEM_ROLES } from '@crm/auth';
 import type { Actor } from '@crm/contracts';
 import { newId, sql, type Expression, type ExpressionBuilder, type SqlBool, type Tx } from '@crm/db';
 import { z } from 'zod';
@@ -11,15 +11,16 @@ import { contactScope, entityInScope, type DataAccess } from './scope';
  * Trường tùy chỉnh đa ngành (BĐS 1, phần A của đặc tả). Mỗi cửa hàng tự thêm trường cho mọi đối tượng;
  * gói ngành chỉ tạo sẵn bộ trường mặc định. Giá trị nằm ở cột jsonb `custom` của bảng đối tượng.
  */
-export const CustomEntities = ['contact', 'company', 'lead', 'deal', 'order', 'product', 'ticket', 'appointment', 'task'] as const;
+export const CustomEntities = ['contact', 'company', 'lead', 'deal', 'order', 'product', 'ticket', 'appointment', 'task', 'project'] as const;
 export type CustomEntity = (typeof CustomEntities)[number];
 export const CUSTOM_ENTITY_LABEL: Record<CustomEntity, string> = {
   contact: 'Khách hàng', company: 'Công ty', lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', product: 'Sản phẩm',
-  ticket: 'Ticket', appointment: 'Lịch hẹn', task: 'Công việc',
+  ticket: 'Ticket', appointment: 'Lịch hẹn', task: 'Công việc', project: 'Dự án',
 };
 /** Bảng lưu giá trị của từng đối tượng. */
-export const CUSTOM_TABLE: Record<CustomEntity, 'contacts' | 'companies' | 'leads' | 'deals' | 'orders' | 'products' | 'tickets' | 'appointments' | 'tasks'> = {
+export const CUSTOM_TABLE: Record<CustomEntity, 'contacts' | 'companies' | 'leads' | 'deals' | 'orders' | 'products' | 'tickets' | 'appointments' | 'tasks' | 're_projects'> = {
   contact: 'contacts', company: 'companies', lead: 'leads', deal: 'deals', order: 'orders', product: 'products', ticket: 'tickets', appointment: 'appointments', task: 'tasks',
+  project: 're_projects',
 };
 
 export const CustomFieldTypes = ['text', 'textarea', 'number', 'money', 'percent', 'date', 'select', 'multiselect', 'boolean', 'phone', 'email', 'url', 'user', 'file', 'ref', 'formula'] as const;
@@ -30,8 +31,13 @@ export const CUSTOM_TYPE_LABEL: Record<CustomFieldType, string> = {
 };
 /** Kiểu số: dùng được trong công thức và lọc theo khoảng. */
 export const NUMERIC_TYPES: readonly CustomFieldType[] = ['number', 'money', 'percent', 'formula'];
-export const RefEntities = ['contact', 'company', 'lead', 'deal', 'order', 'product', 'ticket'] as const;
+export const RefEntities = ['contact', 'company', 'lead', 'deal', 'order', 'product', 'ticket', 'project'] as const;
 export type RefEntity = (typeof RefEntities)[number];
+/** Quyền xem bản ghi của từng đối tượng (khớp ENTITY_PERM ở API) */
+export const ENTITY_READ_PERMISSION: Record<CustomEntity, string> = {
+  contact: 'contact:read', company: 'contact:read', lead: 'lead:read', deal: 'deal:read', order: 'order:read', product: 'order:read', project: 'order:read',
+  ticket: 'ticket:read', appointment: 'task:read', task: 'task:read',
+};
 /** Giới hạn số trường mỗi đối tượng để form không quá dài (A5). */
 export const CUSTOM_FIELD_LIMIT = 100;
 
@@ -368,9 +374,14 @@ export async function customFieldMeta(tx: Tx) {
   const stages = await tx.selectFrom('pipeline_stages').select(['id', 'name', 'pipeline_id', 'position']).where('is_lost', '=', false).orderBy('position').execute();
   const stagesOf: Record<string, { key: string; label: string }[]> = Object.fromEntries(Object.entries(STAGE_FLOWS).map(([k, v]) => [k, v!]));
   stagesOf.deal = pipelines.flatMap((p) => stages.filter((s) => s.pipeline_id === p.id).map((s) => ({ key: s.id, label: pipelines.length > 1 ? `${p.name}: ${s.name}` : s.name })));
-  const roles = await tx.selectFrom('roles').select(['key', 'name']).execute();
-  const roleList = [...Object.entries(SYSTEM_ROLES).filter(([k]) => k !== 'agent' && k !== 'workflow').map(([k, r]) => ({ key: k, name: roles.find((x) => x.key === k)?.name ?? r.name })),
-    ...roles.filter((r) => !(r.key in SYSTEM_ROLES)).map((r) => ({ key: r.key, name: r.name }))];
+  const roles = await tx.selectFrom('roles').select(['key', 'name', 'permissions']).execute();
+  // K1: đối tượng mỗi vai trò xem được, để màn quản trị cảnh báo khi giao trường cho vai trò không mở được bản ghi
+  const readable = (key: string) => {
+    const perms: readonly string[] = roles.find((x) => x.key === key)?.permissions ?? permissionsOf(key);
+    return key === 'owner' ? [...CustomEntities] : CustomEntities.filter((e) => perms.includes(ENTITY_READ_PERMISSION[e]));
+  };
+  const roleList = [...Object.entries(SYSTEM_ROLES).filter(([k]) => k !== 'agent' && k !== 'workflow').map(([k, r]) => ({ key: k, name: roles.find((x) => x.key === k)?.name ?? r.name, canRead: readable(k) })),
+    ...roles.filter((r) => !(r.key in SYSTEM_ROLES)).map((r) => ({ key: r.key, name: r.name, canRead: readable(r.key) }))];
   return {
     entities: CustomEntities.map((e) => ({ key: e, label: CUSTOM_ENTITY_LABEL[e] })),
     types: CustomFieldTypes.map((t) => ({ key: t, label: CUSTOM_TYPE_LABEL[t] })),
@@ -482,6 +493,7 @@ export async function refTitles(tx: Tx, entity: RefEntity, ids: string[]): Promi
     case 'order': rows = await tx.selectFrom('orders').select(['id', 'code as title']).where('id', 'in', list).execute(); break;
     case 'product': rows = await tx.selectFrom('products').select(['id', sql<string>`products.sku || ' · ' || products.name`.as('title')]).where('id', 'in', list).execute(); break;
     case 'ticket': rows = await tx.selectFrom('tickets').select(['id', sql<string>`tickets.code || ' · ' || tickets.subject`.as('title')]).where('id', 'in', list).execute(); break;
+    case 'project': rows = await tx.selectFrom('re_projects').select(['id', 'name as title']).where('id', 'in', list).execute(); break;
   }
   return new Map(rows.map((r) => [r.id, r.title]));
 }
@@ -505,6 +517,8 @@ export async function searchRefs(tx: Tx, entity: RefEntity, q: string, access?: 
       .where((eb) => eb.or([eb('name_plain', 'like', plain), eb('sku', 'ilike', like)])).orderBy('sku').limit(20).execute();
     case 'ticket': return tx.selectFrom('tickets').innerJoin('contacts', 'contacts.id', 'tickets.contact_id').select(['tickets.id', 'tickets.subject as title', 'tickets.code as sub'])
       .where(inScope).where((eb) => eb.or([eb('tickets.subject', 'ilike', like), eb('tickets.code', 'ilike', like)])).orderBy('tickets.created_at', 'desc').limit(20).execute();
+    case 'project': return tx.selectFrom('re_projects').select(['id', 'name as title', 'code as sub'])
+      .where((eb) => eb.or([eb('name', 'ilike', like), eb('code', 'ilike', like)])).orderBy('name').limit(20).execute();
   }
 }
 

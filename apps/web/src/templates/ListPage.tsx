@@ -18,6 +18,8 @@ export function ListPage<T extends object>(props: {
   onRowClick?: (row: T) => void
   /** Nội dung giữa tiêu đề và bảng, ví dụ các nút lọc nhanh có số đếm. */
   above?: ReactNode
+  /** Mã cột ẩn sẵn khi người dùng chưa tự chỉnh cột (ví dụ trường tùy chỉnh đã có ở cột thuộc tính) */
+  defaultHidden?: string[]
 }) {
   const { list } = props
   const { sortOrderOf, ...table } = list.tableProps
@@ -35,7 +37,7 @@ export function ListPage<T extends object>(props: {
         </>} />
       {props.above}
       {list.error && <Alert type="error" showIcon title={list.error} style={{ marginBottom: 12 }} />}
-      <GridTable<T> gridKey={props.gridKey} rowKey={props.rowKey ?? 'id'} size="small" columns={columns as any} {...table}
+      <GridTable<T> gridKey={props.gridKey} defaultHidden={props.defaultHidden} rowKey={props.rowKey ?? 'id'} size="small" columns={columns as any} {...table}
         onRow={props.onRowClick ? (r) => ({ style: { cursor: 'pointer' }, onClick: (e) => { if (!(e.target as HTMLElement).closest('a,button')) props.onRowClick!(r) } }) : undefined} />
     </>
   )

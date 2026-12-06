@@ -8,6 +8,7 @@ import { invalid, notFound } from './errors';
 import { getCommerceSettings } from './products';
 import { contactScope, type DataAccess } from './scope';
 import { notifyUsers } from './workflow-engine';
+import { effectiveUnitStatus, phaseOf, type UnitPhase } from './unit-status';
 
 /**
  * Giữ chỗ căn, lô (gói bất động sản, Q2): sản phẩm tồn 1 được giữ cho một khách trong thời hạn.
@@ -36,6 +37,26 @@ async function holdSettings(tx: Tx) {
 const holdEvent = (tx: Tx, tenantId: string, actor: Actor, data: { holdId: string; productId: string; contactId: string; change: 'held' | 'extended' | 'released' | 'expired' | 'converted'; expiresAt?: Date }) =>
   enqueue(tx, Topics.UnitHoldChanged, createEvent({ type: Topics.UnitHoldChanged, tenantId, actor, data: { ...data, expiresAt: data.expiresAt?.toISOString() } }));
 
+/** Giữ chỗ kết thúc: bỏ trạng thái tay chỉ dùng cho pha giữ chỗ (Booking) để lần giữ sau không hiện nhầm. */
+async function clearHeldStatus(tx: Tx, productIds: string[]) {
+  if (!productIds.length) return;
+  const held = (await getCommerceSettings(tx)).unitStatuses.filter((x) => x.phases.length === 1 && x.phases[0] === 'held').map((x) => x.key);
+  if (held.length) await tx.updateTable('products').set({ unit_status: null }).where('id', 'in', productIds).where('unit_status', 'in', held).execute();
+}
+
+/** Căn đang ở trạng thái không bán được (Chưa mở bán, CĐT khoá): báo tên trạng thái. Chỉ xét khi căn còn trong giỏ. */
+export async function assertSellable(tx: Tx, productIds: string[]) {
+  if (!productIds.length) return;
+  const list = (await getCommerceSettings(tx)).unitStatuses;
+  const blocked = list.filter((x) => x.phases.includes('open') && !x.sellable).map((x) => x.key);
+  if (!blocked.length) return;
+  const rows = await tx.selectFrom('products').select(['name', 'unit_status']).where('id', 'in', productIds).where('unit_status', 'in', blocked).execute();
+  if (rows.length) {
+    const r = rows[0]!;
+    throw invalid(`${r.name} đang ở trạng thái "${list.find((x) => x.key === r.unit_status)?.label}", chưa giữ chỗ hay cọc được`);
+  }
+}
+
 async function productName(tx: Tx, id: string) {
   return (await tx.selectFrom('products').select('name').where('id', '=', id).executeTakeFirst())?.name ?? 'căn';
 }
@@ -59,6 +80,7 @@ export async function expireStaleHolds(tx: Tx, tenantId: string, now = new Date(
   if (!s.autoReleaseOnExpire) return [];
   const stale = await tx.updateTable('unit_holds').set({ status: 'expired', ended_at: now, end_reason: 'Hết hạn giữ chỗ' })
     .where('tenant_id', '=', tenantId).where('status', '=', 'active').where('expires_at', '<=', now).returningAll().execute();
+  await clearHeldStatus(tx, stale.map((h) => h.product_id));
   for (const h of stale) {
     const name = await productName(tx, h.product_id);
     await closeReminder(tx, h.id);
@@ -92,6 +114,7 @@ export async function holdUnit(tx: Tx, tenantId: string, raw: z.input<typeof Hol
   if (!p) throw notFound('căn');
   if (!p.active) throw invalid(`${p.name} đã ngừng bán`);
   if (!p.track_stock) throw invalid(`${p.name} không theo dõi tồn kho nên không giữ chỗ được`);
+  await assertSellable(tx, [p.id]);
   const lv = await tx.selectFrom('stock_levels').select(sql<number>`coalesce(sum(on_hand - reserved), 0)`.as('available')).where('product_id', '=', p.id).executeTakeFirst();
   if (Number(lv?.available ?? 0) <= 0) throw invalid(`${p.name} đã cọc hoặc đã bán`);
   const cur = await tx.selectFrom('unit_holds').select(['contact_id', 'expires_at']).where('product_id', '=', p.id).where('status', '=', 'active').executeTakeFirst();
@@ -155,6 +178,7 @@ export async function releaseHold(tx: Tx, tenantId: string, id: string, raw: z.i
     .where('id', '=', id).returningAll().executeTakeFirstOrThrow();
   const name = await productName(tx, h.product_id);
   await closeReminder(tx, id);
+  await clearHeldStatus(tx, [h.product_id]);
   await addTimeline(tx, tenantId, h.contact_id, 'unit.hold_released', `Trả căn ${name}${reason ? `: ${reason}` : ''}`, actor, id);
   await audit(tx, tenantId, actor, 'unit.hold_release', 'unit_holds', id, { status: 'active' }, { status: 'released', reason: reason ?? null });
   await holdEvent(tx, tenantId, actor, { holdId: id, productId: h.product_id, contactId: h.contact_id, change: 'released' });
@@ -168,6 +192,7 @@ export async function releaseHold(tx: Tx, tenantId: string, id: string, raw: z.i
 export async function claimHoldsForOrder(tx: Tx, tenantId: string, order: { id: string; code: string; contact_id: string }, productIds: string[], actor: Actor) {
   if (!productIds.length) return;
   await expireStaleHolds(tx, tenantId);
+  await assertSellable(tx, productIds);
   const holds = await tx.selectFrom('unit_holds as h').innerJoin('products as p', 'p.id', 'h.product_id')
     .select(['h.id', 'h.product_id', 'h.contact_id', 'h.expires_at', 'p.name']).where('h.status', '=', 'active').where('h.product_id', 'in', productIds).forUpdate('h' as any).execute();
   const other = holds.find((h) => h.contact_id !== order.contact_id);
@@ -178,6 +203,7 @@ export async function claimHoldsForOrder(tx: Tx, tenantId: string, order: { id: 
     await closeReminder(tx, h.id);
     await holdEvent(tx, tenantId, actor, { holdId: h.id, productId: h.product_id, contactId: h.contact_id, change: 'converted' });
   }
+  await clearHeldStatus(tx, holds.map((h) => h.product_id));
 }
 
 export const HoldFilter = z.object({
@@ -209,9 +235,17 @@ export async function listHolds(tx: Tx, raw: z.input<typeof HoldFilter>, access?
  * Trạng thái từng căn: Đã bán (không còn tồn), Đã cọc (tồn đang được đơn giữ), Đang giữ chỗ, Còn.
  * Thông tin người, khách giữ chỉ trả khi khách nằm trong phạm vi người xem.
  */
+export type UnitStateInfo = {
+  state: UnitState; label: string; phase: UnitPhase;
+  /** BĐS 2: trạng thái hiển thị theo cấu hình (tên, màu), có thể là trạng thái chủ sàn đặt tay */
+  status: { key: string; label: string; color: string; sellable: boolean; manual: boolean };
+  hold?: { id: string; contactId: string | null; contactName: string | null; heldBy: string | null; heldByName: string | null; expiresAt: Date };
+};
 export async function unitStates(tx: Tx, productIds: string[], access?: DataAccess, opts: { seeAll?: boolean } = {}) {
-  const out = new Map<string, { state: UnitState; label: string; hold?: { id: string; contactId: string | null; contactName: string | null; heldBy: string | null; heldByName: string | null; expiresAt: Date } }>();
+  const out = new Map<string, UnitStateInfo>();
   if (!productIds.length) return out;
+  const statuses = (await getCommerceSettings(tx)).unitStatuses;
+  const stored = new Map((await tx.selectFrom('products').select(['id', 'unit_status']).where('id', 'in', productIds).execute()).map((p) => [p.id, p.unit_status]));
   const levels = await tx.selectFrom('stock_levels').select(['product_id', sql<number>`sum(on_hand)`.as('on_hand'), sql<number>`sum(reserved)`.as('reserved')])
     .where('product_id', 'in', productIds).groupBy('product_id').execute();
   const holds = await tx.selectFrom('unit_holds as h').leftJoin('contacts', (j) => j.onRef('contacts.id', '=', 'h.contact_id')).leftJoin('users as u', 'u.id', 'h.held_by')
@@ -226,8 +260,11 @@ export async function unitStates(tx: Tx, productIds: string[], access?: DataAcce
     // K2: khách của căn đang giữ chỉ hiện với người giữ, quản lý, chủ (và phải trong phạm vi khách người xem thấy)
     const h = found && { ...found, visible: canSeeHoldCustomer(found.held_by, access, opts.seeAll) && (visible.has(found.contact_id) || (!!access && found.held_by === access.userId)) };
     const state: UnitState = onHand <= 0 ? 'sold' : onHand - reserved <= 0 ? 'deposited' : h ? 'held' : 'available';
+    const phase = phaseOf(state);
+    const st = effectiveUnitStatus(statuses, phase, stored.get(id));
     out.set(id, {
-      state, label: UNIT_STATE_LABEL[state],
+      state, label: st.label, phase,
+      status: { key: st.key, label: st.label, color: st.color, sellable: phase === 'open' ? st.sellable : false, manual: st.key === stored.get(id) },
       ...(state === 'held' && h ? { hold: { id: h.id, contactId: h.visible ? h.contact_id : null, contactName: h.visible ? h.contact_name : null, heldBy: h.held_by, heldByName: h.held_by_name, expiresAt: h.expires_at } } : {}),
     });
   }

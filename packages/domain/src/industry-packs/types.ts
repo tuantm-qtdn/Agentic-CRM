@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Permissions } from '@crm/auth';
 import { CustomEntities, CustomFieldTypes, RefEntities } from '../custom-fields';
 
 /** Mã ngành trong danh mục cố định (khớp CHECK của tenants.industry, migration 020). */
@@ -55,6 +56,8 @@ export const IndustryPack = z.object({
     /** Vai trò được cấp thêm quyền xem trường nhạy cảm ngoài chủ, quản lý (phòng khám: bác sĩ dùng vai trò sales; lễ tân support thì không) */
     sensitiveRoles: z.array(z.enum(['sales', 'support', 'accountant'])).optional(),
   }).optional(),
+  /** Quyền cấp thêm cho vai trò hệ thống theo ngành (chỉ thêm, không bớt). BĐS: kế toán xem giao dịch để điền trường được giao (K1) */
+  extraPermissions: z.partialRecord(z.enum(['sales', 'support', 'accountant']), z.array(z.enum(Permissions)).min(1)).optional(),
   /** Bất động sản: khách đã có sale phụ trách trong N ngày thì lead trùng giao thẳng cho sale đó */
   leadOwnershipProtection: z.object({ enabled: z.boolean(), days: z.number().int().positive(), note: z.string() }).optional(),
   /** Bất động sản: giữ chỗ căn, lô có hạn (Q2), dùng ở bước gói bất động sản */
@@ -72,7 +75,12 @@ export const IndustryPack = z.object({
     /** Từ gọi một sản phẩm: "căn" */
     unitWord: z.string().min(1).max(20),
     /** Cột thuộc tính: lấy từ tên danh mục, hoặc tách từ mô tả theo biểu thức (nhóm 1) */
-    attributes: z.array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_]{0,29}$/), label: z.string().min(1).max(40), from: z.enum(['category', 'description']), pattern: z.string().max(200).optional() })).max(6),
+    attributes: z.array(z.object({
+      key: z.string().regex(/^[a-z][a-z0-9_]{0,29}$/), label: z.string().min(1).max(40),
+      /** BĐS 2: lấy từ dự án, block, tầng của căn hoặc một trường tùy chỉnh sản phẩm (field), kèm hậu tố đơn vị (" m²") */
+      from: z.enum(['category', 'description', 'project', 'block', 'floor', 'custom']), pattern: z.string().max(200).optional(),
+      field: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).optional(), suffix: z.string().max(10).optional(),
+    })).max(8),
   }).optional(),
   businessHours: z.object({ mon: HoursDay, tue: HoursDay, wed: HoursDay, thu: HoursDay, fri: HoursDay, sat: HoursDay, sun: HoursDay }).optional(),
 });

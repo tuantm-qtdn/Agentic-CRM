@@ -13,6 +13,7 @@ import { ProvisioningController } from './provisioning.controller.js';
 import { PrivacyController, PublicController } from './privacy.controller.js';
 import { ProductsController } from './products.controller.js';
 import { UnitHoldsController } from './unit-holds.controller.js';
+import { ReProjectsController } from './re-projects.controller.js';
 import { TasksController } from './tasks.controller.js';
 import { TaskAiController } from './task-ai.controller.js';
 import { AppointmentsController, IcalController } from './appointments.controller.js';
@@ -33,4 +34,4 @@ import { MarketplaceOAuthController, MarketplacesController } from './marketplac
 import { InvoicesController } from './invoices.controller.js';
 
 /** Danh sách controller của dịch vụ api; dùng chung cho module và cho việc sinh OpenAPI. */
-export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, TaskAiController, TasksController, TicketsController, AnalyticsController, AppointmentsController, IcalController, CallsController, SmsController, EmailController, CampaignsController, SurveysController, PublicSurveyController, EmailTrackingController, CommerceController, ProductsController, UnitHoldsController, OrdersController, InvoicesController, QuoteAiController, PaymentsController, ConversationsController, InboxAiController, ChannelsController, ChannelOAuthController, WebchatController, PublicFilesController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController, SalesController, WebFormController, MarketplacesController, MarketplaceOAuthController];
+export const API_CONTROLLERS = [AuthController, AdminController, DataController, CustomersController, CrmController, TaskAiController, TasksController, TicketsController, AnalyticsController, AppointmentsController, IcalController, CallsController, SmsController, EmailController, CampaignsController, SurveysController, PublicSurveyController, EmailTrackingController, CommerceController, ProductsController, UnitHoldsController, ReProjectsController, OrdersController, InvoicesController, QuoteAiController, PaymentsController, ConversationsController, InboxAiController, ChannelsController, ChannelOAuthController, WebchatController, PublicFilesController, AgentsController, IntegrationsController, SettingsController, ProvisioningController, PrivacyController, PublicController, AutomationController, WorkflowHookController, SalesController, WebFormController, MarketplacesController, MarketplaceOAuthController];

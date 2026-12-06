@@ -70,7 +70,7 @@ export const CustomFieldMeta = z.object({
   types: z.array(z.object({ key: z.enum(CustomFieldTypes), label: z.string() })),
   refEntities: z.array(z.object({ key: z.enum(RefEntities), label: z.string() })),
   stages: z.record(z.string(), z.array(z.object({ key: z.string(), label: z.string() }))),
-  roles: z.array(z.object({ key: z.string(), name: z.string() })),
+  roles: z.array(z.object({ key: z.string(), name: z.string(), canRead: z.array(z.string()) })),
   limit: z.number(),
 });
 
