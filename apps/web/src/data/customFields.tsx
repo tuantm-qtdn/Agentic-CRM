@@ -11,7 +11,7 @@ import { useAuth } from '../auth'
 
 export type CustomFieldType = 'text' | 'textarea' | 'number' | 'money' | 'percent' | 'date' | 'select' | 'multiselect' | 'boolean'
   | 'phone' | 'email' | 'url' | 'user' | 'file' | 'ref' | 'formula'
-export type RefEntity = 'contact' | 'company' | 'lead' | 'deal' | 'order' | 'product' | 'ticket'
+export type RefEntity = 'contact' | 'company' | 'lead' | 'deal' | 'order' | 'product' | 'ticket' | 'project'
 export type CustomFieldDef = {
   id: string; entity: string; key: string; label: string; type: CustomFieldType; options: string[]; required: boolean; position: number; sensitive?: boolean
   group?: string | null; help?: string | null; defaultValue?: unknown; min?: number | null; max?: number | null; maxLength?: number | null
@@ -25,7 +25,7 @@ export const FIELD_TYPE_LABEL: Record<CustomFieldType, string> = {
   text: 'Chữ', textarea: 'Đoạn văn', number: 'Số', money: 'Số tiền (₫)', percent: 'Phần trăm', date: 'Ngày', select: 'Chọn một', multiselect: 'Chọn nhiều',
   boolean: 'Có/Không', phone: 'Số điện thoại', email: 'Email', url: 'Đường link', user: 'Nhân viên', file: 'Tệp đính kèm', ref: 'Liên kết bản ghi', formula: 'Công thức',
 }
-export const REF_ENTITY_LABEL: Record<RefEntity, string> = { contact: 'Khách hàng', company: 'Công ty', lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', product: 'Sản phẩm', ticket: 'Ticket' }
+export const REF_ENTITY_LABEL: Record<RefEntity, string> = { contact: 'Khách hàng', company: 'Công ty', lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', product: 'Sản phẩm', ticket: 'Ticket', project: 'Dự án' }
 const NUMERIC: CustomFieldType[] = ['number', 'money', 'percent', 'formula']
 const canEdit = (d: CustomFieldDef) => d.editable !== false && d.type !== 'formula'
 

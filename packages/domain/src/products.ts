@@ -10,6 +10,7 @@ import { paginate, type ListQuery, type Page } from './list';
 import { industryPack, type IndustryPack } from './industry-packs';
 import { removeVietnameseTones } from './phone';
 import type { DataAccess } from './scope';
+import { DEFAULT_UNIT_STATUSES, normalizeUnitStatuses, UnitStatusDef } from './unit-status';
 
 // ===== Cấu hình bán hàng của cửa hàng (Q2, Q4) =====
 
@@ -46,6 +47,8 @@ export const CommerceSettings = z.object({
   quantityDecimals: z.record(z.string().max(30), z.number().int().min(0).max(3)).default({}),
   /** Giữ chỗ hàng tồn 1 (căn, lô) cho một khách có hạn (Q2, gói bất động sản bật sẵn) */
   unitHold: UnitHoldSettings.default({ enabled: false, defaultHoldHours: 48, maxHoldsPerSales: 3, autoReleaseOnExpire: true }),
+  /** BĐS 2: trạng thái căn cấu hình được (tên, màu, pha dùng được, bán được hay không) */
+  unitStatuses: z.array(UnitStatusDef).max(30).default(DEFAULT_UNIT_STATUSES),
 });
 export type CommerceSettings = z.infer<typeof CommerceSettings>;
 
@@ -68,10 +71,12 @@ export const CommerceSettingsPatch = z.object({
   taxCode: z.string().trim().max(20).optional(),
   quantityDecimals: z.record(z.string().trim().min(1).max(30), z.number().int().min(0).max(3)).optional(),
   unitHold: UnitHoldSettings.partial().optional(),
+  unitStatuses: z.array(UnitStatusDef).min(1).max(30).optional(),
 });
 export async function updateCommerceSettings(tx: Tx, tenantId: string, raw: unknown, actor: Actor) {
   const patch = CommerceSettingsPatch.parse(raw);
   if (patch.quantityDecimals) patch.quantityDecimals = normalizeUnitDecimals(patch.quantityDecimals);
+  if (patch.unitStatuses) patch.unitStatuses = normalizeUnitStatuses(patch.unitStatuses);
   const cur = await getCommerceSettings(tx);
   const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), unitHold: { ...cur.unitHold, ...patch.unitHold } });
   await tx.updateTable('tenants').set({ commerce_settings: json(next) }).where('id', '=', tenantId).execute();
@@ -174,6 +179,10 @@ const ProductFields = {
   description: z.string().trim().max(5000).nullable(),
   trackStock: z.boolean(),
   active: z.boolean(),
+  /** BĐS 2: căn thuộc dự án, block (phân khu), tầng (dãy) */
+  projectId: z.string().uuid().nullable(),
+  blockId: z.string().uuid().nullable(),
+  floor: z.string().trim().max(10, 'Tầng tối đa 10 ký tự').nullable(),
 };
 export const CreateProductInput = z.object({
   ...ProductFields,
@@ -185,6 +194,9 @@ export const CreateProductInput = z.object({
   description: ProductFields.description.optional(),
   trackStock: ProductFields.trackStock.optional(),
   active: ProductFields.active.optional(),
+  projectId: ProductFields.projectId.optional(),
+  blockId: ProductFields.blockId.optional(),
+  floor: ProductFields.floor.optional(),
   /** Tồn đầu khi tạo, nhập vào kho của chi nhánh người tạo */
   openingStock: z.number().int().min(0).max(10_000_000).optional(),
   /** Trường tùy chỉnh (căn, lô: block, tầng, diện tích...) */
@@ -195,6 +207,17 @@ export const UpdateProductInput = z.object(ProductFields).partial().extend({ cus
 async function checkSku(tx: Tx, sku: string, exceptId?: string) {
   const dup = await tx.selectFrom('products').select(['id', 'name']).where(sql<boolean>`lower(sku) = lower(${sku})`).executeTakeFirst();
   if (dup && dup.id !== exceptId) throw new DomainError('conflict', `Mã SKU ${sku} đã dùng cho "${dup.name}"`);
+}
+/** Block phải thuộc dự án; chọn block mà chưa chọn dự án thì lấy dự án của block. */
+async function placement(tx: Tx, projectId: string | null | undefined, blockId: string | null | undefined): Promise<{ projectId: string | null; blockId: string | null }> {
+  if (blockId) {
+    const b = await tx.selectFrom('re_blocks').select(['id', 'project_id']).where('id', '=', blockId).executeTakeFirst();
+    if (!b) throw notFound('block');
+    if (projectId && projectId !== b.project_id) throw invalid('Block không thuộc dự án đã chọn');
+    return { projectId: b.project_id, blockId: b.id };
+  }
+  if (projectId && !(await tx.selectFrom('re_projects').select('id').where('id', '=', projectId).executeTakeFirst())) throw notFound('dự án');
+  return { projectId: projectId ?? null, blockId: null };
 }
 async function checkCategory(tx: Tx, id: string | null | undefined) {
   if (!id) return;
@@ -223,12 +246,14 @@ export async function createProduct(tx: Tx, tenantId: string, raw: unknown, acto
   const input = CreateProductInput.parse(raw);
   await checkSku(tx, input.sku);
   await checkCategory(tx, input.categoryId);
+  const place = await placement(tx, input.projectId, input.blockId);
   const custom = await resolveCustom(tx, 'product', input.custom, {}, { creating: true, checkRequired: !!opts.access && actor.type === 'user', access: opts.access, trusted: trustedWrite(actor, opts.access) });
   const id = newId();
   const row = await tx.insertInto('products').values({
     tenant_id: tenantId, id, sku: input.sku, name: input.name, price_vnd: input.priceVnd, cost_vnd: input.costVnd ?? null, unit: input.unit ?? 'cái',
     vat_rate: input.vatRate ?? 0, category_id: input.categoryId ?? null, image_url: input.imageUrl ?? null, description: input.description ?? null,
     track_stock: input.trackStock ?? true, active: input.active ?? true, stock: 0, custom: json(custom),
+    project_id: place.projectId, block_id: place.blockId, floor: input.floor || null,
   }).returningAll().executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, 'product.create', 'product', id, null, auditable(row));
   if (input.openingStock && row.track_stock) {
@@ -251,6 +276,13 @@ export async function updateProduct(tx: Tx, tenantId: string, id: string, raw: u
   const map: [keyof typeof input, string][] = [['sku', 'sku'], ['name', 'name'], ['priceVnd', 'price_vnd'], ['costVnd', 'cost_vnd'], ['unit', 'unit'], ['vatRate', 'vat_rate'],
     ['categoryId', 'category_id'], ['imageUrl', 'image_url'], ['description', 'description'], ['trackStock', 'track_stock'], ['active', 'active']];
   for (const [k, col] of map) if (input[k] !== undefined) set[col] = input[k];
+  if (input.projectId !== undefined || input.blockId !== undefined) {
+    // Đổi dự án mà không nói block thì bỏ block cũ (block thuộc dự án cũ)
+    const blockId = input.blockId !== undefined ? input.blockId : input.projectId !== undefined && input.projectId !== before.project_id ? null : before.block_id;
+    const place = await placement(tx, input.projectId !== undefined ? input.projectId : before.project_id, blockId);
+    set.project_id = place.projectId; set.block_id = place.blockId;
+  }
+  if (input.floor !== undefined) set.floor = input.floor || null;
   if (input.custom !== undefined) set.custom = json(await resolveCustom(tx, 'product', input.custom, (before.custom ?? {}) as Record<string, unknown>, { access: opts.access, recordId: id, trusted: trustedWrite(actor, opts.access) }));
   if (!Object.keys(set).length) return getProduct(tx, id, { showCost: true, access: opts.access });
   const row = await tx.updateTable('products').set({ ...set, updated_at: sql`now()` }).where('id', '=', id).returningAll().executeTakeFirstOrThrow();
@@ -267,6 +299,9 @@ export const ProductFilter = z.object({
   branchId: z.string().uuid().optional(),
   /** Trang căn (BĐS): available còn trống, held đang giữ chỗ, deposited đã cọc, sold đã bán */
   unitState: z.enum(['available', 'held', 'deposited', 'sold']).optional(),
+  /** BĐS 2: căn của một dự án, một block */
+  projectId: z.string().uuid().optional(),
+  blockId: z.string().uuid().optional(),
   /** Lọc theo trường tùy chỉnh (JSON): {"huong":"Đông Nam","so_phong_ngu":["2","3"]} */
   cf: CustomFilter,
 });
@@ -277,9 +312,19 @@ export async function productView(tx: Tx): Promise<ProductView | null> {
   const t = await tx.selectFrom('tenants').select('industry').executeTakeFirst();
   return industryPack(t?.industry).productView ?? null;
 }
-/** Thuộc tính căn theo cấu hình gói ngành: tên danh mục hoặc phần tách từ mô tả */
-export function unitAttributes(view: ProductView, r: { category_name?: string | null; description?: string | null }) {
+/** Thuộc tính căn theo cấu hình gói ngành: dự án, block, tầng, trường tùy chỉnh, tên danh mục hoặc phần tách từ mô tả */
+export function unitAttributes(view: ProductView, r: { category_name?: string | null; description?: string | null; project_name?: string | null; block_name?: string | null; floor?: string | null; custom?: unknown }) {
+  const custom = (r.custom ?? {}) as Record<string, unknown>;
   return Object.fromEntries(view.attributes.map((a) => {
+    // Căn chưa gán dự án (dữ liệu cũ) thì lấy tên danh mục như trước
+    if (a.from === 'project') return [a.key, r.project_name ?? r.category_name ?? null];
+    if (a.from === 'block') return [a.key, r.block_name ?? null];
+    if (a.from === 'floor') return [a.key, r.floor ?? null];
+    if (a.from === 'custom') {
+      const v = a.field ? custom[a.field] : undefined;
+      if (v === undefined || v === null || v === '') return [a.key, null];
+      return [a.key, Array.isArray(v) ? v.join(', ') : typeof v === 'number' ? `${new Intl.NumberFormat('vi-VN').format(v)}${a.suffix ?? ''}` : `${String(v)}${a.suffix ?? ''}`];
+    }
     if (a.from === 'category') return [a.key, r.category_name ?? null];
     const m = a.pattern && r.description ? r.description.match(new RegExp(a.pattern, 'iu')) : null;
     return [a.key, m ? (m[1] ?? m[0]).trim() : null];
@@ -300,13 +345,17 @@ export async function listProducts(tx: Tx, query: ListQuery, f: z.infer<typeof P
   const s = await getCommerceSettings(tx);
   const available = sql<number>`coalesce(lv.on_hand, 0) - coalesce(lv.reserved, 0)`;
   let qb = tx.selectFrom('products').leftJoin('product_categories as c', 'c.id', 'products.category_id').leftJoin(levelsSub(tx, f.branchId), 'lv.product_id', 'products.id')
+    .leftJoin('re_projects as pj', 'pj.id', 'products.project_id').leftJoin('re_blocks as bl', 'bl.id', 'products.block_id')
     .select(['products.id', 'products.sku', 'products.name', 'products.unit', 'products.price_vnd', 'products.vat_rate', 'products.track_stock', 'products.active', 'products.image_url',
       'products.category_id', 'c.name as category_name', 'products.updated_at', 'products.description', 'products.custom',
+      'products.project_id', 'pj.name as project_name', 'products.block_id', 'bl.name as block_name', 'products.floor', 'products.unit_status',
       sql<number>`coalesce(lv.on_hand, 0)`.as('on_hand'), sql<number>`coalesce(lv.reserved, 0)`.as('reserved'), available.as('available')]);
   if (opts.showCost) qb = qb.select('products.cost_vnd');
   const status = f.status ?? 'active';
   if (status !== 'all') qb = qb.where('products.active', '=', status === 'active');
   if (f.categoryId) qb = qb.where('products.category_id', '=', f.categoryId);
+  if (f.projectId) qb = qb.where('products.project_id', '=', f.projectId);
+  if (f.blockId) qb = qb.where('products.block_id', '=', f.blockId);
   if (f.stock) {
     qb = qb.where('products.track_stock', '=', true);
     if (f.stock === 'out') qb = qb.where(available, '<=', 0);
@@ -357,7 +406,9 @@ export async function productCounts(tx: Tx, branchId?: string) {
 }
 
 export async function getProduct(tx: Tx, id: string, opts: { showCost?: boolean; access?: DataAccess } = {}) {
-  const p = await tx.selectFrom('products').leftJoin('product_categories as c', 'c.id', 'products.category_id').selectAll('products').select('c.name as category_name')
+  const p = await tx.selectFrom('products').leftJoin('product_categories as c', 'c.id', 'products.category_id')
+    .leftJoin('re_projects as pj', 'pj.id', 'products.project_id').leftJoin('re_blocks as bl', 'bl.id', 'products.block_id')
+    .selectAll('products').select(['c.name as category_name', 'pj.name as project_name', 'bl.name as block_name'])
     .where('products.id', '=', id).executeTakeFirst();
   if (!p) throw notFound('sản phẩm');
   const s = await getCommerceSettings(tx);

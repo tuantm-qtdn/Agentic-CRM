@@ -117,6 +117,8 @@ export async function entityInScope(tx: Tx, entity: string, id: string, a: DataA
       return !!(await tx.selectFrom('companies').select('id').where('id', '=', id).executeTakeFirst());
     case 'product':
       return !!(await tx.selectFrom('products').select('id').where('id', '=', id).executeTakeFirst());
+    case 'project':
+      return !!(await tx.selectFrom('re_projects').select('id').where('id', '=', id).executeTakeFirst());
     case 'ticket': {
       const t = await tx.selectFrom('tickets').select(['contact_id', 'assignee_id']).where('id', '=', id).executeTakeFirst();
       return !!t && (t.assignee_id === a?.userId || contactInScope(tx, t.contact_id, a));

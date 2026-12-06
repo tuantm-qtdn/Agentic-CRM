@@ -4730,6 +4730,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/{id}/unit-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đặt trạng thái căn bằng tay (null: về tự động). Người đang giữ chỗ chỉ đặt được trạng thái giữ chỗ như Booking
+         * @description Quyền cần có: `order:write`
+         */
+        post: operations["reProjects_unitStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/counts": {
         parameters: {
             query?: never;
@@ -5107,6 +5127,250 @@ export interface paths {
          * @description Quyền cần có: `order:write`
          */
         post: operations["quoteAi_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/import-template.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tải tệp mẫu bảng hàng (cột hệ thống và trường căn của cửa hàng)
+         * @description Quyền cần có: `product:manage`
+         */
+        get: operations["reProjects_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách dự án kèm số căn theo pha (còn, giữ chỗ, đã cọc, đã bán) và giá trị hàng còn bán
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reProjects_list"];
+        put?: never;
+        /**
+         * Thêm dự án
+         * @description Quyền cần có: `product:manage`
+         */
+        post: operations["reProjects_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết dự án kèm block
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reProjects_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Xoá dự án chưa có căn nào
+         * @description Quyền cần có: `product:manage`
+         */
+        delete: operations["reProjects_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Sửa dự án
+         * @description Quyền cần có: `product:manage`
+         */
+        patch: operations["reProjects_update"];
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thêm block hoặc phân khu
+         * @description Quyền cần có: `product:manage`
+         */
+        post: operations["reProjects_addBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/blocks/{blockId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa block
+         * @description Quyền cần có: `product:manage`
+         */
+        put: operations["reProjects_editBlock"];
+        post?: never;
+        /**
+         * Xoá block chưa có căn
+         * @description Quyền cần có: `product:manage`
+         */
+        delete: operations["reProjects_removeBlock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bảng hàng dạng lưới: mỗi block một lưới (hàng là tầng, cột là trục căn), trạng thái và giá từ DB
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reProjects_board"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhập bảng hàng Excel của chủ đầu tư (multipart: file, mapping JSON, headerRow, priceVersionName). dryRun=true: xem trước, không ghi
+         * @description Quyền cần có: `product:manage`
+         */
+        post: operations["reProjects_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/price-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Các phiên bản giá (đợt mở bán) của dự án, mới nhất trước
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reProjects_versions"];
+        put?: never;
+        /**
+         * Tạo phiên bản giá bằng cách đổi giá theo % (cả dự án hoặc một block); căn đã cọc giữ giá
+         * @description Quyền cần có: `product:manage`
+         */
+        post: operations["reProjects_adjust"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/projects/{id}/price-versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết phiên bản giá: giá cũ, giá mới từng căn, căn giữ giá lúc cọc
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reProjects_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/unit-statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trạng thái căn cấu hình được (tên, màu, pha dùng được, bán được hay không)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reProjects_statuses"];
+        /**
+         * Lưu danh sách trạng thái căn (trạng thái mặc định của từng pha luôn có)
+         * @description Quyền cần có: `product:manage`
+         */
+        put: operations["reProjects_saveStatuses"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/units/{id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Soạn tin gửi khách về một căn (giá từ DB); có contactId thì ghi vào lịch sử khách
+         * @description Quyền cần có: `order:read`
+         */
+        post: operations["reProjects_share"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6872,7 +7136,7 @@ export interface operations {
     admin_adminCustomFields: {
         parameters: {
             query?: {
-                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
             };
             header?: never;
             path?: never;
@@ -6890,7 +7154,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -6909,7 +7173,7 @@ export interface operations {
                         viewRoles: string[];
                         editRoles: string[];
                         hidden: boolean;
-                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "project") | null;
                         formula: string | null;
                         /** @enum {string} */
                         source: "tenant" | "pack";
@@ -6939,7 +7203,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
                     key: string;
                     label: string;
                     /** @enum {string} */
@@ -6965,7 +7229,7 @@ export interface operations {
                     editRoles?: string[];
                     /** @default false */
                     hidden?: boolean;
-                    refEntity?: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                    refEntity?: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "project") | null;
                     formula?: string | null;
                 };
             };
@@ -6981,7 +7245,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -7000,7 +7264,7 @@ export interface operations {
                         viewRoles: string[];
                         editRoles: string[];
                         hidden: boolean;
-                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "project") | null;
                         formula: string | null;
                         /** @enum {string} */
                         source: "tenant" | "pack";
@@ -7080,7 +7344,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -7099,7 +7363,7 @@ export interface operations {
                         viewRoles: string[];
                         editRoles: string[];
                         hidden: boolean;
-                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "project") | null;
                         formula: string | null;
                         /** @enum {string} */
                         source: "tenant" | "pack";
@@ -7170,7 +7434,7 @@ export interface operations {
                     "application/json": {
                         entities: {
                             /** @enum {string} */
-                            key: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                            key: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
                             label: string;
                         }[];
                         types: {
@@ -7180,7 +7444,7 @@ export interface operations {
                         }[];
                         refEntities: {
                             /** @enum {string} */
-                            key: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket";
+                            key: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "project";
                             label: string;
                         }[];
                         stages: {
@@ -7192,6 +7456,7 @@ export interface operations {
                         roles: {
                             key: string;
                             name: string;
+                            canRead: string[];
                         }[];
                         limit: number;
                     };
@@ -7219,7 +7484,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
                     items: {
                         /** Format: uuid */
                         id: string;
@@ -7239,7 +7504,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -7258,7 +7523,7 @@ export interface operations {
                         viewRoles: string[];
                         editRoles: string[];
                         hidden: boolean;
-                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "project") | null;
                         formula: string | null;
                         /** @enum {string} */
                         source: "tenant" | "pack";
@@ -8457,7 +8722,7 @@ export interface operations {
     data_attachments: {
         parameters: {
             query: {
-                entity: "contact" | "company" | "lead" | "deal" | "order" | "task" | "conversation" | "product" | "ticket" | "appointment";
+                entity: "contact" | "company" | "lead" | "deal" | "order" | "task" | "conversation" | "product" | "ticket" | "appointment" | "project";
                 entityId: string;
             };
             header?: never;
@@ -9830,6 +10095,14 @@ export interface operations {
                         /** @default true */
                         autoReleaseOnExpire?: boolean;
                     };
+                    unitStatuses?: {
+                        key: string;
+                        label: string;
+                        color: string;
+                        phases: ("open" | "held" | "deposited" | "sold")[];
+                        /** @default true */
+                        sellable?: boolean;
+                    }[];
                 };
             };
         };
@@ -11436,7 +11709,7 @@ export interface operations {
     data_customFields: {
         parameters: {
             query?: {
-                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
             };
             header?: never;
             path?: never;
@@ -11454,7 +11727,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -11473,7 +11746,7 @@ export interface operations {
                         viewRoles: string[];
                         editRoles: string[];
                         hidden: boolean;
-                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "project") | null;
                         formula: string | null;
                         /** @enum {string} */
                         source: "tenant" | "pack";
@@ -11495,7 +11768,7 @@ export interface operations {
     data_customRefs: {
         parameters: {
             query: {
-                entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "user";
+                entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "project" | "user";
                 q?: string;
                 ids?: string;
             };
@@ -16460,6 +16733,8 @@ export interface operations {
                 stock?: "out" | "low" | "in";
                 branchId?: string;
                 unitState?: "available" | "held" | "deposited" | "sold";
+                projectId?: string;
+                blockId?: string;
                 cf?: {
                     [key: string]: string | number | boolean | string[] | {
                         min?: number;
@@ -16547,6 +16822,9 @@ export interface operations {
                     description?: string | null;
                     trackStock?: boolean;
                     active?: boolean;
+                    projectId?: string | null;
+                    blockId?: string | null;
+                    floor?: string | null;
                     openingStock?: number;
                     custom?: {
                         [key: string]: unknown;
@@ -16625,6 +16903,9 @@ export interface operations {
                     description?: string | null;
                     trackStock?: boolean;
                     active?: boolean;
+                    projectId?: string | null;
+                    blockId?: string | null;
+                    floor?: string | null;
                     custom?: {
                         [key: string]: unknown;
                     };
@@ -16669,6 +16950,41 @@ export interface operations {
         responses: {
             /** @description Thành công */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_unitStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    status: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17527,6 +17843,609 @@ export interface operations {
             content: {
                 "application/json": {
                     text: string;
+                    contactId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_list: {
+        parameters: {
+            query?: {
+                status?: "upcoming" | "selling" | "closed" | "all";
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    name: string;
+                    developer?: string | null;
+                    location?: string | null;
+                    /**
+                     * @default apartment
+                     * @enum {string}
+                     */
+                    propertyType?: "apartment" | "land" | "townhouse" | "shophouse" | "villa" | "mixed";
+                    legalStatus?: string | null;
+                    progress?: string | null;
+                    handoverDate?: string | null;
+                    brokerFeePct?: number | null;
+                    salesPolicy?: string | null;
+                    description?: string | null;
+                    /**
+                     * @default selling
+                     * @enum {string}
+                     */
+                    status?: "upcoming" | "selling" | "closed";
+                    custom?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code?: string;
+                    name?: string;
+                    developer?: string | null;
+                    location?: string | null;
+                    /**
+                     * @default apartment
+                     * @enum {string}
+                     */
+                    propertyType?: "apartment" | "land" | "townhouse" | "shophouse" | "villa" | "mixed";
+                    legalStatus?: string | null;
+                    progress?: string | null;
+                    handoverDate?: string | null;
+                    brokerFeePct?: number | null;
+                    salesPolicy?: string | null;
+                    description?: string | null;
+                    /**
+                     * @default selling
+                     * @enum {string}
+                     */
+                    status?: "upcoming" | "selling" | "closed";
+                    custom?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_addBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /**
+                     * @default block
+                     * @enum {string}
+                     */
+                    kind?: "block" | "zone";
+                    floors?: number | null;
+                    position?: number;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_editBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /**
+                     * @default block
+                     * @enum {string}
+                     */
+                    kind?: "block" | "zone";
+                    floors?: number | null;
+                    position?: number;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_removeBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_import: {
+        parameters: {
+            query?: {
+                dryRun?: "true" | "false";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_adjust: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    note?: string | null;
+                    percent: number;
+                    blockId?: string | null;
+                    /** @default 1000000 */
+                    roundTo?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_statuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_saveStatuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    key: string;
+                    label: string;
+                    color: string;
+                    phases: ("open" | "held" | "deposited" | "sold")[];
+                    /** @default true */
+                    sellable?: boolean;
+                }[];
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
                     contactId?: string | null;
                 };
             };

@@ -89,7 +89,18 @@ export interface ProductsTable extends TenantScoped {
   sku: string; name: string; price_vnd: string | number; stock: Generated<number>; active: Generated<boolean>;
   category_id?: string | null; unit: Generated<string>; cost_vnd?: string | number | null; vat_rate: Generated<number>; image_url?: string | null; description?: string | null;
   track_stock: Generated<boolean>; created_at: Generated<Date>; updated_at: Generated<Date>; name_plain: Generated<string>;
+  /** BĐS 2 (migration 043): căn thuộc dự án, block, tầng; trạng thái căn đặt tay (trống = tự động) */
+  project_id: Generated<string | null>; block_id: Generated<string | null>; floor: Generated<string | null>; unit_status: Generated<string | null>;
 }
+/** BĐS 2 (migration 043): dự án bất động sản */
+export interface ReProjectsTable extends TenantScoped {
+  code: string; name: string; developer: string | null; location: string | null; property_type: Generated<string>; legal_status: string | null; progress: string | null;
+  handover_date: ColumnType<string | null, string | null | undefined, string | null>; broker_fee_pct: ColumnType<string | null, number | string | null | undefined, number | string | null>;
+  sales_policy: string | null; description: string | null; status: Generated<string>; custom: Generated<Json>; created_by: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface ReBlocksTable extends TenantScoped { project_id: string; name: string; kind: Generated<string>; floors: number | null; position: Generated<number>; note: string | null; created_at: Generated<Date> }
+export interface RePriceVersionsTable extends TenantScoped { project_id: string; name: string; note: string | null; changed: Generated<number>; skipped: Generated<number>; created_by: string | null; created_at: Generated<Date> }
+export interface RePriceItemsTable { tenant_id: string; version_id: string; product_id: string; old_price_vnd: string | number | null; new_price_vnd: string | number; applied: Generated<boolean>; skip_reason: string | null }
 export interface ProductCategoriesTable extends TenantScoped { name: string; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
 export interface StockLevelsTable { tenant_id: string; product_id: string; branch_id: string; on_hand: Generated<number>; reserved: Generated<number>; updated_at: Generated<Date> }
 export interface StockMovementsTable extends TenantScoped {
@@ -349,6 +360,10 @@ export interface Database {
   sample_batches: SampleBatchesTable;
   sample_records: SampleRecordsTable;
   unit_holds: UnitHoldsTable;
+  re_projects: ReProjectsTable;
+  re_blocks: ReBlocksTable;
+  re_price_versions: RePriceVersionsTable;
+  re_price_items: RePriceItemsTable;
   accounts: AccountsTable;
   service_keys: ServiceKeysTable;
   branches: BranchesTable;

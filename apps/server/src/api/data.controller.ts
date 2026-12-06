@@ -27,6 +27,7 @@ const ENTITY_PERM: Record<string, [Permission, Permission]> = {
   deal: ['deal:read', 'deal:write'], order: ['order:read', 'order:write'], task: ['task:read', 'task:write'],
   conversation: ['conversation:read', 'conversation:reply'],
   product: ['order:read', 'product:manage'], ticket: ['ticket:read', 'ticket:write'], appointment: ['task:read', 'task:write'],
+  project: ['order:read', 'product:manage'],
 };
 
 /** Tên tệp trong Content-Disposition: bản ASCII + bản UTF-8 (RFC 5987) cho tên tiếng Việt. */

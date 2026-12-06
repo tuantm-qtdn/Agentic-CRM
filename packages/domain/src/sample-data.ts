@@ -12,11 +12,12 @@ import { captureLead, convertLeadToDeal, setLeadStatus } from './leads';
 import { cancelOrder, completeOrder, confirmOrder, createOrder, shipOrder } from './orders';
 import { receiveBankTransaction, recordPayment } from './payments';
 import { createInvoiceDraft, issueInvoice, updateInvoiceBuyer, type InvoiceIssuer } from './invoices';
-import { createProduct, receiveStock } from './products';
+import { createProduct, receiveStock, updateProduct } from './products';
+import { createProject, saveBlock } from './re-projects';
 import { ensureTaskTypes } from './tasks';
 import { createQuote, rejectQuote } from './quotes';
 import { removeVietnameseTones } from './phone';
-import { holdUnit } from './unit-holds';
+import { holdUnit, unitStates } from './unit-holds';
 
 /** S06: cửa hàng đã có hơn mốc này khách thật thì không cho nạp mẫu (cấu hình hệ thống, Q5). */
 export const SAMPLE_MAX_REAL_CONTACTS = Number(process.env.SAMPLE_MAX_REAL_CONTACTS ?? 50);
@@ -139,18 +140,45 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     await addProduct({ ...p, trackStock: p.trackStock ?? !!p.stock, description: extra || undefined, stock: p.stock ?? {} });
   }
   const unitSkus: string[] = [];
+  // BĐS 2: căn gắn dự án, block, tầng; thông tin căn ghi vào trường căn chuẩn của gói (loại căn, diện tích, hướng, giá trước VAT...)
+  const unitPlace: Record<string, { project: string; block: string; floor: number }> = {};
   if (s.productsGenerator) {
     const g = s.productsGenerator;
-    for (const pj of g.projects) for (const block of pj.blocks) for (const floor of pj.floors) for (const u of pj.unitsPerFloor) {
-      const sku = g.skuPattern.replace('{code}', pj.code).replace('{block}', block).replace('{floor2}', String(floor).padStart(2, '0')).replace('{no}', u.no);
-      const price = Math.round(pj.pricePerM2Vnd * u.areaM2 * (1 + 0.005 * floor) * (g.directionFactor[u.direction] ?? 1) / 1_000_000) * 1_000_000;
-      const name = g.namePattern.replace('{sku}', sku).replace('{type}', u.type).replace('{area}', String(u.areaM2)).replace('{areaM2}', String(u.areaM2))
-        .replace('{direction}', u.direction).replace('{floor}', String(floor)).replace('{no}', u.no).replace('{code}', pj.code).replace('{project}', pj.category).replace('{block}', block);
-      // Mỗi căn tồn 1, nằm ở văn phòng bán căn đó (theo đơn mẫu), còn lại ở văn phòng đầu
-      const office = (s.orders ?? []).find((o) => o.items.some((i) => i.sku === sku))?.branch ?? Object.keys(branch)[0]!;
-      unitSkus.push(sku);
-      await addProduct({ sku, name, category: pj.category, unit: 'căn', priceVnd: price, trackStock: true, stock: { [office]: 1 },
-        description: `${pj.category}, block ${block}, tầng ${floor}, ${u.type}, ${u.areaM2} m², hướng ${u.direction}` });
+    const productKeys = new Set((await listCustomFields(tx, 'product')).map((f) => f.key));
+    const DIRS = new Set(['Đông', 'Tây', 'Nam', 'Bắc', 'Đông Nam', 'Đông Bắc', 'Tây Nam', 'Tây Bắc']);
+    const VIEW: Record<string, { view: string[]; huong: string }> = { 'Hướng sông': { view: ['Sông'], huong: 'Đông' }, 'Nội khu': { view: ['Nội khu', 'Hồ bơi'], huong: 'Tây' } };
+    for (const pj of g.projects) {
+      const pname = pj.category.replace(/^Dự án\s+/i, '');
+      const project = await createProject(tx, tenantId, {
+        code: pj.code, name: pname, developer: pj.code === 'SG' ? 'Công ty CP Địa ốc Sky (mẫu)' : 'Công ty TNHH Riverside (mẫu)', location: pj.code === 'SG' ? 'TP Thủ Đức, TP HCM' : 'Quận 7, TP HCM',
+        propertyType: 'apartment', legalStatus: 'Đã có giấy phép xây dựng, đủ điều kiện mở bán (mẫu)', progress: 'Đang thi công phần thân',
+        handoverDate: `${new Date().getUTCFullYear() + 2}-06-30`, brokerFeePct: pj.code === 'SG' ? 3 : 2.5, status: 'selling',
+        salesPolicy: 'Đặt cọc 50 triệu giữ căn. Thanh toán theo tiến độ hoặc thanh toán nhanh chiết khấu 5% (mẫu).',
+      }, actor);
+      rec('re_projects', project.id);
+      const blockIds: Record<string, string> = {};
+      for (const b of pj.blocks) blockIds[b] = (await saveBlock(tx, tenantId, project.id, null, { name: b, kind: 'block', floors: Math.max(...pj.floors) }, actor)).id;
+      for (const block of pj.blocks) for (const floor of pj.floors) for (const u of pj.unitsPerFloor) {
+        const sku = g.skuPattern.replace('{code}', pj.code).replace('{block}', block).replace('{floor2}', String(floor).padStart(2, '0')).replace('{no}', u.no);
+        const price = Math.round(pj.pricePerM2Vnd * u.areaM2 * (1 + 0.005 * floor) * (g.directionFactor[u.direction] ?? 1) / 1_000_000) * 1_000_000;
+        const name = g.namePattern.replace('{sku}', sku).replace('{type}', u.type).replace('{area}', String(u.areaM2)).replace('{areaM2}', String(u.areaM2))
+          .replace('{direction}', u.direction).replace('{floor}', String(floor)).replace('{no}', u.no).replace('{code}', pj.code).replace('{project}', pj.category).replace('{block}', block);
+        // Mỗi căn tồn 1, nằm ở văn phòng bán căn đó (theo đơn mẫu), còn lại ở văn phòng đầu
+        const office = (s.orders ?? []).find((o) => o.items.some((i) => i.sku === sku))?.branch ?? Object.keys(branch)[0]!;
+        unitSkus.push(sku);
+        await addProduct({ sku, name, category: pj.category, unit: 'căn', priceVnd: price, trackStock: true, stock: { [office]: 1 },
+          description: `${pj.category}, block ${block}, tầng ${floor}, ${u.type}, ${u.areaM2} m², hướng ${u.direction}` });
+        const beforeVat = Math.round(price / 1.12 / 1000) * 1000;
+        const pn = Number(u.type.match(/\d/)?.[0] ?? 1);
+        const custom: Record<string, unknown> = {
+          loai_can: u.type, so_phong_ngu: pn, so_wc: pn >= 2 ? 2 : 1, dt_thong_thuy: u.areaM2, dt_tim_tuong: Math.round(u.areaM2 * 1.08 * 10) / 10,
+          huong_ban_cong: DIRS.has(u.direction) ? u.direction : VIEW[u.direction]?.huong, view: DIRS.has(u.direction) ? ['Nội khu'] : VIEW[u.direction]?.view,
+          gia_truoc_vat: beforeVat, tien_vat: Math.round(beforeVat * 0.1), phi_bao_tri: price - beforeVat - Math.round(beforeVat * 0.1),
+        };
+        const known = Object.fromEntries(Object.entries(custom).filter(([k, v]) => productKeys.has(k) && v !== undefined));
+        await updateProduct(tx, tenantId, product[sku]!.id, { projectId: project.id, blockId: blockIds[block], floor: String(floor), ...(Object.keys(known).length ? { custom: known } : {}) }, actor);
+        unitPlace[sku] = { project: project.id, block, floor };
+      }
     }
   }
 
@@ -404,6 +432,18 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     for (const sku of free.splice(0, n(mix.held))) {
       await addHold(sku, r.pick(generated), r.int(4, 48), sales.length ? r.pick(sales) : undefined);
     }
+  }
+
+  // Trạng thái đặt tay mẫu (BĐS 2): tầng cao nhất block cuối của dự án đầu chưa mở bán, một căn chủ đầu tư khoá
+  if (s.productsGenerator && unitSkus.length) {
+    const first = s.productsGenerator.projects[0]!;
+    const top = Math.max(...first.floors);
+    const lastBlock = first.blocks[first.blocks.length - 1]!;
+    const ids = unitSkus.filter((k) => unitPlace[k]?.block === lastBlock && unitPlace[k]?.floor === top && unitPlace[k]?.project).map((k) => product[k]!.id);
+    const st = await unitStates(tx, ids);
+    const free = ids.filter((id) => st.get(id)?.phase === 'open');
+    if (free.length) await tx.updateTable('products').set({ unit_status: 'not_open' }).where('id', 'in', free.slice(0, -1).length ? free.slice(0, -1) : free).execute();
+    if (free.length > 1) await tx.updateTable('products').set({ unit_status: 'locked' }).where('id', '=', free[free.length - 1]!).execute();
   }
 
   // Việc, lịch hẹn (trước khi có M7, lịch hẹn là việc có hạn đúng giờ hẹn)
@@ -666,6 +706,17 @@ export async function clearSampleData(tx: Tx, tenantId: string, expectedTotal: n
   if (plan.ids.orders.size) {
     await tx.updateTable('invoices').set({ status: 'cancelled', reason: 'Hoá đơn mẫu, đã xóa cùng dữ liệu mẫu', updated_at: new Date() })
       .where('tenant_id', '=', tenantId).where('order_id', 'in', [...plan.ids.orders]).where('status', '!=', 'cancelled').execute();
+  }
+  // Dự án mẫu (BĐS 2): căn mẫu đã xoá ở trên; xoá block, phiên bản giá, dự án
+  const projectIds = (await tx.selectFrom('sample_records').select('record_id').where('tenant_id', '=', tenantId).where('batch_id', '=', preview.batchId).where('table_name', '=', 're_projects').execute()).map((x) => x.record_id);
+  if (projectIds.length) {
+    const left = await tx.selectFrom('products').select('id').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
+    // Căn thật cửa hàng tự thêm vào dự án mẫu: giữ căn, bỏ gắn dự án
+    if (left.length) await tx.updateTable('products').set({ project_id: null, block_id: null }).where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
+    await tx.deleteFrom('re_price_items').where('tenant_id', '=', tenantId).where('version_id', 'in', tx.selectFrom('re_price_versions').select('id').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds)).execute();
+    await tx.deleteFrom('re_price_versions').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
+    await tx.deleteFrom('re_blocks').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
+    await tx.deleteFrom('re_projects').where('tenant_id', '=', tenantId).where('id', 'in', projectIds).execute();
   }
   const companyIds = (await tx.selectFrom('sample_records').select('record_id').where('tenant_id', '=', tenantId).where('batch_id', '=', preview.batchId).where('table_name', '=', 'companies').execute()).map((x) => x.record_id);
   if (companyIds.length) {

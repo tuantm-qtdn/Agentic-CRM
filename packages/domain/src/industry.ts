@@ -150,14 +150,18 @@ export async function applyIndustryPack(tx: Tx, tenantId: string, actor: Actor):
     await tx.updateTable('agent_configs').set({ persona: pack.privacy.aiRule }).where('tenant_id', '=', tenantId).where('agent_key', '=', 'sales_chat').where('persona', '=', '').execute();
   }
 
-  // Vai trò được xem trường nhạy cảm theo ngành (phòng khám: bác sĩ), chỉ thêm quyền, không bớt
-  // Vai trò hệ thống chưa sửa không có dòng trong bảng roles: ghi dòng mới từ quyền mặc định cộng quyền nhạy cảm
-  for (const key of pack.privacy?.sensitiveRoles ?? []) {
+  // Vai trò được xem trường nhạy cảm theo ngành (phòng khám: bác sĩ) và quyền cấp thêm theo ngành (BĐS: kế toán xem giao dịch), chỉ thêm, không bớt
+  // Vai trò hệ thống chưa sửa không có dòng trong bảng roles: ghi dòng mới từ quyền mặc định cộng quyền thêm
+  const grants = new Map<'sales' | 'support' | 'accountant', string[]>();
+  for (const key of pack.privacy?.sensitiveRoles ?? []) grants.set(key, ['contact:sensitive']);
+  for (const [key, perms] of Object.entries(pack.extraPermissions ?? {}) as ['sales' | 'support' | 'accountant', string[]][]) grants.set(key, [...(grants.get(key) ?? []), ...perms]);
+  for (const [key, extra] of grants) {
     // Lọc theo tenant vì lúc đăng ký chạy bằng withSystem (không có RLS)
     const row = await tx.selectFrom('roles').select('permissions').where('tenant_id', '=', tenantId).where('key', '=', key).executeTakeFirst();
-    const base = row ? row.permissions : [...permissionsOf(key)];
-    if (base.includes('contact:sensitive')) continue;
-    const permissions = [...base, 'contact:sensitive'];
+    const base: string[] = row ? row.permissions : [...permissionsOf(key)];
+    const missing = extra.filter((x) => !base.includes(x));
+    if (!missing.length) continue;
+    const permissions = [...base, ...missing];
     await tx.insertInto('roles').values({ tenant_id: tenantId, key, name: SYSTEM_ROLES[key].name, description: null, permissions, data_scope: SYSTEM_ROLES[key].dataScope, is_system: true })
       .onConflict((oc) => oc.columns(['tenant_id', 'key']).doUpdateSet({ permissions, updated_at: new Date() })).execute();
   }

@@ -44,7 +44,7 @@ const customCols = (defs: CustomFieldDef[], names?: Names): Col[] => defs.map((d
 }));
 
 /** Trường nhập được từ Excel: không nhạy cảm với người không có quyền, người nhập được sửa, không phải tệp/liên kết/công thức. */
-const importable = (defs: CustomFieldDef[], access?: DataAccess) => defs.filter((d) => !['file', 'ref', 'formula'].includes(d.type) && (!access || canEditField(d, access)));
+export const importable = (defs: CustomFieldDef[], access?: DataAccess) => defs.filter((d) => !['file', 'ref', 'formula'].includes(d.type) && (!access || canEditField(d, access)));
 
 /** Ghi chú cách nhập cho trang Hướng dẫn. */
 export function customGuide(d: CustomFieldDef): string {
@@ -58,7 +58,7 @@ export function customGuide(d: CustomFieldDef): string {
 }
 
 /** Giá trị một ô Excel → giá trị trường (nhân viên nhận email hoặc họ tên). */
-function cellToCustom(d: CustomFieldDef, v: unknown, users: { id: string; email: string; full_name: string }[]) {
+export function cellToCustom(d: CustomFieldDef, v: unknown, users: { id: string; email: string; full_name: string }[]) {
   if (d.type !== 'user') return coerceCustomValue(d, v);
   const s = String(v).trim().toLowerCase();
   const u = users.find((x) => x.email.toLowerCase() === s) ?? users.find((x) => x.full_name.toLowerCase() === s);
@@ -77,7 +77,7 @@ async function namesFor(tx: Tx, defs: CustomFieldDef[], rows: Record<string, any
   return { users, refs };
 }
 
-function styleHeader(ws: ExcelJS.Worksheet) {
+export function styleHeader(ws: ExcelJS.Worksheet) {
   const h = ws.getRow(1);
   h.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   h.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } };
@@ -85,7 +85,7 @@ function styleHeader(ws: ExcelJS.Worksheet) {
   ws.views = [{ state: 'frozen', ySplit: 1 }];
 }
 
-async function toBuffer(wb: ExcelJS.Workbook) { return Buffer.from(await wb.xlsx.writeBuffer()); }
+export async function toBuffer(wb: ExcelJS.Workbook) { return Buffer.from(await wb.xlsx.writeBuffer()); }
 
 /** Xuất khách hàng theo đúng bộ lọc/tìm kiếm/sắp xếp đang xem, trong phạm vi dữ liệu của người xuất. */
 export async function exportContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess, userId?: string) {
@@ -141,9 +141,9 @@ export async function contactImportTemplate(tx: Tx, access?: DataAccess) {
   return toBuffer(wb);
 }
 
-const norm = (s: string) => removeVietnameseTones(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const norm = (s: string) => removeVietnameseTones(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-function cellValue(v: ExcelJS.CellValue): unknown {
+export function cellValue(v: ExcelJS.CellValue): unknown {
   if (v === null || v === undefined) return null;
   if (v instanceof Date) return v;
   if (typeof v === 'object') {
@@ -310,7 +310,7 @@ const yesNo = (v: string, dflt: boolean) => {
   if (['khong', 'k', 'no', 'n', 'false', '0'].includes(n)) return false;
   throw invalid(`Giá trị "${v}" phải là Có hoặc Không`);
 };
-const intOf = (v: unknown, label: string) => {
+export const intOf = (v: unknown, label: string) => {
   if (v === null || v === undefined || v === '') return undefined;
   const n = typeof v === 'number' ? v : Number(String(v).replace(/[.,\s₫đ]/g, ''));
   if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) throw invalid(`${label} "${String(v)}" không phải số nguyên không âm`);

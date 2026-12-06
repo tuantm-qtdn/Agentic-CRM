@@ -56,3 +56,23 @@ export function permissionsOf(role: string): readonly Permission[] {
 export function can(role: string, permission: Permission): boolean {
   return permissionsOf(role).includes(permission);
 }
+
+/** Tên quyền tiếng Việt cho thông báo lỗi (K2 sau thử BĐS 1: không hiện mã tiếng Anh như deal:write). */
+export const PERMISSION_LABEL: Record<Permission, string> = {
+  'contact:read': 'xem khách hàng', 'contact:write': 'thêm, sửa khách hàng', 'contact:delete': 'xoá khách hàng', 'contact:export': 'xuất Excel khách hàng',
+  'contact:import': 'nhập Excel khách hàng', 'contact:merge': 'gộp hồ sơ trùng', 'contact:sensitive': 'xem trường nhạy cảm', 'segment:manage': 'quản lý phân khúc dùng chung',
+  'campaign:manage': 'tạo, gửi chiến dịch', 'lead:read': 'xem lead', 'lead:write': 'thêm, sửa lead', 'deal:read': 'xem giao dịch, cơ hội', 'deal:write': 'thêm, sửa giao dịch, cơ hội',
+  'order:read': 'xem đơn hàng', 'order:write': 'tạo, sửa đơn hàng', 'product:manage': 'quản lý sản phẩm, kho, dự án', 'payment:read': 'xem thanh toán, công nợ',
+  'payment:record': 'ghi nhận thu tiền', 'payment:refund': 'hoàn tiền', 'invoice:view': 'xem hoá đơn điện tử', 'invoice:issue': 'phát hành hoá đơn điện tử',
+  'conversation:read': 'xem hội thoại', 'conversation:reply': 'trả lời khách', 'conversation:manage': 'điều phối hộp thư', 'task:read': 'xem công việc', 'task:write': 'thêm, sửa công việc',
+  'ticket:read': 'xem ticket', 'ticket:write': 'tạo, xử lý ticket', 'ticket:manage': 'cài đặt SLA, xoá ticket', 'agent:configure': 'cấu hình AI agent', 'agent:approve': 'duyệt hành động AI',
+  'agent:read_logs': 'xem nhật ký AI', 'workflow:read': 'xem workflow', 'workflow:manage': 'dựng, sửa workflow', 'workflow:publish': 'bật, tạm dừng workflow', 'workflow:run': 'chạy workflow',
+  'integration:configure': 'cấu hình tích hợp', 'user:manage': 'quản lý người dùng', 'report:read': 'xem báo cáo', 'compliance:manage': 'quản lý dữ liệu cá nhân',
+  'privacy:handle': 'xử lý yêu cầu dữ liệu của khách', 'audit:read': 'xem nhật ký thao tác', 'settings:manage': 'cài đặt cửa hàng',
+};
+
+/** Câu báo thiếu quyền: "Kế toán không có quyền thêm, sửa giao dịch, cơ hội". */
+export function permissionDeniedText(role: string, permission: Permission): string {
+  const who = isSystemRole(role) ? SYSTEM_ROLES[role].name : `Vai trò "${role}"`;
+  return `${who} không có quyền ${PERMISSION_LABEL[permission] ?? permission}`;
+}

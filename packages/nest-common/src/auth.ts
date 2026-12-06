@@ -1,6 +1,6 @@
 import { CanActivate, ConflictException, createParamDecorator, ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { hasPermission, type DataScope, type Permission, type Principal } from '@crm/auth';
+import { hasPermission, permissionDeniedText, type DataScope, type Permission, type Principal } from '@crm/auth';
 import { withSystem, withTenant, type Db } from '@crm/db';
 import { findAccount, listMemberships, resolveLogin, type DataAccess, type Manager } from '@crm/domain';
 import type { Actor } from '@crm/contracts';
@@ -119,7 +119,7 @@ export class AuthGuard implements CanActivate {
     const requested = req.headers[TENANT_HEADER];
     req.principal = await resolvePrincipal(this.db, this.cfg, req.principal, typeof requested === 'string' && requested ? requested : undefined);
     const perm = this.reflector.getAllAndOverride<Permission | undefined>(PERMISSION, targets);
-    if (perm && !hasPermission(req.principal, perm)) throw new ForbiddenException(`Vai trò ${req.principal.role} không có quyền ${perm}`);
+    if (perm && !hasPermission(req.principal, perm)) throw new ForbiddenException(permissionDeniedText(req.principal.role, perm));
     return true;
   }
 }

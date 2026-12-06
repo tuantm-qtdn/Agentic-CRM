@@ -12,7 +12,7 @@ import { setGridPref, useGridPref, type GridPref } from '../gridPrefs'
  * - Dòng tổng: dùng `totals` (giá trị theo mã cột) thay cho `summary` để dòng tổng tự khớp khi cột bị ẩn/đổi chỗ.
  */
 export type GridTotals = { label: ReactNode; cells: Record<string, ReactNode>; style?: React.CSSProperties; fixed?: boolean }
-type Props<T> = TableProps<T> & { gridKey: string; totals?: GridTotals | null }
+type Props<T> = TableProps<T> & { gridKey: string; totals?: GridTotals | null; /** Cột ẩn sẵn khi người dùng chưa tự chỉnh cột */ defaultHidden?: string[] }
 
 type Col = any
 
@@ -111,8 +111,10 @@ export function useGridColumns(gridKey: string, columns: Col[]): Col[] {
 
 const leaves = (cols: Col[]): Col[] => cols.flatMap((c) => (c.children?.length ? leaves(c.children) : [c]))
 
-export function GridTable<T extends object = any>({ gridKey, columns, totals, summary, ...rest }: Props<T>) {
-  const pref = useGridPref(gridKey)
+export function GridTable<T extends object = any>({ gridKey, columns, totals, summary, defaultHidden, ...rest }: Props<T>) {
+  const saved = useGridPref(gridKey)
+  const dh = (defaultHidden ?? []).join(',')
+  const pref = useMemo(() => saved ?? (dh ? { order: [], hidden: dh.split(',') } as GridPref : undefined), [saved, dh])
   const { all, visible } = useMemo(() => applyPref((columns || []) as Col[], pref), [columns, pref])
   const [open, setOpen] = useState(false)
 

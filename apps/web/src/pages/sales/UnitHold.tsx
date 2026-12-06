@@ -6,9 +6,10 @@ import { dt, numInputProps } from '../../format'
 import { useCommerceFlags } from '../../quantity'
 import { ContactSelect } from '../../templates/ContactSelect'
 import { useLoad } from '../../useLoad'
+import { textOn } from '../projects/shared'
 
 /** Gói bất động sản (Q2): trạng thái căn và giữ chỗ có hạn. */
-export type UnitState = { state: 'available' | 'held' | 'deposited' | 'sold'; label: string; hold?: { id: string; contactName: string | null; heldBy: string | null; heldByName: string | null; expiresAt: string } }
+export type UnitState = { state: 'available' | 'held' | 'deposited' | 'sold'; label: string; phase?: string; status?: { key: string; label: string; color: string; sellable: boolean; manual: boolean }; hold?: { id: string; contactName: string | null; heldBy: string | null; heldByName: string | null; expiresAt: string } }
 
 const COLOR: Record<UnitState['state'], string> = { available: 'green', held: 'orange', deposited: 'blue', sold: 'default' }
 
@@ -16,6 +17,8 @@ export function UnitStateTag({ s }: { s?: UnitState }) {
   if (!s) return null
   // K2: không thấy khách thì hiện ai đang giữ ("Trần Bảo Châu đang giữ đến ..."), không lộ khách của sale khác
   const text = s.hold && !s.hold.contactName && s.hold.heldByName ? `${s.hold.heldByName} đang giữ đến ${dt(s.hold.expiresAt)}` : `${s.label}${s.hold ? ` đến ${dt(s.hold.expiresAt)}` : ''}`
+  // BĐS 2: màu theo trạng thái cấu hình (Chưa mở bán, Booking, CĐT khoá...)
+  if (s.status) return <Tag className={`unit-state unit-state-${s.state} unit-status-${s.status.key}`} style={{ background: s.status.color, borderColor: s.status.color, color: textOn(s.status.color) }}>{text}</Tag>
   return <Tag color={COLOR[s.state]} className={`unit-state unit-state-${s.state}`}>{text}</Tag>
 }
 
@@ -66,7 +69,7 @@ export function UnitHoldPanel({ productId, onChanged }: { productId: string; onC
         {s.hold?.contactName && <Typography.Text type="secondary">Khách {s.hold.contactName}{s.hold.heldByName ? `, ${s.hold.heldByName} giữ` : ''}</Typography.Text>}
       </Space>
       <Space style={{ marginTop: 8, display: 'flex' }}>
-        {s.state === 'available' && <Button type="primary" className="hold-unit" onClick={() => { form.setFieldsValue({ hours: unitHold.defaultHoldHours, contactId: undefined, note: '' }); setMode('hold') }}>Giữ chỗ cho khách</Button>}
+        {s.state === 'available' && s.status?.sellable !== false && <Button type="primary" className="hold-unit" onClick={() => { form.setFieldsValue({ hours: unitHold.defaultHoldHours, contactId: undefined, note: '' }); setMode('hold') }}>Giữ chỗ cho khách</Button>}
         {s.hold && (mine || boss) && <>
           <Button className="extend-hold" onClick={() => { form.setFieldsValue({ hours: 24 }); setMode('extend') }}>Gia hạn</Button>
           <Popconfirm title="Trả căn về giỏ hàng?" okText="Trả căn" cancelText="Không" onConfirm={async () => { if (await call(api.post(`/unit-holds/${s.hold!.id}/release`, {}), 'Đã trả căn') !== undefined) done() }}>

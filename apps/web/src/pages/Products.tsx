@@ -21,11 +21,12 @@ type Counts = { active: number; out: number; low: number; inactive: number; lowS
 export default function Products() {
   const { me } = useAuth()
   const [sp, setSp] = useSearchParams()
-  const list = useServerList<any>('/products', { filters: ['status', 'stock', 'categoryId', 'branchId', 'unitState', 'cf'] })
+  const list = useServerList<any>('/products', { filters: ['status', 'stock', 'categoryId', 'branchId', 'unitState', 'cf', 'projectId', 'blockId'] })
   const cfx = useCustomListParts<any>('product', list)
   const p = list.params
   const counts = useLoad<Counts>('/products/counts', p.branchId ? { branchId: p.branchId } : undefined)
   const cats = useLoad<Category[]>('/product-categories')
+  const projects = useLoad<{ id: string; name: string }[]>('/re/projects', { status: 'all' })
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
   const manage = can(me, 'product:manage')
@@ -69,7 +70,7 @@ export default function Products() {
   )
   return (
     <>
-      <ListPage title={view ? `Giỏ hàng ${word}` : 'Sản phẩm & tồn kho'} gridKey={view ? 'products-units' : 'products'} list={list} columns={[...columns, ...cfx.columns]}
+      <ListPage title={view ? `Giỏ hàng ${word}` : 'Sản phẩm & tồn kho'} gridKey={view ? 'products-units' : 'products'} list={list} columns={[...columns, ...cfx.columns]} defaultHidden={view ? cfx.columns.map((c) => c.key) : undefined}
         sub={view ? `Mỗi ${word} một dòng: trạng thái còn trống, đang giữ chỗ, đã cọc, đã bán cập nhật theo giữ chỗ và đơn` : 'Giá, thuế VAT và tồn kho theo từng chi nhánh; dùng cho đơn hàng và cho AI tư vấn'}
         searchPlaceholder={view ? `Mã hoặc tên ${word}` : 'Tên (gõ không dấu được) hoặc mã SKU'} onRowClick={(r) => setOpen(r.id)}
         above={<Space wrap style={{ marginBottom: 12 }} className="product-counts">
@@ -88,6 +89,8 @@ export default function Products() {
       </Space>}
         filters={<>
           {cfx.filter}
+          {view && !!projects.data?.length && <Select allowClear placeholder="Dự án" style={{ width: 180 }} value={p.projectId} className="product-project-filter"
+            options={projects.data.map((x) => ({ value: x.id, label: x.name }))} onChange={(projectId) => list.set({ projectId, blockId: undefined })} />}
           <Select allowClear placeholder="Danh mục" style={{ width: 160 }} value={p.categoryId} showSearch optionFilterProp="label"
             options={(cats.data ?? []).map((c) => ({ value: c.id, label: c.name }))} onChange={(categoryId) => list.set({ categoryId })} />
           {(counts.data?.branches.length ?? 0) > 1 && <Select allowClear placeholder="Kho: cả cửa hàng" style={{ width: 180 }} value={p.branchId} className="product-branch-filter"
