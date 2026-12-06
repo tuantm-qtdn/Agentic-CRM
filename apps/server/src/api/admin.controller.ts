@@ -10,6 +10,7 @@ import { actorOf, ApiDoc, Auth, invalidatePrincipals, managerOf, PageOf, Require
 import { z } from 'zod';
 import { AuditRow, listQueryWith, Ok } from './schemas.js';
 import { TenantController } from './base.js';
+import { canSeeSensitive } from './sensitive.js';
 
 /** Quản lý có chi nhánh chỉ quản lý nhóm trong chi nhánh của mình; Chủ cửa hàng không giới hạn. */
 function teamInput(p: Principal, body: unknown) {
@@ -150,7 +151,7 @@ export class AdminController extends TenantController {
   auditLogs(@Auth() p: Principal, @Query() query: Record<string, string>) {
     const q = ListQuery.parse(query);
     const f = AuditFilter.parse(query);
-    return this.tx(p, (tx) => listAuditLogs(tx, q, f));
+    return this.tx(p, (tx) => listAuditLogs(tx, q, f, { sensitive: canSeeSensitive(p) }));
   }
 
   // ---- Trường tùy biến ----

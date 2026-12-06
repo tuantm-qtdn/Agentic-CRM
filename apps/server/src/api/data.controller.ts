@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Header, Inject, Param, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { hasPermission, type Permission, type Principal } from '@crm/auth';
+import { canSeeSensitive } from './sensitive.js';
 import type { Db } from '@crm/db';
 import {
   addAttachment, AttachmentEntities, AuditFilter, ContactFilter, contactImportTemplate, CustomEntities, deleteAttachment,
@@ -79,7 +80,7 @@ export class DataController extends TenantController {
   history(@Auth() p: Principal, @Param('id') id: string, @Query() query: Record<string, string>) {
     return this.tx(p, async (tx) => {
       if (!(await entityInScope(tx, 'contact', id, accessOf(p)))) throw notFound('khách hàng');
-      return listAuditLogs(tx, ListQuery.parse(query), AuditFilter.parse({ entityId: id }));
+      return listAuditLogs(tx, ListQuery.parse(query), AuditFilter.parse({ entityId: id }), { sensitive: canSeeSensitive(p) });
     });
   }
 

@@ -235,7 +235,8 @@ export async function updateContact(tx: Tx, tenantId: string, id: string, input:
   // Nhãn mới gắn thêm: trigger "Khách được gắn nhãn" của workflow (M18)
   const addedTags = (after.tags ?? []).filter((t) => !(before.tags ?? []).includes(t));
   await enqueue(tx, Topics.ContactChanged, createEvent({ type: Topics.ContactChanged, tenantId, actor, data: { contactId: id, change: 'updated', ...(addedTags.length ? { addedTags } : {}) } }));
-  return after;
+  // Người sửa không có quyền xem trường nhạy cảm: phản hồi không kèm giá trị đó (dữ liệu trong DB giữ nguyên)
+  return access && !access.sensitive ? redactCustom(after, await sensitiveKeys(tx)) : after;
 }
 
 export async function addTimeline(tx: Tx, tenantId: string, contactId: string, kind: string, summary: string, actor: Actor, refId?: string) {
