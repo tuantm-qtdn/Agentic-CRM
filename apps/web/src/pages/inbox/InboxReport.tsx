@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Card, Col, DatePicker, Empty, Row, Space, Statistic, Table } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { PageTitle } from '../../components/common'
+import { BrandLabel } from '../../components/BrandLogo'
 import { CHANNEL_LABEL, num } from '../../format'
 import { useLoad } from '../../useLoad'
 import { duration } from '../sales/DealDrawer'
@@ -71,7 +72,7 @@ export default function InboxReport() {
         <Col xs={24} lg={14}>
           <Card size="small" title="Theo kênh">
             <Table size="small" rowKey="channel" pagination={false} dataSource={r?.byChannel} className="rpt-channel" scroll={{ x: true }}
-              columns={[{ title: 'Kênh', dataIndex: 'channel', render: (v: string) => LABEL[v] ?? v }, ...metricCols]} />
+              columns={[{ title: 'Kênh', dataIndex: 'channel', render: (v: string) => <BrandLabel id={v}>{LABEL[v] ?? v}</BrandLabel> }, ...metricCols]} />
           </Card>
         </Col>
         <Col xs={24}>

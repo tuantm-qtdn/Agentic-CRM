@@ -10,6 +10,7 @@ import { useLoad } from '../../useLoad'
 import { useRealtime } from '../../realtime'
 import { ListPage, useServerList, type ListColumn } from '../../templates'
 import { METHOD_LABEL } from './PaymentModals'
+import { BrandLabel } from '../../components/BrandLogo'
 
 type Summary = { dueVnd: number; dueCustomers: number; overdue30Vnd: number; unmatched: number; unmatchedVnd: number; collectedTodayVnd: number }
 const BANK_STATUS: Record<string, [string, string]> = { unmatched: ['Chưa khớp', 'warning'], matched: ['Đã khớp', 'success'], ignored: ['Đã bỏ qua', 'default'] }
@@ -84,7 +85,7 @@ function PaymentLog() {
   const columns: ListColumn<any>[] = [
     { key: 'paid_at', title: 'Thời gian', dataIndex: 'paid_at', width: 150, sortable: true, render: (v) => dt(v) },
     { key: 'order_code', title: 'Đơn', dataIndex: 'order_code', width: 160, render: (v, r: any) => <><Link to={`/orders?open=${r.order_id}`}>{v}</Link><div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.full_name}</div></> },
-    { key: 'method', title: 'Khoản', dataIndex: 'method', width: 160, render: (v, r: any) => <>{r.kind === 'refund' && <Tag color="red">Hoàn</Tag>}{METHOD_LABEL[v] ?? v}</> },
+    { key: 'method', title: 'Khoản', dataIndex: 'method', width: 160, render: (v, r: any) => <>{r.kind === 'refund' && <Tag color="red">Hoàn</Tag>}{v === 'vnpay' ? <BrandLabel id="vnpay">{METHOD_LABEL[v]}</BrandLabel> : METHOD_LABEL[v] ?? v}</> },
     { key: 'note', title: 'Ghi chú', dataIndex: 'note', ellipsis: true, render: (v, r: any) => <>{v}{r.recorded_by_name && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.recorded_by_name}</div>}</> },
     { key: 'amount_vnd', title: 'Số tiền', dataIndex: 'amount_vnd', width: 140, align: 'right', sortable: true, render: (v, r: any) => r.kind === 'refund' ? `−${vnd(v)}` : vnd(v) },
   ]

@@ -4,6 +4,7 @@ import { PrinterOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
+import { BrandLabel } from '../../components/BrandLogo'
 import { dt, num, numInputProps, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, StatusTag, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { OrderInvoiceBlock } from '../invoices/InvoiceDrawer'
@@ -97,7 +98,7 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
         </Space>}
         <Descriptions size="small" column={2} bordered items={[
           { key: 'c', label: 'Khách hàng', children: <Link to={`/contacts/${o.contact?.id}`}>{o.contact?.full_name}</Link> },
-          { key: 'src', label: 'Nguồn', children: <>{ORDER_SOURCE[o.source] ?? o.source}{o.quote && <> · <Link to={`/sales/quotes?open=${o.quote.id}`}>{o.quote.code}</Link></>}{o.deal && <> · {o.deal.title}</>}</> },
+          { key: 'src', label: 'Nguồn', children: <>{['shopee', 'tiktok_shop'].includes(o.source) ? <BrandLabel id={o.source}>{ORDER_SOURCE[o.source]}</BrandLabel> : ORDER_SOURCE[o.source] ?? o.source}{o.quote && <> · <Link to={`/sales/quotes?open=${o.quote.id}`}>{o.quote.code}</Link></>}{o.deal && <> · {o.deal.title}</>}</> },
           { key: 'r', label: 'Người nhận', children: [o.recipient_name, o.recipient_phone].filter(Boolean).join(' · ') || '—' },
           { key: 'cod', label: 'Thu hộ (COD)', children: o.cod ? 'Có' : 'Không' },
           { key: 'a', label: 'Địa chỉ giao', span: 2, children: o.ship_address || '—' },
@@ -124,7 +125,7 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
           <Typography.Title level={5} style={{ marginTop: 16 }}>Thanh toán</Typography.Title>
           <Table size="small" rowKey="id" pagination={false} dataSource={o.payments} className="order-payments" columns={[
             { title: 'Thời gian', dataIndex: 'paid_at', width: 140, render: (v) => dt(v) },
-            { title: 'Khoản', dataIndex: 'method', width: 150, render: (v, p: any) => <>{p.kind === 'refund' ? <Tag color="red">Hoàn</Tag> : null}{METHOD_LABEL[v] ?? v}{p.provider !== 'manual' && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.provider}</div>}</> },
+            { title: 'Khoản', dataIndex: 'method', width: 150, render: (v, p: any) => <>{p.kind === 'refund' ? <Tag color="red">Hoàn</Tag> : null}{METHOD_LABEL[v] ?? v}{p.provider !== 'manual' && <div style={{ fontSize: 12, color: 'var(--muted)' }}><BrandLabel id={p.provider} size={13} gap={4}>{p.provider}</BrandLabel></div>}</> },
             { title: 'Ghi chú', dataIndex: 'note', ellipsis: true, render: (v, p: any) => <>{v}{p.recorded_by_name && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.recorded_by_name}</div>}</> },
             { title: 'Số tiền', dataIndex: 'amount_vnd', width: 130, align: 'right', render: (v, p: any) => p.kind === 'refund' ? `−${vnd(v)}` : vnd(v) },
           ]} />

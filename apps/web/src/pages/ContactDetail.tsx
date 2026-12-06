@@ -11,6 +11,7 @@ import { Attachments } from '../data/Attachments'
 import { ACTION_LABEL, actorLabel, AuditDrawer, changeSummary } from '../data/audit'
 import { customFromForm, customToForm, customValue, useCustomFields } from '../data/customFields'
 import { useCrumbTail } from '../crumb'
+import { BrandLogo } from '../components/BrandLogo'
 import { CHANNEL_LABEL, d, dt, ORDER_STATUS, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
 import { message } from '../feedback'
@@ -71,7 +72,7 @@ export default function ContactDetail() {
             ]} />
           </Card>
           <Card size="small" title="Định danh kênh" style={{ marginTop: 16 }}>
-            {data.identities.length ? data.identities.map((i: any) => <div key={i.kind + i.value} style={{ marginBottom: 4 }}><Tag color="blue">{CHANNEL_LABEL[i.kind] ?? i.kind}</Tag>{i.value}</div>) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+            {data.identities.length ? data.identities.map((i: any) => <div key={i.kind + i.value} style={{ marginBottom: 4 }}><Tag icon={<BrandLogo id={i.kind} size={13} />}>{CHANNEL_LABEL[i.kind] ?? i.kind}</Tag>{i.value}</div>) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
           </Card>
         </Col>
         <Col xs={24} lg={15}>

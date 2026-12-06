@@ -3,6 +3,7 @@ import { CopyOutlined, DeleteOutlined, MinusCircleOutlined, PlusOutlined } from 
 import dayjs from 'dayjs'
 import { message } from '../feedback'
 import { NODE_COLOR, OPS_BY_TYPE, opLabel, PURPOSE, WEEKDAY_OPTIONS, type Catalog, type Issue, type WfNode } from './model'
+import { BrandLabel } from '../components/BrandLogo'
 
 export type Pickers = {
   users: { id: string; full_name: string; role: string; team_id: string | null }[]
@@ -29,7 +30,8 @@ type Props = {
 
 const userOpts = (p?: Pickers) => (p?.users ?? []).map((u) => ({ value: u.id, label: u.full_name }))
 const roleOpts = (p?: Pickers) => (p?.roles ?? []).map((r) => ({ value: r.key, label: r.name }))
-const CHANNELS = [{ value: 'zalo', label: 'Zalo OA' }, { value: 'messenger', label: 'Messenger' }, { value: 'instagram', label: 'Instagram' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'telegram', label: 'Telegram' }, { value: 'webchat', label: 'Web chat' }]
+const CHANNELS = ([['zalo', 'Zalo OA'], ['messenger', 'Messenger'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp'], ['telegram', 'Telegram'], ['webchat', 'Web chat']] as const)
+  .map(([value, label]) => ({ value, label: <BrandLabel id={value} size={14}>{label}</BrandLabel> }))
 
 /** Chọn người nhận: người phụ trách khách, một người cụ thể, hoặc cả vai trò. */
 function RecipientPicker({ value, onChange, pickers, disabled }: { value: any; onChange: (v: any) => void; pickers?: Pickers; disabled?: boolean }) {
