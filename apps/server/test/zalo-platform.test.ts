@@ -45,7 +45,7 @@ describe.skipIf(!url)('Zalo App VNPT và hai tenant', () => {
       message: { msg_id: msgId, text: 'Xin chào' }, timestamp };
     const raw = JSON.stringify(body);
     const request = { body, headers: { 'x-zevent-signature': 'mac=' + zaloSignature(issuer, raw, timestamp, key) }, rawBody: Buffer.from(raw) };
-    return controller.receiveZaloPlatform(request as Parameters<IngestController['receiveZaloPlatform']>[0]);
+    return controller.receiveZaloPlatform(request);
   }
 
   it('định tuyến hai OA, chống nhận trùng, ngắt một OA vẫn nhận được OA còn lại', async () => {

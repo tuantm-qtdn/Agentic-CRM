@@ -13,7 +13,7 @@ CREATE POLICY tenant_isolation ON zalo_platform_routes TO crm_app
 REVOKE ALL ON zalo_platform_routes FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON zalo_platform_routes TO crm_app;
 
-DO $ BEGIN
+DO $$ BEGIN
   EXECUTE format('CREATE POLICY system_access ON zalo_platform_routes TO %I USING (true) WITH CHECK (true)', current_user);
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
     REVOKE ALL ON zalo_platform_routes FROM anon;

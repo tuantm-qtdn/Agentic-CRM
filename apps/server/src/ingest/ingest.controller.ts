@@ -30,7 +30,7 @@ export class IngestController {
   verifyZaloPlatform() { return { ok: true }; }
 
   @Public() @Post('zalo-oa') @HttpCode(200)
-  async receiveZaloPlatform(@Req() req: Request & { rawBody?: Buffer }) {
+  async receiveZaloPlatform(@Req() req: Pick<Request, 'body' | 'headers'> & { rawBody?: Buffer }) {
     const ctx = zaloPlatformContext('');
     if (!ctx) throw new NotFoundException();
     const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
