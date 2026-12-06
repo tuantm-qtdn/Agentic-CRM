@@ -50,3 +50,40 @@ test('Giao diện tùy chỉnh: đổi màu nền menu, chữ menu tự đủ t�
   await expect(modal).toHaveCount(0);
   await expect.poll(bg).toBe('rgb(255, 255, 255)');
 });
+
+test('menu và bảng Lead giữ bố cục khi đổi kích thước cửa sổ', async ({ page, request, consoleErrors: _ }) => {
+  await loginPage(page, await tokenFor(request));
+  await page.goto('/sales/leads');
+  const sidebar = page.locator('.sidebar');
+  const main = page.locator('main');
+  const sales = sidebar.getByRole('menuitem', { name: 'Bán hàng', exact: true });
+  const panel = page.getByRole('complementary', { name: 'Bán hàng', exact: true });
+  const title = main.getByRole('heading', { name: 'Lead', exact: true });
+
+  await expect(title).toBeVisible();
+  await sales.click();
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => {
+    const menuBox = await panel.boundingBox();
+    const contentBox = await main.boundingBox();
+    return !!menuBox && !!contentBox && menuBox.x + menuBox.width <= contentBox.x;
+  }).toBe(true);
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(sidebar).toBeHidden();
+  await expect(title).toBeInViewport();
+  await page.getByRole('button', { name: 'Mở menu' }).click();
+  await expect(sidebar.locator('.sb-foot')).toBeVisible();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(sales).toBeVisible();
+  await expect(panel).toBeHidden();
+  await expect(main.getByRole('columnheader', { name: 'Khách hàng' })).toHaveCSS('white-space', 'nowrap');
+  await expect(main.getByRole('columnheader', { name: 'Nhu cầu' })).toHaveCSS('white-space', 'nowrap');
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(sidebar).toBeHidden();
+  await expect(page.locator('.profile .av')).toBeInViewport({ ratio: 1 });
+  const table = main.locator('.list-table-scroll .ant-table-content');
+  await expect.poll(() => table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+});

@@ -222,8 +222,8 @@ export default function Inbox() {
       <PageTitle title="Hộp thư hợp nhất" sub="Zalo OA, Facebook, Instagram, WhatsApp, Telegram, web chat trong một màn hình"
         extra={<Space wrap>
           {reply && <PresenceToggle />}
-          {reply && !narrow && <Space.Compact style={{ width: 420 }}>
-            <Input value={sim} onChange={(e) => setSim(e.target.value)} prefix={<ExperimentOutlined style={{ color: 'var(--muted)' }} />} aria-label="Tin giả lập" />
+          {reply && !narrow && <Space.Compact className="inbox-simulate">
+            <Input value={sim} title={sim} onChange={(e) => setSim(e.target.value)} prefix={<ExperimentOutlined style={{ color: 'var(--muted)' }} />} aria-label="Tin giả lập" />
             <Button onClick={async () => { const r = await act(api.post('/dev/simulate-inbound', { text: sim, displayName: 'Khách demo' })); if (r?.conversationId) setSel(r.conversationId) }}>Giả lập khách nhắn</Button>
           </Space.Compact>}
           {can(me, 'report:read') && <Link to="/inbox/report"><Button icon={<BarChartOutlined />}>Báo cáo</Button></Link>}

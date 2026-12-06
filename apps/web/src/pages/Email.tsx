@@ -48,18 +48,18 @@ function EmailLog({ switcher }: { switcher: React.ReactNode }) {
   ]
   return <>
     <ListPage<Email> title="Email" sub={s ? `Gửi qua: ${s.adapterName}${s.from ? ` · từ ${s.from}` : ''}` : undefined} gridKey="emails" list={list} columns={columns}
-      searchPlaceholder="Tìm theo email, tên khách, tiêu đề" onRowClick={(m) => setOpen(m.id)}
+      toolbarBelowTitle searchWidth={230} searchPlaceholder="Tìm theo email, tên khách, tiêu đề" onRowClick={(m) => setOpen(m.id)}
       actions={<>
         {can(me, 'integration:configure') && <Button onClick={() => setChecking(true)}>Kiểm tra tên miền gửi</Button>}
         {can(me, 'integration:configure') && <Link to="/integrations"><Button icon={<SettingOutlined />}>Nối dịch vụ email</Button></Link>}
       </>}
       filters={<>
         {switcher}
-        <Select style={{ width: 150 }} allowClear placeholder="Trạng thái" value={p.status} onChange={(v) => list.set({ status: v })}
+        <Select style={{ width: 114 }} allowClear placeholder="Trạng thái" value={p.status} onChange={(v) => list.set({ status: v })}
           options={Object.entries(EMAIL_STATUS).map(([value, [label]]) => ({ value, label }))} />
-        <Select style={{ width: 120 }} allowClear placeholder="Loại" value={p.purpose} onChange={(v) => list.set({ purpose: v })}
+        <Select style={{ width: 92 }} allowClear placeholder="Loại" value={p.purpose} onChange={(v) => list.set({ purpose: v })}
           options={Object.entries(EMAIL_PURPOSE).map(([value, [label]]) => ({ value, label }))} />
-        <Select style={{ width: 120 }} allowClear placeholder="Đã mở?" value={p.opened} onChange={(v) => list.set({ opened: v })}
+        <Select style={{ width: 106 }} allowClear placeholder="Đã mở?" value={p.opened} onChange={(v) => list.set({ opened: v })}
           options={[{ value: 'true', label: 'Đã mở' }, { value: 'false', label: 'Chưa mở' }]} />
       </>}
       above={<>

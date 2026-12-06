@@ -40,15 +40,19 @@ function RunWorkflowButton({ contactId, onDone }: { contactId: string; onDone: (
 
 /** Hồ sơ 360°: định danh đa kênh, đồng ý nhận tin, dòng thời gian (tin nhắn, đơn, cuộc gọi, thanh toán...). */
 export default function ContactDetail() {
-  const { id } = useParams()
+  const { id } = useParams<'id'>()
+  return id ? <ContactProfile key={id} id={id} /> : <Alert type="error" showIcon title="Thiếu mã khách hàng" />
+}
+
+function ContactProfile({ id }: { id: string }) {
   const { me } = useAuth()
-  const { data, error, loading, reload } = useLoad<any>(`/contacts/${id}`)
+  const { data, error, loading, reload } = useLoad<any>(`/contacts/${id}`, undefined, 15_000)
   const [edit, setEdit] = useState(false)
   const defs = useCustomFields('contact')
   const nav = useNavigate()
   // Hồ sơ đã gộp: chuyển sang hồ sơ giữ lại (link cũ vẫn dùng được)
   useEffect(() => { if (data?.mergedInto) nav(`/contacts/${data.mergedInto}`, { replace: true }) }, [data?.mergedInto]) // eslint-disable-line react-hooks/exhaustive-deps
-  useCrumbTail(data?.full_name)
+  useCrumbTail(data?.full_name ?? 'Chi tiết khách hàng')
   const [dsr, setDsr] = useState(false)
   const anonymized = !!data?.anonymized_at
   const overview = data && !data.mergedInto && (
@@ -89,24 +93,26 @@ export default function ContactDetail() {
   )
   return (
     <>
-      <DetailPage title={data?.full_name} sub={data?.summary} loading={loading} error={error}
+      <DetailPage title={data?.full_name} sub={data?.summary} loading={loading || !!data?.mergedInto}
+        error={error ?? (!loading && !data?.full_name && !data?.mergedInto ? 'Không tải được hồ sơ khách hàng.' : undefined)}
+        onRetry={() => { void reload() }}
         actions={data && !anonymized && <Space>
-          {data.phone && <CallButton contactId={id!} />}
-          {data.phone && <SmsButton contactId={id!} onSent={reload} />}
-          {data.email && <EmailButton contactId={id!} onSent={reload} />}
-          {can(me, 'workflow:run') && <RunWorkflowButton contactId={id!} onDone={reload} />}
+          {data.phone && <CallButton contactId={id} />}
+          {data.phone && <SmsButton contactId={id} onSent={reload} />}
+          {data.email && <EmailButton contactId={id} onSent={reload} />}
+          {can(me, 'workflow:run') && <RunWorkflowButton contactId={id} onDone={reload} />}
           {can(me, 'privacy:handle') && <Button icon={<SafetyOutlined />} onClick={() => setDsr(true)}>Yêu cầu của khách</Button>}
           {can(me, 'contact:write') && <Button icon={<EditOutlined />} onClick={() => setEdit(true)}>Sửa</Button>}
         </Space>}
         tabs={[
           { key: 'overview', label: 'Tổng quan', children: overview },
-          { key: 'consents', label: 'Đồng ý nhận tin', children: <ConsentPanel contactId={id!} canWrite={can(me, 'contact:write') && !anonymized} onChanged={reload} /> },
-          { key: 'orders', label: 'Đơn hàng', children: <ContactOrders contactId={id!} /> },
-          ...(can(me, 'conversation:read') ? [{ key: 'calls', label: 'Cuộc gọi', children: <ContactCalls contactId={id!} /> }, { key: 'sms', label: 'SMS', children: <ContactSms contactId={id!} /> }, { key: 'emails', label: 'Email', children: <ContactEmails contactId={id!} /> }] : []),
-          ...(can(me, 'task:read') ? [{ key: 'tasks', label: 'Việc', children: <ContactTasks contactId={id!} /> }, { key: 'appointments', label: 'Lịch hẹn', children: <ContactAppointments contactId={id!} /> }] : []),
-          { key: 'files', label: 'Tệp đính kèm', children: <Attachments entity="contact" entityId={id!} canWrite={can(me, 'contact:write')} /> },
-          { key: 'history', label: 'Lịch sử thay đổi', children: <ContactHistory contactId={id!} /> },
-          { key: 'merges', label: 'Gộp hồ sơ', children: <ContactMerges contactId={id!} onUndone={reload} /> },
+          { key: 'consents', label: 'Đồng ý nhận tin', children: <ConsentPanel contactId={id} canWrite={can(me, 'contact:write') && !anonymized} onChanged={reload} /> },
+          { key: 'orders', label: 'Đơn hàng', children: <ContactOrders contactId={id} /> },
+          ...(can(me, 'conversation:read') ? [{ key: 'calls', label: 'Cuộc gọi', children: <ContactCalls contactId={id} /> }, { key: 'sms', label: 'SMS', children: <ContactSms contactId={id} /> }, { key: 'emails', label: 'Email', children: <ContactEmails contactId={id} /> }] : []),
+          ...(can(me, 'task:read') ? [{ key: 'tasks', label: 'Việc', children: <ContactTasks contactId={id} /> }, { key: 'appointments', label: 'Lịch hẹn', children: <ContactAppointments contactId={id} /> }] : []),
+          { key: 'files', label: 'Tệp đính kèm', children: <Attachments entity="contact" entityId={id} canWrite={can(me, 'contact:write')} /> },
+          { key: 'history', label: 'Lịch sử thay đổi', children: <ContactHistory contactId={id} /> },
+          { key: 'merges', label: 'Gộp hồ sơ', children: <ContactMerges contactId={id} onUndone={reload} /> },
         ]} />
       {can(me, 'privacy:handle') && <DsrCreateDrawer open={dsr} contactId={id} onClose={() => setDsr(false)} onDone={() => void reload()} />}
       {data && (

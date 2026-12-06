@@ -81,7 +81,13 @@ export class SalesController extends TenantController {
   // ---- Pipeline (LP-07) ----
   @Get('pipelines') @RequirePermission('deal:read')
   @ApiDoc({ summary: 'Pipeline và giai đoạn (all=true gồm pipeline đã ẩn)' })
-  pipelines(@Auth() p: Principal, @Query('all') all?: string) { return this.tx(p, (tx) => listPipelines(tx, all === 'true')); }
+  pipelines(@Auth() p: Principal, @Query('all') all?: string) {
+    return this.tx(p, async (tx) => {
+      const includeInactive = all === 'true';
+      if (!includeInactive && !(await getSalesSettings(tx)).features.deals) return [];
+      return listPipelines(tx, includeInactive);
+    });
+  }
 
   @Post('pipelines') @RequirePermission('settings:manage')
   @ApiDoc({ summary: 'Thêm pipeline (giới hạn theo gói)', body: PipelineInput })

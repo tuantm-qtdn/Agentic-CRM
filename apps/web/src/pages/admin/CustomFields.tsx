@@ -105,7 +105,7 @@ export default function CustomFields() {
 
   return (
     <>
-      <PageTitle title="Trường tùy chỉnh" sub="Thêm ô thông tin riêng cho từng đối tượng; hiện ở form, chi tiết, bảng, bộ lọc, Excel, workflow và mẫu tin nhắn"
+      <PageTitle title="Trường tùy biến" sub="Thêm ô thông tin riêng cho từng đối tượng; hiện ở form, chi tiết, bảng, bộ lọc, Excel, workflow và mẫu tin nhắn"
         extra={<>
           <Tooltip title="Thêm trường, giai đoạn, mẫu còn thiếu từ gói ngành bản mới nhất. Không ghi đè phần đã sửa."><Button icon={<SyncOutlined />} onClick={applyPack}>Cập nhật từ gói ngành</Button></Tooltip>
           <Button onClick={() => setPreview(true)} disabled={!visible.length}>Xem trước form</Button>
