@@ -14,7 +14,13 @@ export interface EffectiveRole { key: string; name: string; description: string 
 
 export async function getRole(tx: Tx, key: string): Promise<EffectiveRole | undefined> {
   const row = await tx.selectFrom('roles').selectAll().where('key', '=', key).executeTakeFirst();
-  if (row) return { key, name: row.name, description: row.description, permissions: row.permissions.filter(isPermission), dataScope: row.data_scope as DataScope, isSystem: isSystemRole(key), customized: true };
+  if (row) {
+    const permissions = row.permissions.filter(isPermission);
+    // P3: vai trò hệ thống có dòng lưu nhưng trùng hệt mặc định (ví dụ đổi phạm vi rồi đổi lại) thì không coi là đã sửa
+    const sameAsDefault = isSystemRole(key) && row.name === SYSTEM_ROLES[key].name && !row.description && row.data_scope === SYSTEM_ROLES[key].dataScope
+      && [...permissions].sort().join() === [...permissionsOf(key)].sort().join();
+    return { key, name: row.name, description: row.description, permissions, dataScope: row.data_scope as DataScope, isSystem: isSystemRole(key), customized: !sameAsDefault };
+  }
   if (isSystemRole(key)) return { key, name: SYSTEM_ROLES[key].name, description: null, permissions: [...permissionsOf(key)], dataScope: SYSTEM_ROLES[key].dataScope, isSystem: true, customized: false };
   return undefined;
 }

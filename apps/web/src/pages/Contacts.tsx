@@ -29,7 +29,7 @@ export default function Contacts() {
     setExporting(false)
   }
   const columns: ListColumn<Row>[] = [
-    { key: 'full_name', title: 'Họ tên', dataIndex: 'full_name', width: 240, sortable: true, render: (v, r) => <><Link to={`/contacts/${r.id}`}>{v}</Link>{r.is_sample && <Tag className="sample-tag" style={{ marginLeft: 6 }}>Mẫu</Tag>}</> },
+    { key: 'full_name', title: 'Họ tên', dataIndex: 'full_name', width: 240, sortable: true, render: (v, r) => <div style={{ minWidth: 220 }} className="contact-name"><Link to={`/contacts/${r.id}`}>{v}</Link>{r.is_sample && <Tag className="sample-tag" style={{ marginLeft: 6 }}>Mẫu</Tag>}</div> },
     { key: 'phone', title: 'Số điện thoại', dataIndex: 'phone', width: 140 },
     { key: 'email', title: 'Email', dataIndex: 'email' },
     { key: 'tags', title: 'Nhãn', dataIndex: 'tags', render: (t: string[]) => t?.map((x) => <Tag key={x}>{x}</Tag>) },
@@ -61,9 +61,18 @@ export default function Contacts() {
 
 /** Các ô nhập hồ sơ khách, dùng chung cho thêm và sửa. Tên trường trùng tên trường API để gắn lỗi từ server. */
 export function ContactFields({ defs }: { defs: CustomFieldDef[] }) {
+  // P2: rời ô SĐT thì kiểm tra ngay SĐT đã thuộc khách người khác phụ trách chưa (không đợi bấm Lưu)
+  const [taken, setTaken] = useState<string | null>(null)
+  const checkPhone = async (phone: string) => {
+    if (phone.replace(/\D/g, '').length < 9) { setTaken(null); return }
+    const r = await api.get<{ taken: boolean; message: string | null }>('/contacts/phone-owner', { params: { phone } }).catch(() => undefined)
+    setTaken(r?.data.taken ? r.data.message : null)
+  }
   return <>
     <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, message: 'Nhập họ tên' }]}><Input autoFocus /></Form.Item>
-    <Form.Item name="phone" label="Số điện thoại"><Input /></Form.Item>
+    <Form.Item name="phone" label="Số điện thoại" validateStatus={taken ? 'warning' : undefined} help={taken ? <span className="contact-phone-taken">{taken}</span> : undefined}>
+      <Input onBlur={(e) => void checkPhone(e.target.value)} onChange={() => taken && setTaken(null)} />
+    </Form.Item>
     <Form.Item name="email" label="Email" rules={[{ type: 'email', message: 'Email không hợp lệ' }]}><Input /></Form.Item>
     <Form.Item name="tags" label="Nhãn"><Select mode="tags" tokenSeparators={[',']} placeholder="Gõ rồi Enter" /></Form.Item>
     <ContactExtraFields />
