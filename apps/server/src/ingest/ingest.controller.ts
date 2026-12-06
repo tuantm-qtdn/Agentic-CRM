@@ -31,9 +31,10 @@ export class IngestController {
 
   @Public() @Post('zalo-oa') @HttpCode(200)
   async receiveZaloPlatform(@Req() req: Pick<Request, 'body' | 'headers'> & { rawBody?: Buffer }) {
+    const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
+    if (isZaloRegistrationProbe(raw)) return { received: 0 };
     const ctx = zaloPlatformContext('');
     if (!ctx) throw new NotFoundException();
-    const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
     const a = this.reg.get<MessagingProvider>('messaging', ZALO_PLATFORM_ADAPTER);
     const body = raw.body as { app_id?: unknown } | null;
     if (body?.app_id !== ctx.settings.appId || !a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook Zalo');
@@ -72,6 +73,7 @@ export class IngestController {
     let adapter: AnyProvider;
     try { adapter = this.reg.get(kind, adapterId); } catch { throw new NotFoundException('Adapter không tồn tại'); }
     const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
+    if (kind === 'messaging' && adapter.id === 'zalo-oa' && isZaloRegistrationProbe(raw)) return { received: 0 };
 
     // M12c: mọi webhook đều ghi nhật ký (kể cả sai chữ ký, lỗi), ghi riêng để lỗi xử lý không cuốn mất dòng nhật ký
     const log = async (result: WebhookResult, e: { event?: string; error?: string; ref?: string }) => {
@@ -238,3 +240,13 @@ async function contextFor(tx: Tx, tenantId: string, kind: string, adapter: strin
 
 const lower = (h: Request['headers']): Record<string, string> =>
   Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v.join(',') : String(v ?? '')]));
+
+// Gói kiểm tra đăng ký của Zalo không mang sự kiện OA. Xác nhận trước khi tra
+// cấu hình vì Zalo chỉ cấp OA Secret Key sau khi webhook được đăng ký.
+function isZaloRegistrationProbe(raw: RawWebhookInput): boolean {
+  if (raw.headers['x-zevent-signature'] !== undefined) return false;
+  const body = raw.body;
+  return body === undefined || (
+    body !== null && typeof body === 'object' && !Array.isArray(body) && !('event_name' in body)
+  );
+}
