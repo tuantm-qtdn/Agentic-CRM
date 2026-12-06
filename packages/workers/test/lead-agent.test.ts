@@ -52,8 +52,10 @@ describe.skipIf(!url)('A2 chấm điểm lead qua gateway (cần TEST_DATABASE_U
     expect(after.score).toBe((lead.score as number) + 20);
     expect(after.status).toBe(lead.status);
     expect(after.owner_id).toBe(lead.owner_id);
+    // Worker của file test khác (flow.test) chạy song song có thể tạo thêm một lần chạy cho cùng cửa hàng (sự kiện phát sau khi bật agent):
+    // chỉ kiểm lần chạy của lời gọi trực tiếp ở trên có mặt, đã xong, đúng kết quả
     const runs = await run((tx) => tx.selectFrom('agent_runs').select(['status', 'output']).where('agent_key', '=', 'lead_nurture').execute());
-    expect(runs).toEqual([{ status: 'completed', output: { delta: 20, reason: after.ai_score_reason } }]);
+    expect(runs).toContainEqual({ status: 'completed', output: { delta: 20, reason: after.ai_score_reason } });
 
     // Cùng sự kiện lần hai: bỏ qua (idempotent); tin mới ngay sau đó: chưa chấm lại (cách 10 phút)
     await handleLeadScoringEvent(deps(), createEvent({ type: Topics.MessageReceived, tenantId, data: { contactId, conversationId, messageId: lead.id, channel: 'zalo', text: 'ok' } }));
