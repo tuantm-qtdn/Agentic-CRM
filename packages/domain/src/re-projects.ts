@@ -200,6 +200,50 @@ export async function deleteBlock(tx: Tx, tenantId: string, projectId: string, i
   return { ok: true };
 }
 
+// ---------- Gắn hàng loạt căn có sẵn vào dự án (L8: cửa hàng cũ lên gói v3) ----------
+
+export const AssignUnitsInput = z.object({
+  productIds: z.array(z.string().uuid()).min(1, 'Chọn ít nhất một căn').max(2000),
+  blockId: z.string().uuid().nullish(),
+  /** Lấy tầng từ mã căn khi căn chưa có tầng (vd A-1203 → tầng 12) */
+  floorFromSku: z.boolean().optional(),
+});
+
+/** Đoán tầng từ phần đuôi mã căn: 4 chữ số → 2 số đầu, 3 chữ số → số đầu ("1203" → "12", "905" → "9"). */
+export function floorFromSku(sku: string): string | null {
+  const tail = sku.split(/[-_/\s.]/).pop() ?? sku;
+  const m = tail.match(/^(\d{3,4})[A-Za-z]?$/);
+  if (!m) return null;
+  const d = m[1]!;
+  return String(Number(d.slice(0, d.length - 2)));
+}
+
+/** Căn (hàng theo dõi tồn) chưa thuộc dự án nào, để chọn gắn vào dự án */
+export async function listUnassignedUnits(tx: Tx) {
+  return tx.selectFrom('products').select(['id', 'sku', 'name', 'floor', 'price_vnd'])
+    .where('project_id', 'is', null).where('track_stock', '=', true).where('active', '=', true).orderBy('sku').limit(2000).execute()
+    .then((r) => r.map((x) => ({ ...x, price_vnd: Number(x.price_vnd) })));
+}
+
+export async function assignUnitsToProject(tx: Tx, tenantId: string, projectId: string, raw: unknown, actor: Actor) {
+  const v = AssignUnitsInput.parse(raw);
+  const project = await tx.selectFrom('re_projects').select(['id', 'name']).where('id', '=', projectId).executeTakeFirst();
+  if (!project) throw notFound('dự án');
+  if (v.blockId && !(await tx.selectFrom('re_blocks').select('id').where('id', '=', v.blockId).where('project_id', '=', projectId).executeTakeFirst())) throw notFound('block');
+  const rows = await tx.selectFrom('products').select(['id', 'sku', 'floor', 'project_id']).where('id', 'in', v.productIds).forUpdate().execute();
+  if (rows.length !== new Set(v.productIds).size) throw notFound('căn');
+  const other = rows.find((r) => r.project_id && r.project_id !== projectId);
+  if (other) throw new DomainError('conflict', `Căn ${other.sku} đang thuộc dự án khác`);
+  let floors = 0;
+  for (const r of rows) {
+    const floor = r.floor ?? (v.floorFromSku ? floorFromSku(r.sku) : null);
+    if (floor && !r.floor) floors++;
+    await tx.updateTable('products').set({ project_id: projectId, ...(v.blockId ? { block_id: v.blockId } : {}), floor, updated_at: new Date() }).where('id', '=', r.id).execute();
+  }
+  await audit(tx, tenantId, actor, 'project.assign_units', 're_projects', projectId, null, { count: rows.length, blockId: v.blockId ?? null });
+  return { assigned: rows.length, floorsSet: floors };
+}
+
 // ---------- Trạng thái căn cấu hình được ----------
 
 export async function listUnitStatuses(tx: Tx) {
@@ -276,8 +320,14 @@ export function unitStack(sku: string, floor: string | null): string {
   const tail = sku.split(/[-_/\s]/).pop() ?? sku;
   if (floor) {
     const digits = floor.match(/\d+/)?.[0];
-    for (const f of [floor, digits, digits?.padStart(2, '0')].filter(Boolean) as string[]) {
-      const i = tail.toUpperCase().lastIndexOf(f.toUpperCase());
+    const cands = [...new Set([floor, digits, digits?.padStart(2, '0')].filter(Boolean) as string[])].sort((a, b) => b.length - a.length);
+    const up = tail.toUpperCase();
+    // Ưu tiên số tầng ở đầu phần đuôi mã (0303 → tầng 03, trục 03); chỉ khi không khớp đầu mới tìm từ cuối.
+    for (const f of cands) {
+      if (up.startsWith(f.toUpperCase()) && f.length < tail.length) return tail.slice(f.length).replace(/^[.\-_]/, '') || tail;
+    }
+    for (const f of cands) {
+      const i = up.lastIndexOf(f.toUpperCase());
       if (i >= 0 && i + f.length < tail.length) return tail.slice(i + f.length).replace(/^[.\-_]/, '') || tail;
     }
   }
@@ -414,16 +464,49 @@ export async function getPriceVersion(tx: Tx, projectId: string, id: string) {
 // ---------- Nhập bảng hàng từ Excel của chủ đầu tư ----------
 
 /** Cột hệ thống của bảng hàng và các tên cột hay gặp trong file chủ đầu tư (so không dấu, không phân biệt hoa thường) */
+/** Tên cột chủ đầu tư hay dùng cho các trường căn chuẩn của gói BĐS (chỉ dùng khi cửa hàng có trường đó) */
+const BOARD_FIELD_SYNONYMS: Record<string, string[]> = {
+  dt_thong_thuy: ['dt tt', 'dttt', 'dt thong thuy', 'dien tich thong thuy', 'dien tich tt', 'dt su dung', 'dien tich su dung', 'dt thong thuy m2', 'dien tich thong thuy m2'],
+  dt_tim_tuong: ['dt tim tuong', 'dien tich tim tuong', 'dt tim', 'dt xd', 'dt tim tuong m2', 'dien tich tim tuong m2'],
+  huong_ban_cong: ['huong bc', 'huong ban cong', 'hbc', 'huong', 'huong view'],
+  huong_cua: ['huong cua', 'huong cua chinh', 'huong cc', 'hc'],
+  loai_can: ['loai can', 'loai can ho', 'loai', 'kieu can'],
+  gia_truoc_vat: ['gia truoc vat', 'gia chua vat', 'gia ban chua vat', 'gia ban truoc vat', 'gia chua gom vat', 'gia ban chua gom vat'],
+  tien_vat: ['vat', 'tien vat', 'thue vat', 'thue gtgt', 'gtgt'],
+  phi_bao_tri: ['phi bao tri', 'kpbt', 'pbt', 'kinh phi bao tri', 'phi bt', '2 pbt'],
+  don_gia_m2: ['don gia', 'don gia m2', 'don gia tt', 'don gia thong thuy', 'gia m2'],
+  so_phong_ngu: ['so pn', 'pn', 'phong ngu', 'so phong ngu', 'so phong'],
+  so_wc: ['wc', 'so wc', 'phong tam', 'so phong tam', 'so vs', 'vs'],
+  view: ['view', 'tam nhin', 'huong nhin'],
+  mat_tien: ['mat tien', 'mt', 'mat tien m'],
+  dt_dat: ['dt dat', 'dien tich dat', 'dien tich lo', 'dt lo'],
+};
+
+/** Khớp tên cột: nguyên văn; bỏ phần trong ngoặc ("Giá bán (gồm VAT)"); bỏ đơn vị ở cuối ("DT TT (m2)", "Giá (VNĐ)") */
+function headerKeys(h: string): string[] {
+  const a = norm(h);
+  const b = norm(h.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));
+  const strip = (x: string) => x.replace(/\b(vnd|vnđ|dong|d|m2|m²|ty|trieu)$/, '').trim();
+  return [...new Set([a, norm(h.replace(/[()[\]]/g, ' ')), b, strip(a), strip(b)].filter(Boolean))];
+}
+
 const BOARD_TARGETS: { key: string; label: string; synonyms: string[] }[] = [
-  { key: 'sku', label: 'Mã căn', synonyms: ['ma can', 'can', 'ma can ho', 'ma lo', 'lo', 'can so', 'so can', 'unit', 'unit code', 'ma sp', 'ma', 'sku'] },
+  { key: 'sku', label: 'Mã căn', synonyms: ['ma can', 'can', 'ma can ho', 'ma lo', 'lo', 'can so', 'so can', 'unit', 'unit code', 'ma sp', 'ma san pham', 'ma can ho', 'ma bds', 'ma', 'sku', 'can ho', 'so can ho', 'ky hieu can', 'ky hieu'] },
   { key: 'block', label: 'Block / phân khu', synonyms: ['block', 'toa', 'thap', 'tower', 'phan khu', 'khu', 'zone', 'toa nha'] },
   { key: 'floor', label: 'Tầng / dãy', synonyms: ['tang', 'floor', 'day', 'tang so'] },
   { key: 'name', label: 'Tên căn', synonyms: ['ten can', 'ten', 'mo ta can'] },
-  { key: 'price', label: 'Tổng giá (₫)', synonyms: ['tong gia', 'gia ban', 'tong gia tri', 'gia', 'tong gia ban', 'gia tong', 'tong gia gom vat', 'tong gia da gom vat kpbt', 'tong gia tri hop dong'] },
+  { key: 'price', label: 'Tổng giá (₫)', synonyms: ['tong gia', 'gia ban', 'tong gia tri', 'gia', 'tong gia ban', 'gia tong', 'tong gia gom vat', 'tong gia da gom vat kpbt', 'tong gia tri hop dong',
+    'gia ban gom vat', 'gia ban bao gom vat', 'gia ban da gom vat', 'tong gia ban gom vat', 'gia ban co vat', 'tong gia tri gom vat', 'gia tri hop dong', 'tong tien', 'thanh tien'] },
   { key: 'status', label: 'Trạng thái', synonyms: ['trang thai', 'tinh trang', 'status'] },
 ];
 
-export interface BoardImportRow { row: number; action: 'create' | 'update' | 'error'; sku?: string; message?: string; price?: { from: number | null; to: number; kept?: string } }
+export interface BoardImportRow {
+  row: number; action: 'create' | 'update' | 'error'; sku?: string; message?: string; price?: { from: number | null; to: number; kept?: string };
+  /** Thay đổi ngoài giá của căn đã có (tầng, block, tên), để xem trước */
+  changes?: string[];
+  /** Ghi chú cho dòng vẫn nhập được (vd bỏ qua cột trạng thái) */
+  note?: string;
+}
 export interface BoardImportResult {
   dryRun: boolean; headerRow: number; total: number; created: number; updated: number; errors: number;
   columns: { index: number; header: string; target: string | null }[];
@@ -463,19 +546,21 @@ export async function importBoard(tx: Tx, tenantId: string, projectId: string, f
   const auto = new Map<string, string>();
   for (const t of BOARD_TARGETS) for (const s of [norm(t.label), ...t.synonyms]) if (!auto.has(s)) auto.set(s, t.key);
   for (const d of defs) { auto.set(norm(d.label), `custom.${d.key}`); auto.set(norm(d.key.replace(/_/g, ' ')), `custom.${d.key}`); }
+  for (const d of defs) for (const syn of BOARD_FIELD_SYNONYMS[d.key] ?? []) if (!auto.has(syn)) auto.set(syn, `custom.${d.key}`);
+  const autoTarget = (h: string) => { for (const k of headerKeys(h)) { const t = auto.get(k); if (t) return t; } return undefined; };
   const header = (r: number) => { const out: { index: number; header: string }[] = []; ws.getRow(r).eachCell((c, i) => { const h = String(cellValue(c.value) ?? '').trim(); if (h) out.push({ index: i, header: h }); }); return out; };
   // File chủ đầu tư hay có dòng tiêu đề lớn phía trên: lấy dòng có nhiều cột khớp nhất trong 10 dòng đầu
   let headerRow = opts.headerRow ?? 1;
   if (!opts.headerRow) {
     let best = -1;
     for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
-      const hit = header(r).filter((h) => auto.has(norm(h.header))).length;
+      const hit = header(r).filter((h) => autoTarget(h.header)).length;
       if (hit > best) { best = hit; headerRow = r; }
     }
   }
   const columns = header(headerRow).map((h) => {
     const m = opts.mapping?.[String(h.index)];
-    const target = m !== undefined ? (m && targets.some((t) => t.key === m) ? m : null) : auto.get(norm(h.header)) ?? null;
+    const target = m !== undefined ? (m && targets.some((t) => t.key === m) ? m : null) : autoTarget(h.header) ?? null;
     return { ...h, target };
   });
   // Một cột hệ thống chỉ khớp một lần (lấy cột đầu tiên)
@@ -488,7 +573,8 @@ export async function importBoard(tx: Tx, tenantId: string, projectId: string, f
   }
 
   const blocks = new Map((await tx.selectFrom('re_blocks').select(['id', 'name']).where('project_id', '=', projectId).execute()).map((b) => [norm(b.name), b.id as string]));
-  const existing = new Map((await tx.selectFrom('products').select(['id', 'sku', 'project_id', 'price_vnd']).execute()).map((p) => [p.sku.toLowerCase(), p]));
+  const existing = new Map((await tx.selectFrom('products').select(['id', 'sku', 'name', 'project_id', 'price_vnd', 'floor', 'block_id']).execute()).map((p) => [p.sku.toLowerCase(), p as typeof p & { block_id: string | null }]));
+  const blockNames = new Map((await tx.selectFrom('re_blocks').select(['id', 'name']).where('project_id', '=', projectId).execute()).map((b) => [b.id as string, b.name]));
   const states = await unitStates(tx, [...existing.values()].filter((p) => p.project_id === projectId).map((p) => p.id));
   const statuses = (await getCommerceSettings(tx)).unitStatuses;
   const users = await tx.selectFrom('users').select(['id', 'email', 'full_name']).execute();
@@ -545,18 +631,30 @@ export async function importBoard(tx: Tx, tenantId: string, projectId: string, f
         price = Math.round(g + (typeof custom.tien_vat === 'number' ? custom.tien_vat : g * 0.1) + (typeof custom.phi_bao_tri === 'number' ? custom.phi_bao_tri : g * 0.02));
       }
       let status: UnitStatusDef | undefined;
+      const notes: string[] = [];
       if (str('status')) {
         status = statuses.find((s) => norm(s.label) === norm(str('status')) || s.key === norm(str('status')).replace(/ /g, '_'));
         if (!status) throw invalid(`Trạng thái "${str('status')}" không có trong cấu hình trạng thái căn (${statuses.map((s) => s.label).join(', ')})`);
         if (!status.phases.includes('open')) {
-          throw invalid(`Trạng thái "${status.label}" tự cập nhật theo giữ chỗ, đơn cọc; khi nhập chỉ dùng: ${statuses.filter((s) => s.phases.includes('open')).map((s) => s.label).join(', ')}. Căn sàn khác đã bán thì ghi "Chủ đầu tư khoá"`);
+          const openLabels = statuses.filter((s) => s.phases.includes('open')).map((s) => s.label).join(', ');
+          const locked = statuses.find((s) => s.key === 'locked' && s.phases.includes('open'));
+          // Căn đã có: bỏ qua cột trạng thái (giữ chỗ, cọc, bán do hệ thống tự cập nhật), vẫn nhập các cột khác
+          if (cur) { notes.push(`Bỏ qua trạng thái "${status.label}": trạng thái này tự cập nhật theo giữ chỗ, đơn cọc`); status = undefined; }
+          else throw invalid(`Căn mới không nhập được trạng thái "${status.label}" (tự cập nhật theo giữ chỗ, đơn cọc). ${locked ? `Căn sàn khác đã bán thì ghi "${locked.label}"` : `Khi nhập chỉ dùng: ${openLabels}`}`);
         }
       }
       const name = str('name') || `${project.name} ${sku}`;
       if (cur) {
         out.action = 'update';
         const phase = states.get(cur.id)?.phase ?? 'open';
-        if (status && phase !== 'open') throw invalid(`Căn ${sku} đang ${UNIT_PHASE_LABEL[phase].toLowerCase()}, không đổi trạng thái bằng tệp nhập`);
+        if (status && phase !== 'open') { notes.push(`Bỏ qua trạng thái "${status.label}": căn đang ${UNIT_PHASE_LABEL[phase].toLowerCase()}`); status = undefined; }
+        const changes: string[] = [];
+        if (floor !== undefined && (cur.floor ?? '') !== floor) changes.push(`Tầng ${cur.floor ?? '(trống)'} → ${floor}`);
+        if (blockName && (blockId === null || (blockId && blockId !== cur.block_id))) changes.push(`Block ${cur.block_id ? blockNames.get(cur.block_id) ?? '?' : '(trống)'} → ${blockName}`);
+        if (str('name') && name !== cur.name) changes.push(`Tên → ${name}`);
+        if (cur.project_id !== projectId) changes.push(`Gắn vào dự án ${project.name}`);
+        if (status) changes.push(`Trạng thái → ${status.label}`);
+        if (changes.length) out.changes = changes;
         const oldPrice = Number(cur.price_vnd);
         const priceChanged = price !== undefined && price !== oldPrice;
         if (priceChanged) {
@@ -585,10 +683,11 @@ export async function importBoard(tx: Tx, tenantId: string, projectId: string, f
             ...(Object.keys(custom).length ? { custom } : {}),
           }, actor, { access: rawOpts.access, branchId: rawOpts.branchId });
           if (status && status.key !== SYSTEM_UNIT_STATUS.open) await tx.updateTable('products').set({ unit_status: status.key }).where('id', '=', p.id).execute();
-          existing.set(sku.toLowerCase(), { id: p.id, sku, project_id: projectId, price_vnd: price });
+          existing.set(sku.toLowerCase(), { id: p.id, sku, name, project_id: projectId, price_vnd: price, floor: floor ?? null, block_id: blockId ?? null });
         }
         result.created++;
       }
+      if (notes.length) out.note = notes.join('; ');
     } catch (e) {
       if (e instanceof z.ZodError) { out.message = e.issues.map((i) => i.message).join('; '); }
       else if (e instanceof DomainError) out.message = e.message;
@@ -644,7 +743,12 @@ export async function shareUnit(tx: Tx, tenantId: string, productId: string, raw
     .where('products.id', '=', productId).executeTakeFirst();
   if (!p) throw notFound('căn');
   const info = (await unitStates(tx, [productId], opts.access)).get(productId);
-  if (info && !(info.phase === 'open' && info.status.sellable)) throw invalid(`Căn ${p.sku} đang "${info.status.label}", không gửi chào khách được`);
+  if (info && !(info.phase === 'open' && info.status.sellable)) {
+    // Căn đang giữ chỗ (kể cả Booking) vẫn gửi được cho chính khách đang giữ
+    const ownHold = info.phase === 'held' && contactId
+      && await tx.selectFrom('unit_holds').select('id').where('product_id', '=', productId).where('contact_id', '=', contactId).where('status', '=', 'active').executeTakeFirst();
+    if (!ownHold) throw invalid(`Căn ${p.sku} đang "${info.status.label}", chỉ gửi được cho khách đang giữ căn này`);
+  }
   const c = ((await customRedactor(tx, 'product', undefined))({ custom: p.custom }) as { custom: Record<string, unknown> }).custom ?? {};
   const fmt = (n: unknown) => (typeof n === 'number' ? new Intl.NumberFormat('vi-VN').format(n) : null);
   const ty = (n: number) => `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(n / 1_000_000_000)} tỷ`;

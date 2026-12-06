@@ -22,6 +22,9 @@ describe('BĐS 2: trục căn và gói ngành (không cần DB)', () => {
   it('tách trục căn từ mã căn theo tầng', () => {
     expect(unitStack('SG-A-1203', '12')).toBe('03');
     expect(unitStack('A-12.05', '12')).toBe('05');
+    expect(unitStack('RP-R1-0303', '3')).toBe('03');
+    expect(unitStack('SG-C-0101', '1')).toBe('01');
+    expect(unitStack('T1-1212', '12')).toBe('12');
     expect(unitStack('RP-R1-0904', '9')).toBe('04');
     expect(unitStack('LK-15', null)).toBe('15');
   });
