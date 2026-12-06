@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { audit } from './audit';
 import { addTimeline } from './contacts';
 import { requestReply } from './conversations';
+import { assertStageFields, checkCustomFilter, customRedactor, customWhere, CustomFilter, resolveCustom, trustedWrite } from './custom-fields';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { paginate, type ListQuery, type Page } from './list';
@@ -118,6 +119,7 @@ export const TicketInput = z.object({
   assigneeId: z.string().uuid().nullish(),
   channel: z.enum(TICKET_CHANNELS).default('manual'),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 export type TicketInput = z.input<typeof TicketInput>;
 
@@ -172,12 +174,13 @@ export async function createTicket(tx: Tx, tenantId: string, raw: unknown, actor
     // Người phụ trách cũ đã nghỉ: để trống cho quản lý giao (người được chọn tay thì báo lỗi)
     try { assigneeId = await activeUser(tx, assigneeId); } catch (e) { if (b.assigneeId) throw e; assigneeId = null; }
   }
+  const custom = await resolveCustom(tx, 'ticket', b.custom, {}, { creating: true, checkRequired: !!opts.access && actor.type === 'user', access: opts.access, trusted: trustedWrite(actor, opts.access) });
   const id = newId();
   const code = orderCode(now, 'TK');
   await tx.insertInto('tickets').values({
     tenant_id: tenantId, id, code, subject: b.subject, description: b.description ?? null, kind, priority, category: b.category ?? triage?.category ?? null,
     status: 'new', channel: b.channel, contact_id: contact.id, order_id: b.orderId ?? null, conversation_id: b.conversationId ?? null, assignee_id: assigneeId,
-    ...(await slaDues(tx, now, priority)), triage: triage ? json(triage) : null, tags: b.tags,
+    ...(await slaDues(tx, now, priority)), triage: triage ? json(triage) : null, tags: b.tags, custom: json(custom),
     created_by_type: actor.type, created_by: actorUser(actor), created_at: now, updated_at: now,
   }).execute();
   await ticketEvent(tx, tenantId, id, 'status', 'Tạo ticket', actor, { to: 'new', triage: triage && !b.kind ? triage.reasons : undefined });
@@ -186,7 +189,7 @@ export async function createTicket(tx: Tx, tenantId: string, raw: unknown, actor
     await notifyUsers(tx, tenantId, [assigneeId], { title: `Ticket mới ${code}: ${b.subject}`, body: `${TICKET_KIND_LABEL[kind]} của ${contact.full_name}`, link: `/tickets?open=${id}` });
   }
   await emit(tx, Topics.TicketCreated, tenantId, actor, { ticketId: id, code, contactId: contact.id, orderId: b.orderId ?? null, kind, priority, assigneeId });
-  return getTicket(tx, id);
+  return getTicket(tx, id, opts.access);
 }
 
 const ticketSelect = (tx: Tx) => tx.selectFrom('tickets')
@@ -211,7 +214,7 @@ export async function getTicket(tx: Tx, id: string, access?: DataAccess) {
   const order = t.order_id
     ? await tx.selectFrom('orders').select(['id', 'code', 'status', 'total_vnd', 'paid_vnd', 'created_at']).where('id', '=', t.order_id).executeTakeFirst() ?? null
     : null;
-  return { ...t, events, order, slaState: slaState(t) };
+  return { ...(await customRedactor(tx, 'ticket', access))(t), events, order, slaState: slaState(t) };
 }
 
 /** Trạng thái SLA để hiển thị: met, breached, at_risk (còn dưới 25% thời gian), ok, none. */
@@ -241,6 +244,8 @@ export const TicketFilter = z.object({
   contactId: z.string().uuid().optional(),
   orderId: z.string().uuid().optional(),
   sla: z.enum(['breached', 'at_risk']).optional(),
+  /** Lọc theo trường tùy chỉnh (JSON) */
+  cf: CustomFilter,
 });
 export type TicketFilter = z.infer<typeof TicketFilter>;
 
@@ -273,10 +278,12 @@ export async function listTickets(tx: Tx, q: ListQuery, f: TicketFilter, access:
     const like = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
     qb = qb.where((eb) => eb.or([eb('tickets.code', 'ilike', like), eb('tickets.subject', 'ilike', like), eb('contacts.full_name', 'ilike', like)]));
   }
+  if (f.cf) qb = qb.where(customWhere('tickets', await checkCustomFilter(tx, 'ticket', f.cf, access)));
+  const redact = await customRedactor(tx, 'ticket', access);
   const page = await paginate<TicketRow>(qb, q, {
     created_at: 'tickets.created_at', updated_at: 'tickets.updated_at', priority: 'tickets.priority', resolve_due: 'tickets.resolve_due', code: 'tickets.code',
   }, { defaultSort: 'created_at:desc', tiebreak: 'tickets.id' });
-  return { ...page, items: page.items.map((t) => ({ ...t, slaState: slaState(t, now) })) };
+  return { ...page, items: page.items.map((t) => ({ ...redact(t), slaState: slaState(t, now) })) };
 }
 
 export async function contactTickets(tx: Tx, contactId: string) {
@@ -294,6 +301,7 @@ export const UpdateTicketInput = z.object({
   category: strOpt(80),
   assigneeId: z.string().uuid().nullish(),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 
 async function lockTicket(tx: Tx, id: string, access?: DataAccess) {
@@ -314,6 +322,11 @@ export async function updateTicket(tx: Tx, tenantId: string, id: string, raw: un
   if (b.kind && b.kind !== t.kind) { set.kind = b.kind; changes.push(`loại: ${TICKET_KIND_LABEL[b.kind]}`); }
   if (b.category !== undefined && (b.category ?? null) !== t.category) { set.category = b.category ?? null; changes.push(`nhóm lỗi: ${b.category ?? 'trống'}`); }
   if (b.tags) set.tags = b.tags;
+  if (b.custom !== undefined) {
+    const custom = await resolveCustom(tx, 'ticket', b.custom, (t.custom ?? {}) as Record<string, unknown>, { access: opts.access, recordId: id, trusted: trustedWrite(actor, opts.access) });
+    await assertStageFields(tx, 'ticket', custom, t.status);
+    if (JSON.stringify(custom) !== JSON.stringify(t.custom ?? {})) { set.custom = json(custom); changes.push('trường tùy chỉnh'); }
+  }
   if (b.priority && b.priority !== t.priority) {
     set.priority = b.priority;
     changes.push(`ưu tiên: ${b.priority}`);
@@ -337,7 +350,7 @@ export async function updateTicket(tx: Tx, tenantId: string, id: string, raw: un
     }
     await emit(tx, Topics.TicketUpdated, tenantId, actor, { ticketId: id, change: 'assigned', assigneeId: b.assigneeId ?? null });
   }
-  return getTicket(tx, id);
+  return getTicket(tx, id, opts.access);
 }
 
 export const TicketCommentInput = z.object({
@@ -360,7 +373,7 @@ export async function addTicketComment(tx: Tx, tenantId: string, id: string, raw
   if (!b.internal && t.status === 'new') set.status = 'open';
   await tx.updateTable('tickets').set(set).where('id', '=', id).execute();
   if (!b.internal) await addTimeline(tx, tenantId, t.contact_id, 'ticket.replied', `Ticket ${t.code}: ${b.body}`.slice(0, 500), actor, id);
-  return getTicket(tx, id);
+  return getTicket(tx, id, opts.access);
 }
 
 export const TicketStatusInput = z.object({
@@ -402,16 +415,17 @@ export async function refundTicket(tx: Tx, tenantId: string, id: string, raw: un
   await tx.updateTable('tickets').set({ refund_vnd: total, updated_at: new Date() }).where('id', '=', id).execute();
   await ticketEvent(tx, tenantId, id, 'note', `Đã hoàn ${b.amountVnd.toLocaleString('vi-VN')}đ cho khách${b.note ? `: ${b.note}` : ''}`, actor, { refundVnd: b.amountVnd });
   await emit(tx, Topics.TicketUpdated, tenantId, actor, { ticketId: id, change: 'refund', contactId: t.contact_id, refundVnd: b.amountVnd });
-  return getTicket(tx, id);
+  return getTicket(tx, id, opts.access);
 }
 
 export async function changeTicketStatus(tx: Tx, tenantId: string, id: string, raw: unknown, actor: Actor, opts: { access?: DataAccess; canRefund?: boolean; now?: Date } = {}) {
   const b = TicketStatusInput.parse(raw);
   const now = opts.now ?? new Date();
   const t = await lockTicket(tx, id, opts.access);
-  if (t.status === b.status) return getTicket(tx, id);
+  if (t.status === b.status) return getTicket(tx, id, opts.access);
   if (!ALLOWED[t.status]?.includes(b.status)) throw invalid(`Không chuyển được từ "${STATUS_LABEL[t.status]}" sang "${STATUS_LABEL[b.status]}"`);
   if (b.status === 'closed' && isOpen(t.status)) throw invalid('Đánh dấu đã xử lý trước khi đóng ticket');
+  if (actor.type !== 'system') await assertStageFields(tx, 'ticket', t.custom, b.status);
   const set: Record<string, unknown> = { status: b.status, updated_at: now };
   let refunded: number | null = null;
   if (b.status === 'resolved') {
@@ -434,7 +448,7 @@ export async function changeTicketStatus(tx: Tx, tenantId: string, id: string, r
   if (b.status === 'resolved') await addTimeline(tx, tenantId, t.contact_id, 'ticket.resolved', `Ticket ${t.code} đã xử lý: ${b.resolution}`.slice(0, 500), actor, id);
   if (b.status === 'open' && !isOpen(t.status)) await addTimeline(tx, tenantId, t.contact_id, 'ticket.reopened', `Mở lại ticket ${t.code}`, actor, id);
   await emit(tx, Topics.TicketUpdated, tenantId, actor, { ticketId: id, change: 'status', from: t.status, to: b.status, contactId: t.contact_id, refundVnd: refunded });
-  return getTicket(tx, id);
+  return getTicket(tx, id, opts.access);
 }
 
 /** Lưu gợi ý phân loại của AI vào ticket (không tự đổi loại, ưu tiên: nhân viên bấm áp dụng). */

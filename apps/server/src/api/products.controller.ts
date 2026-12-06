@@ -6,7 +6,7 @@ import {
   importProducts, invalid, listCategories, ListQuery, listProducts, listStockMovements, pickProducts, productCounts, ProductFilter, productImportTemplate,
   ReceiveStockInput, receiveStock, saveCategory, updateCommerceSettings, UpdateProductInput, updateProduct,
 } from '@crm/domain';
-import { actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
+import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
 import { TenantController } from './base.js';
 import { ImportResultSchema, listQueryWith, ProductRow } from './schemas.js';
@@ -23,7 +23,7 @@ export class ProductsController extends TenantController {
   @Get('products') @RequirePermission('order:read')
   @ApiDoc({ summary: 'Danh sách sản phẩm (sắp xếp: name, sku, price_vnd, available, updated_at). status=active|inactive|all; stock=out|low|in; branchId: tồn của một chi nhánh', query: listQueryWith(ProductFilter.shape), response: PageOf(ProductRow) })
   list(@Auth() p: Principal, @Query() query: Record<string, string>) {
-    return this.tx(p, (tx) => listProducts(tx, ListQuery.parse(query), ProductFilter.parse(query), { showCost: hasPermission(p, 'product:manage') }));
+    return this.tx(p, (tx) => listProducts(tx, ListQuery.parse(query), ProductFilter.parse(query), { showCost: hasPermission(p, 'product:manage'), access: accessOf(p) }));
   }
 
   @Get('products/counts') @RequirePermission('order:read')
@@ -41,8 +41,8 @@ export class ProductsController extends TenantController {
 
   @Get('products/import-template.xlsx') @RequirePermission('product:manage')
   @ApiDoc({ summary: 'Tải tệp mẫu nhập sản phẩm' })
-  async template() {
-    return new StreamableFile(await productImportTemplate(), { type: XLSX, disposition: `attachment; filename="mau-nhap-san-pham.xlsx"` });
+  async template(@Auth() p: Principal) {
+    return new StreamableFile(await this.tx(p, (tx) => productImportTemplate(tx, accessOf(p))), { type: XLSX, disposition: `attachment; filename="mau-nhap-san-pham.xlsx"` });
   }
 
   @Post('products/import') @RequirePermission('product:manage')
@@ -50,25 +50,25 @@ export class ProductsController extends TenantController {
   @ApiDoc({ summary: 'Nhập sản phẩm từ Excel theo mã SKU (multipart: file). dryRun=true chỉ kiểm tra, không ghi', query: z.object({ dryRun: z.enum(['true', 'false']).optional() }), response: ImportResultSchema })
   import(@Auth() p: Principal, @UploadedFile() file: Upload | undefined, @Query('dryRun') dryRun?: string) {
     if (!file?.buffer?.length) throw invalid('Chưa chọn tệp Excel');
-    return this.tx(p, (tx) => importProducts(tx, p.tenantId, file.buffer, actorOf(p), { dryRun: dryRun !== 'false', branchId: p.branchId }));
+    return this.tx(p, (tx) => importProducts(tx, p.tenantId, file.buffer, actorOf(p), { dryRun: dryRun !== 'false', branchId: p.branchId, access: accessOf(p) }));
   }
 
   @Post('products') @RequirePermission('product:manage')
   @ApiDoc({ summary: 'Thêm sản phẩm (openingStock: tồn đầu nhập vào kho chi nhánh của người tạo)', body: CreateProductInput })
   create(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => createProduct(tx, p.tenantId, body, actorOf(p), { branchId: p.branchId }));
+    return this.tx(p, (tx) => createProduct(tx, p.tenantId, body, actorOf(p), { branchId: p.branchId, access: accessOf(p) }));
   }
 
   @Get('products/:id') @RequirePermission('order:read')
   @ApiDoc({ summary: 'Chi tiết sản phẩm, tồn theo từng chi nhánh' })
   get(@Auth() p: Principal, @Param('id') id: string) {
-    return this.tx(p, (tx) => getProduct(tx, uuid.parse(id), { showCost: hasPermission(p, 'product:manage') }));
+    return this.tx(p, (tx) => getProduct(tx, uuid.parse(id), { showCost: hasPermission(p, 'product:manage'), access: accessOf(p) }));
   }
 
   @Patch('products/:id') @RequirePermission('product:manage')
   @ApiDoc({ summary: 'Sửa sản phẩm (gửi trường muốn đổi). Tồn kho đổi qua nhập kho hoặc điều chỉnh', body: UpdateProductInput })
   update(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
-    return this.tx(p, (tx) => updateProduct(tx, p.tenantId, uuid.parse(id), body, actorOf(p)));
+    return this.tx(p, (tx) => updateProduct(tx, p.tenantId, uuid.parse(id), body, actorOf(p), { access: accessOf(p) }));
   }
 
   @Get('products/:id/movements') @RequirePermission('order:read')

@@ -4,7 +4,8 @@ import { enqueue } from '@crm/kafka';
 import { audit } from './audit';
 import { createContact } from './contacts';
 import { createDeal, moveDealStage, setDealItems } from './deals';
-import { invalid } from './errors';
+import { assertStageFields, listCustomFields, resolveCustom, type CustomEntity } from './custom-fields';
+import { DomainError, invalid } from './errors';
 import { industryPack, SAMPLE_NAMES, SAMPLES, type SampleFile } from './industry-packs';
 import { json } from './json';
 import { captureLead, convertLeadToDeal, setLeadStatus } from './leads';
@@ -160,7 +161,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
   const addContact = async (c: { fullName: string; gender?: string; phone?: string; email?: string; branch?: string; owner?: string | null; custom?: Record<string, unknown>; address?: string; tags?: string[] }, day: number) => {
     const row = await createContact(tx, tenantId, {
       fullName: c.fullName, phone: c.phone, email: c.email, gender: c.gender ? GENDER[c.gender] : undefined, custom: c.custom, address: c.address, tags: c.tags,
-    }, actor, { branchId: c.branch ? branch[c.branch] ?? firstBranch : firstBranch, skipRequired: true });
+    }, actor, { branchId: c.branch ? branch[c.branch] ?? firstBranch : firstBranch, skipRequired: true, trustedCustom: true });
     if (c.owner && uid(c.owner)) await tx.updateTable('contacts').set({ owner_id: uid(c.owner)! }).where('id', '=', row.id).execute();
     contactCreated.push({ id: row.id, day });
     return rec('contacts', row.id);
@@ -192,6 +193,9 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
       case 'multiselect': return f.options?.length ? [...new Set([r.pick(f.options), r.pick(f.options)])] : undefined;
       case 'boolean': return r.next() < 0.5;
       case 'number': return r.int(1, 10);
+      case 'money': return r.int(50, 500) * 1_000_000;
+      case 'percent': return r.int(5, 70);
+      case 'user': case 'ref': case 'file': case 'formula': return undefined;
       // Ngày của khách (ngày sinh) lùi 18–60 năm; ngày của đơn, cơ hội là ngày sắp tới tính từ bản ghi
       case 'date': return isoDay(f.entity === 'contact' ? new Date(base.getTime() - r.int(18 * 365, 60 * 365) * 86_400_000) : new Date(base.getTime() + r.int(3, 60) * 86_400_000));
       default: { const vals = pool.get(f.key); return vals?.length ? r.pick(vals) : undefined; }
@@ -204,8 +208,28 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     const out = Object.fromEntries(defs.map((f) => [f.key, fieldValue(f, base)]).filter(([, v]) => v !== undefined));
     return Object.keys(out).length ? out : undefined;
   };
-  const customText = (c: Record<string, unknown>) => Object.entries(c)
-    .map(([k, v]) => `${pack.customFields.find((f) => f.key === k)?.label ?? k}: ${Array.isArray(v) ? v.join(', ') : v === true ? 'có' : v === false ? 'không' : v}`).join('; ');
+  /** Ghi trường tùy chỉnh vào đúng cột custom của bản ghi mẫu (A6: không nhét vào ô chữ nữa) */
+  const TABLE = { lead: 'leads', deal: 'deals', order: 'orders' } as const;
+  const setCustom = async (entity: 'lead' | 'deal' | 'order', id: string, values: Record<string, unknown> | undefined) => {
+    if (!values || !Object.keys(values).length) return;
+    const cur = ((await (tx.selectFrom(TABLE[entity]) as any).select('custom').where('id', '=', id).executeTakeFirst())?.custom ?? {}) as Record<string, unknown>;
+    const known = new Set((await listCustomFields(tx, entity as CustomEntity)).map((d) => d.key));
+    const input = Object.fromEntries(Object.entries(values).filter(([k]) => known.has(k)));
+    const custom = await resolveCustom(tx, entity, input, cur, { trusted: true, recordId: id });
+    await (tx.updateTable(TABLE[entity]) as any).set({ custom: json(custom) }).where('id', '=', id).execute();
+  };
+  /** Giá trị mẫu cho trường bắt buộc theo giai đoạn còn trống (ví dụ CCCD người mua khi giao dịch mẫu đã ở Đặt cọc) */
+  const sampleFor = (key: string, type: string): unknown => {
+    if (/cccd|cmnd|can_cuoc/.test(key) && type === 'text') return `0791${String(r.int(10_000_000, 99_999_999))}`;
+    const f = pack.customFields.find((x) => x.key === key);
+    return f ? fieldValue(f, new Date()) : undefined;
+  };
+  const fillForStage = async (dealId: string, stageId: string, pipelineId: string) => {
+    try { await assertStageFields(tx, 'deal', (await tx.selectFrom('deals').select('custom').where('id', '=', dealId).executeTakeFirstOrThrow()).custom, stageId, { pipelineId }); return; }
+    catch (e) { if (!(e instanceof DomainError)) throw e; }
+    const defs = (await listCustomFields(tx, 'deal')).filter((d) => d.requiredAt.length);
+    await setCustom('deal', dealId, Object.fromEntries(defs.map((d) => [d.key, sampleFor(d.key, d.type)]).filter(([, v]) => v !== undefined)));
+  };
   for (let i = s.contacts.length; i < s.contactCount; i++) {
     const female = r.next() < share;
     const pool = female ? SAMPLE_NAMES.female : SAMPLE_NAMES.male;
@@ -236,12 +260,14 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     const res = await captureLead(tx, tenantId, { contactId: cid, source: l.source, need: l.need, estimatedValueVnd: l.estimatedValueVnd ?? undefined, ownerId: uid(l.owner) }, actor);
     lead[l.ref] = rec('leads', res.lead.id);
     leadContact[l.ref] = cid;
+    // Nhu cầu theo ngành ghi vào đúng trường của lead (ngân sách, khu vực...), lọc và ghép căn được
+    const leadUnit = l.unitSku && product[l.unitSku] ? product[l.unitSku]!.id : undefined;
+    const leadRefs = leadUnit ? Object.fromEntries((await listCustomFields(tx, 'lead')).filter((f) => f.type === 'ref' && f.refEntity === 'product').map((f) => [f.key, leadUnit])) : {};
+    await setCustom('lead', res.lead.id, { ...leadRefs, ...(l.custom ?? {}) });
     if (l.status === 'contacted' || l.status === 'working') await setLeadStatus(tx, tenantId, res.lead.id, { status: 'working' }, actor);
-    // Lead chưa có cột trường riêng: ghi các thông tin ngành vào nhu cầu
-    const extra = l.custom ? Object.entries(l.custom).map(([k, v]) => `${pack.customFields.find((f) => f.key === k)?.label ?? k}: ${Array.isArray(v) ? v.join(', ') : v === true ? 'có' : v === false ? 'không' : v}`).join('; ') : '';
     const created = l.firstContactOverdue ? new Date(at(l.day, l.time).getTime() - 6 * 3600_000) : at(l.day, l.time);
     await tx.updateTable('leads').set({
-      created_at: created, ...(extra ? { need: [l.need, extra].filter(Boolean).join('. ') } : {}),
+      created_at: created,
       ...(l.firstContactOverdue ? { first_contact_due_at: new Date(created.getTime() + 3600_000), first_contacted_at: null } : {}),
     }).where('id', '=', res.lead.id).execute();
   }
@@ -270,13 +296,22 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     }
     deal[d.ref] = rec('deals', id);
     if (items.length) await setDealItems(tx, tenantId, id, { items: items.map((i) => ({ productId: product[i.sku]!.id, quantity: i.quantity, discountPct: i.discountPct ?? 0 })) }, actor, { unlimitedDiscount: true });
+    // Trường của giao dịch mẫu: mã căn lấy từ căn đang giao dịch, trường liên kết tới sản phẩm trỏ vào căn đó
+    const unit = d.unitSku && product[d.unitSku] ? product[d.unitSku]!.id : undefined;
+    const dealDefs = await listCustomFields(tx, 'deal');
+    await setCustom('deal', id, {
+      ...(unit ? Object.fromEntries(dealDefs.filter((f) => f.type === 'ref' && f.refEntity === 'product').map((f) => [f.key, unit])) : {}),
+      ...(d.unitSku && dealDefs.some((f) => f.key === 'ma_can') ? { ma_can: d.unitSku } : {}),
+      ...((d as { depositVnd?: number }).depositVnd && dealDefs.some((f) => f.key === 'tien_coc') ? { tien_coc: (d as { depositVnd?: number }).depositVnd } : {}),
+      ...(d.custom ?? {}),
+    });
     const st = stages.find((x) => x.name === d.stage);
+    if (st && !st.is_lost) await fillForStage(id, st.id, pipeline.id);
     if (st && !(await tx.selectFrom('deals').select('stage_id').where('id', '=', id).where('stage_id', '=', st.id).executeTakeFirst())) {
       await moveDealStage(tx, tenantId, id, st.is_lost ? { stageId: st.id, reasonId: lostReason?.id } : { stageId: st.id }, actor);
     }
     if (d.owner && uid(d.owner)) await tx.updateTable('deals').set({ owner_id: uid(d.owner)! }).where('id', '=', id).execute();
-    const extra = d.custom ? Object.entries(d.custom).map(([k, v]) => `${pack.customFields.find((f) => f.key === k)?.label ?? k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ') : '';
-    await tx.updateTable('deals').set({ created_at: at(d.day), stage_changed_at: at(Math.min(0, d.day + 1)), ...(extra ? { note: extra } : {}) }).where('id', '=', id).execute();
+    await tx.updateTable('deals').set({ created_at: at(d.day), stage_changed_at: at(Math.min(0, d.day + 1)) }).where('id', '=', id).execute();
     // Giao dịch ở bước giữ chỗ: giữ căn cho khách với hạn trong mẫu (Q2)
     if (d.holdExpiresInHours && d.unitSku && product[d.unitSku]) await addHold(d.unitSku, cid, d.holdExpiresInHours, uid(d.owner), id);
   }
@@ -309,6 +344,8 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     const row = await createOrder(tx, tenantId, { contactId: o.contact, note: o.note, items: items.map((i) => ({ productId: product[i.sku]!.id, quantity: i.quantity, discountPct: i.discountPct })) } as never,
       actor, { branchId: o.branch ? branch[o.branch] ?? firstBranch : firstBranch, unlimitedDiscount: true } as never) as { id: string; total_vnd: string | number };
     rec('orders', row.id);
+    // Trường của đơn ghi trước khi chuyển trạng thái (trường bắt buộc từ "Đã xác nhận" phải có trước)
+    await setCustom('order', row.id, o.generated ? customFor('order', at(o.day, '10:00')) : undefined);
     if (o.deal) await tx.updateTable('orders').set({ deal_id: o.deal }).where('id', '=', row.id).execute();
     const total = Number((await tx.selectFrom('orders').select('total_vnd').where('id', '=', row.id).executeTakeFirstOrThrow()).total_vnd);
     const when = at(o.day, '10:00');
@@ -326,10 +363,8 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     }
     // Mốc trạng thái theo ngày đơn mẫu (không phải lúc nạp) để công nợ có khoản quá hạn
     const stamp = (col: string) => sql`case when ${sql.ref(col)} is null then null else ${when}::timestamptz end`;
-    const custom = o.generated ? customFor('order', when) : undefined;
     await tx.updateTable('orders').set({
       created_at: when, updated_at: when, confirmed_at: stamp('confirmed_at'), shipped_at: stamp('shipped_at'), completed_at: stamp('completed_at'), cancelled_at: stamp('cancelled_at'),
-      ...(custom ? { note: [o.note, customText(custom)].filter(Boolean).join('. ') } : {}),
     } as never).where('id', '=', row.id).execute();
   };
   for (const o of s.orders ?? []) {

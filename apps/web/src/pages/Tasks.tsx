@@ -11,6 +11,7 @@ import { dt, StatusTag, TASK_PRIORITY, TASK_STATUS } from '../format'
 import { useLoad } from '../useLoad'
 import { message } from '../feedback'
 import { DoneButton, DueText, isActive, SOURCE_LABEL, TaskCreateDrawer, TaskDetailDrawer, TypeTag, useTaskMeta, type Task } from './tasks/shared'
+import { useCustomListParts } from '../data/customFields'
 
 type MyAppt = { id: string; title: string; starts_at: string; ends_at: string; status: string; contact_name: string | null; type_name: string | null; type_color: string | null }
 type Mine = { overdue: Task[]; today: Task[]; upcoming: Task[]; queue: Task[]; doneToday: number; appointments?: MyAppt[] }
@@ -135,7 +136,8 @@ function TaskLine({ t, onOpen, onDone, edit, queue }: { t: Task; onOpen: (id: st
 
 function AllTasks({ filters, actions, meta, onOpen }: { filters: ReactNode; actions: ReactNode; meta: ReturnType<typeof useTaskMeta>; onOpen: (id: string) => void }) {
   const { me } = useAuth()
-  const list = useServerList<Task>('/tasks', { filters: ['status', 'assignee', 'typeId', 'due', 'priority'] })
+  const list = useServerList<Task>('/tasks', { filters: ['status', 'assignee', 'typeId', 'due', 'priority', 'cf'] })
+  const cfx = useCustomListParts<Task>('task', list)
   const p = list.params
   const columns: ListColumn<Task>[] = [
     { key: 'act', width: 50, render: (_, t) => can(me, 'task:write') && isActive(t) && <DoneButton task={t} onDone={list.reload} /> },
@@ -150,8 +152,9 @@ function AllTasks({ filters, actions, meta, onOpen }: { filters: ReactNode; acti
     { key: 'created_at', title: 'Tạo lúc', dataIndex: 'created_at', width: 150, sortable: true, render: dt },
   ]
   return (
-    <ListPage<Task> title="Công việc" gridKey="tasks-all" list={list} columns={columns} searchPlaceholder="Tìm theo nội dung việc" actions={actions}
+    <ListPage<Task> title="Công việc" gridKey="tasks-all" list={list} columns={[...columns, ...cfx.columns]} searchPlaceholder="Tìm theo nội dung việc" actions={actions}
       filters={<>
+          {cfx.filter}
         {filters}
         <Select style={{ width: 130 }} value={p.status ?? 'active'} onChange={(v) => list.set({ status: v === 'active' ? null : v })}
           options={[{ value: 'active', label: 'Chưa xong' }, { value: 'done', label: 'Đã xong' }, { value: 'cancelled', label: 'Đã hủy' }, { value: 'all', label: 'Tất cả' }]} />

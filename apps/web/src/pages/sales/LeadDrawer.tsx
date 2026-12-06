@@ -6,6 +6,7 @@ import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
 import { dt, LEAD_STATUS, numInputProps, StatusTag, stockText, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
+import { CustomFieldsCard } from '../../data/customFields'
 
 export type SalesPickers = {
   users: { id: string; full_name: string; role: string; team_id: string | null }[]
@@ -106,6 +107,7 @@ export function LeadDrawer({ id, pickers, onClose, onChanged }: { id: string | n
           { key: 'i', label: 'Số lần hỏi', children: `${l.inquiry_count ?? 1} lần${l.last_inquiry_at ? `, gần nhất ${dt(l.last_inquiry_at)}` : ''}` },
           { key: 'ca', label: 'Ngày tạo', children: dt(l.created_at) },
         ]} />
+        <CustomFieldsCard entity="lead" recordId={l.id} values={l.custom} saveUrl={`/leads/${id}`} canWrite={!!(write)} onSaved={() => { void reload(); onChanged() }} />
         <Typography.Title level={5} style={{ marginTop: 20 }}>Vì sao điểm {l.score ?? 0}</Typography.Title>
         {breakdown.length ? (
           <div className="lead-breakdown">

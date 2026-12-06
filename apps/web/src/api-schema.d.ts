@@ -79,9 +79,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
         /**
-         * Thêm hoặc sửa trường tùy biến (theo đối tượng + mã trường)
+         * Mọi trường tùy chỉnh của một đối tượng, gồm trường đã ẩn (màn quản trị)
+         * @description Quyền cần có: `settings:manage`
+         */
+        get: operations["admin_adminCustomFields"];
+        /**
+         * Thêm hoặc sửa trường tùy chỉnh (theo đối tượng + mã trường). Đổi kiểu bị chặn
          * @description Quyền cần có: `settings:manage`
          */
         put: operations["admin_saveCustomField"];
@@ -103,10 +107,90 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Xóa trường tùy biến
+         * Xoá trường: chưa có dữ liệu thì xoá hẳn, đã có dữ liệu thì chỉ ẩn
          * @description Quyền cần có: `settings:manage`
          */
         delete: operations["admin_deleteCustomField"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/custom-fields/{id}/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ẩn hoặc hiện lại trường (dữ liệu cũ vẫn giữ)
+         * @description Quyền cần có: `settings:manage`
+         */
+        post: operations["admin_hideCustomField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/custom-fields/apply-pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thêm phần còn thiếu từ gói ngành mới nhất (trường, giai đoạn, mẫu...). Không ghi đè thay đổi của cửa hàng
+         * @description Quyền cần có: `settings:manage`
+         */
+        post: operations["admin_applyPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/custom-fields/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh mục cho màn quản trị trường: đối tượng, kiểu, giai đoạn của từng đối tượng, vai trò
+         * @description Quyền cần có: `settings:manage`
+         */
+        get: operations["admin_customFieldMeta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/custom-fields/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đổi thứ tự và nhóm các trường của một đối tượng (kéo thả)
+         * @description Quyền cần có: `settings:manage`
+         */
+        put: operations["admin_reorderCustomFields"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -521,6 +605,26 @@ export interface paths {
          * @description Quyền cần có: `report:read`
          */
         get: operations["analytics_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trường tùy chỉnh dạng lựa chọn, có/không dùng để chia nhóm một chỉ số (theo quyền xem của người hỏi)
+         * @description Quyền cần có: `report:read`
+         */
+        get: operations["analytics_fields"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1364,7 +1468,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Danh sách công ty (tìm theo tên, mã số thuế; sắp xếp: name, created_at)
+         * Danh sách công ty (tìm theo tên, mã số thuế; sắp xếp: name, created_at; cf: lọc trường tùy chỉnh dạng JSON)
          * @description Quyền cần có: `contact:read`
          */
         get: operations["customers_companies"];
@@ -2147,8 +2251,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Định nghĩa trường tùy biến */
+        /** Trường tùy chỉnh người dùng được xem (không gồm trường đã ẩn), kèm cờ editable theo vai trò */
         get: operations["data_customFields"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/custom-fields/refs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tìm bản ghi để chọn ở ô liên kết (tối đa 20), hoặc lấy tên theo ids */
+        get: operations["data_customRefs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6731,6 +6852,65 @@ export interface operations {
             };
         };
     };
+    admin_adminCustomFields: {
+        parameters: {
+            query?: {
+                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        key: string;
+                        label: string;
+                        /** @enum {string} */
+                        type: "text" | "textarea" | "number" | "money" | "percent" | "date" | "select" | "multiselect" | "boolean" | "phone" | "email" | "url" | "user" | "file" | "ref" | "formula";
+                        options: string[];
+                        required: boolean;
+                        position: number;
+                        sensitive: boolean;
+                        group: string | null;
+                        help: string | null;
+                        defaultValue: unknown;
+                        min: number | null;
+                        max: number | null;
+                        maxLength: number | null;
+                        requiredAt: string[];
+                        viewRoles: string[];
+                        editRoles: string[];
+                        hidden: boolean;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        formula: string | null;
+                        /** @enum {string} */
+                        source: "tenant" | "pack";
+                        editable?: boolean;
+                    }[];
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     admin_saveCustomField: {
         parameters: {
             query?: never;
@@ -6742,19 +6922,34 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    entity: "contact" | "company" | "lead" | "deal" | "order";
+                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
                     key: string;
                     label: string;
                     /** @enum {string} */
-                    type: "text" | "number" | "date" | "select" | "multiselect" | "boolean";
+                    type: "text" | "textarea" | "number" | "money" | "percent" | "date" | "select" | "multiselect" | "boolean" | "phone" | "email" | "url" | "user" | "file" | "ref" | "formula";
                     /** @default [] */
                     options?: string[];
                     /** @default false */
                     required?: boolean;
-                    /** @default 0 */
                     position?: number;
                     /** @default false */
                     sensitive?: boolean;
+                    group?: string | null;
+                    help?: string | null;
+                    defaultValue?: unknown;
+                    min?: number | null;
+                    max?: number | null;
+                    maxLength?: number | null;
+                    /** @default [] */
+                    requiredAt?: string[];
+                    /** @default [] */
+                    viewRoles?: string[];
+                    /** @default [] */
+                    editRoles?: string[];
+                    /** @default false */
+                    hidden?: boolean;
+                    refEntity?: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                    formula?: string | null;
                 };
             };
         };
@@ -6764,7 +6959,37 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        key: string;
+                        label: string;
+                        /** @enum {string} */
+                        type: "text" | "textarea" | "number" | "money" | "percent" | "date" | "select" | "multiselect" | "boolean" | "phone" | "email" | "url" | "user" | "file" | "ref" | "formula";
+                        options: string[];
+                        required: boolean;
+                        position: number;
+                        sensitive: boolean;
+                        group: string | null;
+                        help: string | null;
+                        defaultValue: unknown;
+                        min: number | null;
+                        max: number | null;
+                        maxLength: number | null;
+                        requiredAt: string[];
+                        viewRoles: string[];
+                        editRoles: string[];
+                        hidden: boolean;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        formula: string | null;
+                        /** @enum {string} */
+                        source: "tenant" | "pack";
+                        editable?: boolean;
+                    };
+                };
             };
             /** @description Lỗi */
             default: {
@@ -6795,9 +7020,233 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @constant */
-                        ok: true;
+                        /** @enum {string} */
+                        mode: "deleted" | "hidden";
                     };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_hideCustomField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hidden: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        key: string;
+                        label: string;
+                        /** @enum {string} */
+                        type: "text" | "textarea" | "number" | "money" | "percent" | "date" | "select" | "multiselect" | "boolean" | "phone" | "email" | "url" | "user" | "file" | "ref" | "formula";
+                        options: string[];
+                        required: boolean;
+                        position: number;
+                        sensitive: boolean;
+                        group: string | null;
+                        help: string | null;
+                        defaultValue: unknown;
+                        min: number | null;
+                        max: number | null;
+                        maxLength: number | null;
+                        requiredAt: string[];
+                        viewRoles: string[];
+                        editRoles: string[];
+                        hidden: boolean;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        formula: string | null;
+                        /** @enum {string} */
+                        source: "tenant" | "pack";
+                        editable?: boolean;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_applyPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                        added: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_customFieldMeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entities: {
+                            /** @enum {string} */
+                            key: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                            label: string;
+                        }[];
+                        types: {
+                            /** @enum {string} */
+                            key: "text" | "textarea" | "number" | "money" | "percent" | "date" | "select" | "multiselect" | "boolean" | "phone" | "email" | "url" | "user" | "file" | "ref" | "formula";
+                            label: string;
+                        }[];
+                        refEntities: {
+                            /** @enum {string} */
+                            key: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket";
+                            label: string;
+                        }[];
+                        stages: {
+                            [key: string]: {
+                                key: string;
+                                label: string;
+                            }[];
+                        };
+                        roles: {
+                            key: string;
+                            name: string;
+                        }[];
+                        limit: number;
+                    };
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    admin_reorderCustomFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                    items: {
+                        /** Format: uuid */
+                        id: string;
+                        group?: string | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
+                        key: string;
+                        label: string;
+                        /** @enum {string} */
+                        type: "text" | "textarea" | "number" | "money" | "percent" | "date" | "select" | "multiselect" | "boolean" | "phone" | "email" | "url" | "user" | "file" | "ref" | "formula";
+                        options: string[];
+                        required: boolean;
+                        position: number;
+                        sensitive: boolean;
+                        group: string | null;
+                        help: string | null;
+                        defaultValue: unknown;
+                        min: number | null;
+                        max: number | null;
+                        maxLength: number | null;
+                        requiredAt: string[];
+                        viewRoles: string[];
+                        editRoles: string[];
+                        hidden: boolean;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        formula: string | null;
+                        /** @enum {string} */
+                        source: "tenant" | "pack";
+                        editable?: boolean;
+                    }[];
                 };
             };
             /** @description Lỗi */
@@ -7621,6 +8070,35 @@ export interface operations {
             };
         };
     };
+    analytics_fields: {
+        parameters: {
+            query: {
+                metric: "revenue" | "orders" | "avg_order" | "new_contacts" | "new_leads" | "won_deals" | "tickets" | "invoices" | "debt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     analytics_insights: {
         parameters: {
             query?: never;
@@ -7671,11 +8149,12 @@ export interface operations {
                      * @default none
                      * @enum {string}
                      */
-                    groupBy?: "none" | "day" | "week" | "month" | "staff" | "source" | "branch" | "product" | "customer" | "kind";
+                    groupBy?: "none" | "day" | "week" | "month" | "staff" | "source" | "branch" | "product" | "customer" | "kind" | "custom";
                     /** @default false */
                     compare?: boolean;
                     /** @default 10 */
                     limit?: number;
+                    field?: string;
                 };
             };
         };
@@ -7755,6 +8234,9 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                     } | null;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -7823,6 +8305,9 @@ export interface operations {
                     staffId?: string | null;
                     typeId?: string | null;
                     note?: string | null;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -7955,7 +8440,7 @@ export interface operations {
     data_attachments: {
         parameters: {
             query: {
-                entity: "contact" | "company" | "lead" | "deal" | "order" | "task" | "conversation";
+                entity: "contact" | "company" | "lead" | "deal" | "order" | "task" | "conversation" | "product" | "ticket" | "appointment";
                 entityId: string;
             };
             header?: never;
@@ -9357,6 +9842,16 @@ export interface operations {
                 pageSize?: number;
                 sort?: string;
                 q?: string;
+                cf?: {
+                    [key: string]: string | number | boolean | string[] | {
+                        min?: number;
+                        max?: number;
+                        from?: string;
+                        to?: string;
+                        contains?: string;
+                        empty?: boolean;
+                    };
+                };
             };
             header?: never;
             path?: never;
@@ -9387,6 +9882,9 @@ export interface operations {
                             created_at: string;
                             /** @description ISO 8601 */
                             updated_at: string;
+                            custom: {
+                                [key: string]: unknown;
+                            };
                         }[];
                         total: number;
                         page: number;
@@ -9422,6 +9920,9 @@ export interface operations {
                     address?: string | null;
                     industry?: string | null;
                     ownerId?: string | null;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -9526,6 +10027,9 @@ export interface operations {
                     address?: string | null;
                     industry?: string | null;
                     ownerId?: string | null;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -10915,7 +11419,7 @@ export interface operations {
     data_customFields: {
         parameters: {
             query?: {
-                entity?: "contact" | "company" | "lead" | "deal" | "order";
+                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
             };
             header?: never;
             path?: never;
@@ -10932,14 +11436,68 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        entity: string;
+                        /** @enum {string} */
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task";
                         key: string;
                         label: string;
                         /** @enum {string} */
-                        type: "text" | "number" | "date" | "select" | "multiselect" | "boolean";
+                        type: "text" | "textarea" | "number" | "money" | "percent" | "date" | "select" | "multiselect" | "boolean" | "phone" | "email" | "url" | "user" | "file" | "ref" | "formula";
                         options: string[];
                         required: boolean;
                         position: number;
+                        sensitive: boolean;
+                        group: string | null;
+                        help: string | null;
+                        defaultValue: unknown;
+                        min: number | null;
+                        max: number | null;
+                        maxLength: number | null;
+                        requiredAt: string[];
+                        viewRoles: string[];
+                        editRoles: string[];
+                        hidden: boolean;
+                        refEntity: ("contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket") | null;
+                        formula: string | null;
+                        /** @enum {string} */
+                        source: "tenant" | "pack";
+                        editable?: boolean;
+                    }[];
+                };
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    data_customRefs: {
+        parameters: {
+            query: {
+                entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "user";
+                q?: string;
+                ids?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        title: string;
+                        sub?: string | null;
                     }[];
                 };
             };
@@ -11002,6 +11560,9 @@ export interface operations {
                     /** Format: uuid */
                     ownerId?: string;
                     note?: string;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -11071,6 +11632,9 @@ export interface operations {
                     probability?: number | null;
                     ownerId?: string | null;
                     note?: string | null;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -13140,6 +13704,16 @@ export interface operations {
                 owner?: string;
                 temperature?: "hot" | "warm" | "cold";
                 overdue?: "true";
+                cf?: {
+                    [key: string]: string | number | boolean | string[] | {
+                        min?: number;
+                        max?: number;
+                        from?: string;
+                        to?: string;
+                        contains?: string;
+                        empty?: boolean;
+                    };
+                };
             };
             header?: never;
             path?: never;
@@ -13181,6 +13755,9 @@ export interface operations {
                             phone: string | null;
                             /** Format: uuid */
                             contact_id: string;
+                            custom?: {
+                                [key: string]: unknown;
+                            };
                         }[];
                         total: number;
                         page: number;
@@ -13216,6 +13793,9 @@ export interface operations {
                     estimatedValueVnd?: number;
                     /** Format: uuid */
                     ownerId?: string;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -13282,6 +13862,9 @@ export interface operations {
                     need?: string | null;
                     estimatedValueVnd?: number | null;
                     source?: string;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -14278,6 +14861,16 @@ export interface operations {
                 branchId?: string;
                 from?: string;
                 to?: string;
+                cf?: {
+                    [key: string]: string | number | boolean | string[] | {
+                        min?: number;
+                        max?: number;
+                        from?: string;
+                        to?: string;
+                        contains?: string;
+                        empty?: boolean;
+                    };
+                };
             };
             header?: never;
             path?: never;
@@ -14315,6 +14908,9 @@ export interface operations {
                             owner_name: string | null;
                             branch_name: string | null;
                             item_count: number;
+                            custom?: {
+                                [key: string]: unknown;
+                            };
                         }[];
                         total: number;
                         page: number;
@@ -14359,6 +14955,9 @@ export interface operations {
                     shipAddress?: string | null;
                     note?: string | null;
                     cod?: boolean;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -14465,6 +15064,9 @@ export interface operations {
                     shipAddress?: string | null;
                     note?: string | null;
                     cod?: boolean;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -15299,6 +15901,16 @@ export interface operations {
                 closeFrom?: string;
                 closeTo?: string;
                 q?: string;
+                cf?: {
+                    [key: string]: string | number | boolean | string[] | {
+                        min?: number;
+                        max?: number;
+                        from?: string;
+                        to?: string;
+                        contains?: string;
+                        empty?: boolean;
+                    };
+                };
             };
             header?: never;
             path: {
@@ -15793,6 +16405,16 @@ export interface operations {
                 stock?: "out" | "low" | "in";
                 branchId?: string;
                 unitState?: "available" | "held" | "deposited" | "sold";
+                cf?: {
+                    [key: string]: string | number | boolean | string[] | {
+                        min?: number;
+                        max?: number;
+                        from?: string;
+                        to?: string;
+                        contains?: string;
+                        empty?: boolean;
+                    };
+                };
             };
             header?: never;
             path?: never;
@@ -15828,6 +16450,9 @@ export interface operations {
                             available: number;
                             /** @enum {string} */
                             stock_state: "untracked" | "out" | "low" | "in";
+                            custom?: {
+                                [key: string]: unknown;
+                            };
                         }[];
                         total: number;
                         page: number;
@@ -15868,6 +16493,9 @@ export interface operations {
                     trackStock?: boolean;
                     active?: boolean;
                     openingStock?: number;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -15942,6 +16570,9 @@ export interface operations {
                     description?: string | null;
                     trackStock?: boolean;
                     active?: boolean;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -18420,6 +19051,16 @@ export interface operations {
                 priority?: "low" | "normal" | "high" | "urgent";
                 due?: "overdue" | "today" | "week" | "none";
                 source?: "user" | "workflow" | "agent" | "system";
+                cf?: {
+                    [key: string]: string | number | boolean | string[] | {
+                        min?: number;
+                        max?: number;
+                        from?: string;
+                        to?: string;
+                        contains?: string;
+                        empty?: boolean;
+                    };
+                };
             };
             header?: never;
             path?: never;
@@ -18487,6 +19128,9 @@ export interface operations {
                         every?: number;
                         endsAt?: unknown | null;
                     } | null;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -18564,6 +19208,9 @@ export interface operations {
                         /** @default false */
                         done?: boolean;
                     }[];
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -19015,6 +19662,16 @@ export interface operations {
                 contactId?: string;
                 orderId?: string;
                 sla?: "breached" | "at_risk";
+                cf?: {
+                    [key: string]: string | number | boolean | string[] | {
+                        min?: number;
+                        max?: number;
+                        from?: string;
+                        to?: string;
+                        contains?: string;
+                        empty?: boolean;
+                    };
+                };
             };
             header?: never;
             path?: never;
@@ -19069,6 +19726,9 @@ export interface operations {
                     channel?: "manual" | "chat" | "phone" | "email" | "sms" | "web" | "marketplace";
                     /** @default [] */
                     tags?: string[];
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -19141,6 +19801,9 @@ export interface operations {
                     category?: string | null;
                     assigneeId?: string | null;
                     tags?: string[];
+                    custom?: {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

@@ -419,12 +419,242 @@
       }
     },
     "/api/v1/admin/custom-fields": {
+      "get": {
+        "operationId": "admin_adminCustomFields",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Mọi trường tùy chỉnh của một đối tượng, gồm trường đã ẩn (màn quản trị)",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "contact",
+                "company",
+                "lead",
+                "deal",
+                "order",
+                "product",
+                "ticket",
+                "appointment",
+                "task"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "entity": {
+                        "type": "string",
+                        "enum": [
+                          "contact",
+                          "company",
+                          "lead",
+                          "deal",
+                          "order",
+                          "product",
+                          "ticket",
+                          "appointment",
+                          "task"
+                        ]
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "textarea",
+                          "number",
+                          "money",
+                          "percent",
+                          "date",
+                          "select",
+                          "multiselect",
+                          "boolean",
+                          "phone",
+                          "email",
+                          "url",
+                          "user",
+                          "file",
+                          "ref",
+                          "formula"
+                        ]
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "required": {
+                        "type": "boolean"
+                      },
+                      "position": {
+                        "type": "number"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "group": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "help": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "defaultValue": {},
+                      "min": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "max": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "maxLength": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "requiredAt": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "viewRoles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "editRoles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "hidden": {
+                        "type": "boolean"
+                      },
+                      "refEntity": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "contact",
+                              "company",
+                              "lead",
+                              "deal",
+                              "order",
+                              "product",
+                              "ticket"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "formula": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "tenant",
+                          "pack"
+                        ]
+                      },
+                      "editable": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "entity",
+                      "key",
+                      "label",
+                      "type",
+                      "options",
+                      "required",
+                      "position",
+                      "sensitive",
+                      "group",
+                      "help",
+                      "defaultValue",
+                      "min",
+                      "max",
+                      "maxLength",
+                      "requiredAt",
+                      "viewRoles",
+                      "editRoles",
+                      "hidden",
+                      "refEntity",
+                      "formula",
+                      "source"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "operationId": "admin_saveCustomField",
         "tags": [
           "Admin"
         ],
-        "summary": "Thêm hoặc sửa trường tùy biến (theo đối tượng + mã trường)",
+        "summary": "Thêm hoặc sửa trường tùy chỉnh (theo đối tượng + mã trường). Đổi kiểu bị chặn",
         "description": "Quyền cần có: `settings:manage`",
         "x-permission": "settings:manage",
         "requestBody": {
@@ -441,7 +671,11 @@
                       "company",
                       "lead",
                       "deal",
-                      "order"
+                      "order",
+                      "product",
+                      "ticket",
+                      "appointment",
+                      "task"
                     ]
                   },
                   "key": {
@@ -457,11 +691,21 @@
                     "type": "string",
                     "enum": [
                       "text",
+                      "textarea",
                       "number",
+                      "money",
+                      "percent",
                       "date",
                       "select",
                       "multiselect",
-                      "boolean"
+                      "boolean",
+                      "phone",
+                      "email",
+                      "url",
+                      "user",
+                      "file",
+                      "ref",
+                      "formula"
                     ]
                   },
                   "options": {
@@ -479,7 +723,6 @@
                     "type": "boolean"
                   },
                   "position": {
-                    "default": 0,
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 1000
@@ -487,6 +730,117 @@
                   "sensitive": {
                     "default": false,
                     "type": "boolean"
+                  },
+                  "group": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "help": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "defaultValue": {},
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "maxLength": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "requiredAt": {
+                    "default": [],
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    }
+                  },
+                  "viewRoles": {
+                    "default": [],
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  },
+                  "editRoles": {
+                    "default": [],
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  },
+                  "hidden": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "refEntity": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "contact",
+                          "company",
+                          "lead",
+                          "deal",
+                          "order",
+                          "product",
+                          "ticket"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "formula": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -501,7 +855,189 @@
         },
         "responses": {
           "200": {
-            "description": "Thành công"
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "entity": {
+                      "type": "string",
+                      "enum": [
+                        "contact",
+                        "company",
+                        "lead",
+                        "deal",
+                        "order",
+                        "product",
+                        "ticket",
+                        "appointment",
+                        "task"
+                      ]
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "textarea",
+                        "number",
+                        "money",
+                        "percent",
+                        "date",
+                        "select",
+                        "multiselect",
+                        "boolean",
+                        "phone",
+                        "email",
+                        "url",
+                        "user",
+                        "file",
+                        "ref",
+                        "formula"
+                      ]
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "position": {
+                      "type": "number"
+                    },
+                    "sensitive": {
+                      "type": "boolean"
+                    },
+                    "group": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "help": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "defaultValue": {},
+                    "min": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "max": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "maxLength": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "requiredAt": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "viewRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "editRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "hidden": {
+                      "type": "boolean"
+                    },
+                    "refEntity": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "contact",
+                            "company",
+                            "lead",
+                            "deal",
+                            "order",
+                            "product",
+                            "ticket"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "formula": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "tenant",
+                        "pack"
+                      ]
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "entity",
+                    "key",
+                    "label",
+                    "type",
+                    "options",
+                    "required",
+                    "position",
+                    "sensitive",
+                    "group",
+                    "help",
+                    "defaultValue",
+                    "min",
+                    "max",
+                    "maxLength",
+                    "requiredAt",
+                    "viewRoles",
+                    "editRoles",
+                    "hidden",
+                    "refEntity",
+                    "formula",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           },
           "default": {
             "description": "Lỗi",
@@ -522,7 +1058,7 @@
         "tags": [
           "Admin"
         ],
-        "summary": "Xóa trường tùy biến",
+        "summary": "Xoá trường: chưa có dữ liệu thì xoá hẳn, đã có dữ liệu thì chỉ ẩn",
         "description": "Quyền cần có: `settings:manage`",
         "x-permission": "settings:manage",
         "parameters": [
@@ -543,15 +1079,762 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ok": {
-                      "type": "boolean",
-                      "const": true
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "deleted",
+                        "hidden"
+                      ]
                     }
                   },
                   "required": [
-                    "ok"
+                    "mode"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/custom-fields/{id}/hidden": {
+      "post": {
+        "operationId": "admin_hideCustomField",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Ẩn hoặc hiện lại trường (dữ liệu cũ vẫn giữ)",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hidden": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "hidden"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "entity": {
+                      "type": "string",
+                      "enum": [
+                        "contact",
+                        "company",
+                        "lead",
+                        "deal",
+                        "order",
+                        "product",
+                        "ticket",
+                        "appointment",
+                        "task"
+                      ]
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "textarea",
+                        "number",
+                        "money",
+                        "percent",
+                        "date",
+                        "select",
+                        "multiselect",
+                        "boolean",
+                        "phone",
+                        "email",
+                        "url",
+                        "user",
+                        "file",
+                        "ref",
+                        "formula"
+                      ]
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "position": {
+                      "type": "number"
+                    },
+                    "sensitive": {
+                      "type": "boolean"
+                    },
+                    "group": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "help": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "defaultValue": {},
+                    "min": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "max": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "maxLength": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "requiredAt": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "viewRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "editRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "hidden": {
+                      "type": "boolean"
+                    },
+                    "refEntity": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "contact",
+                            "company",
+                            "lead",
+                            "deal",
+                            "order",
+                            "product",
+                            "ticket"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "formula": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "tenant",
+                        "pack"
+                      ]
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "entity",
+                    "key",
+                    "label",
+                    "type",
+                    "options",
+                    "required",
+                    "position",
+                    "sensitive",
+                    "group",
+                    "help",
+                    "defaultValue",
+                    "min",
+                    "max",
+                    "maxLength",
+                    "requiredAt",
+                    "viewRoles",
+                    "editRoles",
+                    "hidden",
+                    "refEntity",
+                    "formula",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/custom-fields/apply-pack": {
+      "post": {
+        "operationId": "admin_applyPack",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Thêm phần còn thiếu từ gói ngành mới nhất (trường, giai đoạn, mẫu...). Không ghi đè thay đổi của cửa hàng",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "number"
+                    },
+                    "added": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "added"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/custom-fields/meta": {
+      "get": {
+        "operationId": "admin_customFieldMeta",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Danh mục cho màn quản trị trường: đối tượng, kiểu, giai đoạn của từng đối tượng, vai trò",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entities": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "enum": [
+                              "contact",
+                              "company",
+                              "lead",
+                              "deal",
+                              "order",
+                              "product",
+                              "ticket",
+                              "appointment",
+                              "task"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "types": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "enum": [
+                              "text",
+                              "textarea",
+                              "number",
+                              "money",
+                              "percent",
+                              "date",
+                              "select",
+                              "multiselect",
+                              "boolean",
+                              "phone",
+                              "email",
+                              "url",
+                              "user",
+                              "file",
+                              "ref",
+                              "formula"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "refEntities": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "enum": [
+                              "contact",
+                              "company",
+                              "lead",
+                              "deal",
+                              "order",
+                              "product",
+                              "ticket"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "stages": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "limit": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "entities",
+                    "types",
+                    "refEntities",
+                    "stages",
+                    "roles",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/custom-fields/order": {
+      "put": {
+        "operationId": "admin_reorderCustomFields",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Đổi thứ tự và nhóm các trường của một đối tượng (kéo thả)",
+        "description": "Quyền cần có: `settings:manage`",
+        "x-permission": "settings:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "enum": [
+                      "contact",
+                      "company",
+                      "lead",
+                      "deal",
+                      "order",
+                      "product",
+                      "ticket",
+                      "appointment",
+                      "task"
+                    ]
+                  },
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "group": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "entity",
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "entity": {
+                        "type": "string",
+                        "enum": [
+                          "contact",
+                          "company",
+                          "lead",
+                          "deal",
+                          "order",
+                          "product",
+                          "ticket",
+                          "appointment",
+                          "task"
+                        ]
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "textarea",
+                          "number",
+                          "money",
+                          "percent",
+                          "date",
+                          "select",
+                          "multiselect",
+                          "boolean",
+                          "phone",
+                          "email",
+                          "url",
+                          "user",
+                          "file",
+                          "ref",
+                          "formula"
+                        ]
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "required": {
+                        "type": "boolean"
+                      },
+                      "position": {
+                        "type": "number"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "group": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "help": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "defaultValue": {},
+                      "min": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "max": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "maxLength": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "requiredAt": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "viewRoles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "editRoles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "hidden": {
+                        "type": "boolean"
+                      },
+                      "refEntity": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "contact",
+                              "company",
+                              "lead",
+                              "deal",
+                              "order",
+                              "product",
+                              "ticket"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "formula": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "tenant",
+                          "pack"
+                        ]
+                      },
+                      "editable": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "entity",
+                      "key",
+                      "label",
+                      "type",
+                      "options",
+                      "required",
+                      "position",
+                      "sensitive",
+                      "group",
+                      "help",
+                      "defaultValue",
+                      "min",
+                      "max",
+                      "maxLength",
+                      "requiredAt",
+                      "viewRoles",
+                      "editRoles",
+                      "hidden",
+                      "refEntity",
+                      "formula",
+                      "source"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               }
             }
@@ -1845,6 +3128,53 @@
         }
       }
     },
+    "/api/v1/analytics/fields": {
+      "get": {
+        "operationId": "analytics_fields",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Trường tùy chỉnh dạng lựa chọn, có/không dùng để chia nhóm một chỉ số (theo quyền xem của người hỏi)",
+        "description": "Quyền cần có: `report:read`",
+        "x-permission": "report:read",
+        "parameters": [
+          {
+            "name": "metric",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "revenue",
+                "orders",
+                "avg_order",
+                "new_contacts",
+                "new_leads",
+                "won_deals",
+                "tickets",
+                "invoices",
+                "debt"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analytics/insights": {
       "get": {
         "operationId": "analytics_insights",
@@ -1940,7 +3270,8 @@
                       "branch",
                       "product",
                       "customer",
-                      "kind"
+                      "kind",
+                      "custom"
                     ]
                   },
                   "compare": {
@@ -1952,6 +3283,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 50
+                  },
+                  "field": {
+                    "type": "string",
+                    "pattern": "^(contact\\.)?[a-z][a-z0-9_]{0,39}$"
                   }
                 },
                 "required": [
@@ -2140,6 +3475,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -2267,6 +3609,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 }
               }
@@ -2513,7 +3862,10 @@
                 "deal",
                 "order",
                 "task",
-                "conversation"
+                "conversation",
+                "product",
+                "ticket",
+                "appointment"
               ]
             }
           },
@@ -4786,7 +6138,7 @@
         "tags": [
           "Customers"
         ],
-        "summary": "Danh sách công ty (tìm theo tên, mã số thuế; sắp xếp: name, created_at)",
+        "summary": "Danh sách công ty (tìm theo tên, mã số thuế; sắp xếp: name, created_at; cf: lọc trường tùy chỉnh dạng JSON)",
         "description": "Quyền cần có: `contact:read`",
         "x-permission": "contact:read",
         "parameters": [
@@ -4828,6 +6180,66 @@
             "schema": {
               "type": "string",
               "maxLength": 200
+            }
+          },
+          {
+            "name": "cf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      },
+                      "from": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "contains": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "empty": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
             }
           }
         ],
@@ -4910,6 +6322,13 @@
                           "updated_at": {
                             "type": "string",
                             "description": "ISO 8601"
+                          },
+                          "custom": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
                           }
                         },
                         "required": [
@@ -4924,7 +6343,8 @@
                           "owner_name",
                           "contact_count",
                           "created_at",
-                          "updated_at"
+                          "updated_at",
+                          "custom"
                         ],
                         "additionalProperties": false
                       }
@@ -5058,6 +6478,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -5219,6 +6646,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -8076,7 +9510,7 @@
         "tags": [
           "Data"
         ],
-        "summary": "Định nghĩa trường tùy biến",
+        "summary": "Trường tùy chỉnh người dùng được xem (không gồm trường đã ẩn), kèm cờ editable theo vai trò",
         "parameters": [
           {
             "name": "entity",
@@ -8089,7 +9523,11 @@
                 "company",
                 "lead",
                 "deal",
-                "order"
+                "order",
+                "product",
+                "ticket",
+                "appointment",
+                "task"
               ]
             }
           }
@@ -8110,7 +9548,18 @@
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       },
                       "entity": {
-                        "type": "string"
+                        "type": "string",
+                        "enum": [
+                          "contact",
+                          "company",
+                          "lead",
+                          "deal",
+                          "order",
+                          "product",
+                          "ticket",
+                          "appointment",
+                          "task"
+                        ]
                       },
                       "key": {
                         "type": "string"
@@ -8122,11 +9571,21 @@
                         "type": "string",
                         "enum": [
                           "text",
+                          "textarea",
                           "number",
+                          "money",
+                          "percent",
                           "date",
                           "select",
                           "multiselect",
-                          "boolean"
+                          "boolean",
+                          "phone",
+                          "email",
+                          "url",
+                          "user",
+                          "file",
+                          "ref",
+                          "formula"
                         ]
                       },
                       "options": {
@@ -8140,6 +9599,96 @@
                       },
                       "position": {
                         "type": "number"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "group": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "help": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "defaultValue": {},
+                      "min": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "max": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "maxLength": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "requiredAt": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "viewRoles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "editRoles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "hidden": {
+                        "type": "boolean"
+                      },
+                      "refEntity": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "contact",
+                              "company",
+                              "lead",
+                              "deal",
+                              "order",
+                              "product",
+                              "ticket"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "formula": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "tenant",
+                          "pack"
+                        ]
+                      },
+                      "editable": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -8150,7 +9699,110 @@
                       "type",
                       "options",
                       "required",
-                      "position"
+                      "position",
+                      "sensitive",
+                      "group",
+                      "help",
+                      "defaultValue",
+                      "min",
+                      "max",
+                      "maxLength",
+                      "requiredAt",
+                      "viewRoles",
+                      "editRoles",
+                      "hidden",
+                      "refEntity",
+                      "formula",
+                      "source"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/custom-fields/refs": {
+      "get": {
+        "operationId": "data_customRefs",
+        "tags": [
+          "Data"
+        ],
+        "summary": "Tìm bản ghi để chọn ở ô liên kết (tối đa 20), hoặc lấy tên theo ids",
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "contact",
+                "company",
+                "lead",
+                "deal",
+                "order",
+                "product",
+                "ticket",
+                "user"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "sub": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title"
                     ],
                     "additionalProperties": false
                   }
@@ -8246,6 +9898,13 @@
                   "note": {
                     "type": "string",
                     "maxLength": 2000
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -8389,6 +10048,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 }
               }
@@ -11886,6 +13552,66 @@
                 "true"
               ]
             }
+          },
+          {
+            "name": "cf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      },
+                      "from": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "contains": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "empty": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           }
         ],
         "responses": {
@@ -12019,6 +13745,13 @@
                             "type": "string",
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "custom": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
                           }
                         },
                         "required": [
@@ -12122,6 +13855,13 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -12236,6 +13976,13 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 30
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 }
               }
@@ -13921,6 +15668,66 @@
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             }
+          },
+          {
+            "name": "cf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      },
+                      "from": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "contains": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "empty": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           }
         ],
         "responses": {
@@ -14021,6 +15828,13 @@
                           },
                           "item_count": {
                             "type": "number"
+                          },
+                          "custom": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
                           }
                         },
                         "required": [
@@ -14201,6 +16015,13 @@
                   },
                   "cod": {
                     "type": "boolean"
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -14421,6 +16242,13 @@
                   },
                   "cod": {
                     "type": "boolean"
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 }
               }
@@ -15842,6 +17670,66 @@
               "type": "string",
               "maxLength": 100
             }
+          },
+          {
+            "name": "cf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      },
+                      "from": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "contains": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "empty": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           }
         ],
         "responses": {
@@ -16938,6 +18826,66 @@
                 "sold"
               ]
             }
+          },
+          {
+            "name": "cf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      },
+                      "from": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "contains": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "empty": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           }
         ],
         "responses": {
@@ -17030,6 +18978,13 @@
                               "low",
                               "in"
                             ]
+                          },
+                          "custom": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
                           }
                         },
                         "required": [
@@ -17190,6 +19145,13 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 10000000
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -17356,6 +19318,13 @@
                   },
                   "active": {
                     "type": "boolean"
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 }
               }
@@ -22394,6 +24363,66 @@
                 "system"
               ]
             }
+          },
+          {
+            "name": "cf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      },
+                      "from": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "contains": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "empty": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           }
         ],
         "responses": {
@@ -22619,6 +24648,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -22800,6 +24836,13 @@
                         "text"
                       ]
                     }
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 }
               }
@@ -23696,6 +25739,66 @@
                 "at_risk"
               ]
             }
+          },
+          {
+            "name": "cf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      },
+                      "from": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "contains": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "empty": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           }
         ],
         "responses": {
@@ -23840,6 +25943,13 @@
                       "minLength": 1,
                       "maxLength": 40
                     }
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -23995,6 +26105,13 @@
                       "minLength": 1,
                       "maxLength": 40
                     }
+                  },
+                  "custom": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 }
               }

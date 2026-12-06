@@ -20,6 +20,8 @@ export interface SampleFile {
   leads?: {
     ref: Ref; contact?: Ref | null; newContact?: { fullName: string; phone?: string }; source: string; need?: string; estimatedValueVnd?: number | null;
     day: number; time?: string; owner?: Ref | null; status?: string; custom?: Record<string, unknown>; note?: string; referrer?: string; firstContactOverdue?: boolean;
+    /** Căn khách hỏi: điền vào trường liên kết tới sản phẩm của lead */
+    unitSku?: string;
   }[];
   deals?: {
     ref: Ref; contact?: Ref | null; fromLead?: Ref; title: string; stage: string; amountVnd?: number | null; owner?: Ref | null; day: number; expectedCloseDay?: number;

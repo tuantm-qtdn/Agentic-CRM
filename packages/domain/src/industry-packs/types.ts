@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CustomEntities, CustomFieldTypes } from '../custom-fields';
+import { CustomEntities, CustomFieldTypes, RefEntities } from '../custom-fields';
 
 /** Mã ngành trong danh mục cố định (khớp CHECK của tenants.industry, migration 020). */
 export const INDUSTRY_KEYS = ['retail', 'spa', 'real_estate', 'furniture', 'clinic'] as const;
@@ -34,6 +34,11 @@ export const IndustryPack = z.object({
   customFields: z.array(z.object({
     entity: z.enum(CustomEntities), key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), label: z.string().min(1).max(100), type: z.enum(CustomFieldTypes),
     options: z.array(z.string().min(1).max(100)).optional(), required: z.boolean().optional(), sensitive: z.boolean().optional(),
+    /** BĐS 1: nhóm hiển thị, gợi ý, giới hạn, bắt buộc từ bước (tên giai đoạn pipeline với cơ hội, mã trạng thái với đối tượng khác) */
+    group: z.string().min(1).max(60).optional(), help: z.string().max(300).optional(),
+    min: z.number().optional(), max: z.number().optional(), maxLength: z.number().int().positive().optional(),
+    requiredAt: z.array(z.string().min(1).max(60)).optional(), viewRoles: z.array(z.string()).optional(), editRoles: z.array(z.string()).optional(),
+    refEntity: z.enum(RefEntities).optional(), formula: z.string().max(300).optional(), defaultValue: z.unknown().optional(),
   })),
   taskTypes: z.array(z.object({
     key: z.string().min(1).max(40), name: z.string().min(1).max(60), appointment: z.boolean(), durationMin: z.number().int().positive().optional(),

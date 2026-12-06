@@ -9,6 +9,7 @@ import { useLoad } from '../../useLoad'
 import { OrderInvoiceBlock } from '../invoices/InvoiceDrawer'
 import { LinesEditor, linesFrom, TotalsBlock, totalsOf, type LinesValue } from './LinesEditor'
 import { METHOD_LABEL, PaymentQrModal, RecordPaymentModal, RefundModal } from '../payments/PaymentModals'
+import { CustomFieldsCard } from '../../data/customFields'
 
 type Mode = null | 'items' | 'shipping' | 'cancel' | 'pay' | 'refund' | 'qr'
 
@@ -104,6 +105,7 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: string | null; onC
           { key: 'o', label: 'Phụ trách', children: o.owner?.full_name ?? '—' },
           ...(o.note ? [{ key: 'n', label: 'Ghi chú', span: 2, children: o.note }] : []),
         ]} />
+        <CustomFieldsCard entity="order" recordId={o.id} values={o.custom} saveUrl={`/orders/${id}`} canWrite={!!(write && o.status !== 'cancelled')} onSaved={() => { void reload() }} />
         <Table size="small" rowKey="id" pagination={false} dataSource={o.items} style={{ marginTop: 16 }} className="order-items"
           columns={[
             { title: 'Sản phẩm', dataIndex: 'product_name', render: (v, i: any) => <>{v}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.sku}</div></> },

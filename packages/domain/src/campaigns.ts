@@ -52,7 +52,7 @@ async function checkTemplates(tx: Tx, b: CampaignInput) {
   if (bb && bb.purpose !== a.purpose) throw invalid('Mẫu A và B phải cùng mục đích (chăm sóc hoặc quảng cáo)');
   for (const t of [a, bb]) {
     if (!t) continue;
-    const need = templateParams(`${t.subject ?? ''} ${t.body}`).filter((k) => !AUTO_PARAMS.has(k!) && (b.params[k!] === undefined || b.params[k!] === ''));
+    const need = templateParams(`${t.subject ?? ''} ${t.body}`).filter((k) => !AUTO_PARAMS.has(k!) && !k!.startsWith('khach.') && (b.params[k!] === undefined || b.params[k!] === ''));
     if (need.length) throw invalid(`Mẫu "${t.name}" cần giá trị cho: ${need.join(', ')}`);
   }
   return { purpose: a.purpose as 'care' | 'marketing', a, b: bb };

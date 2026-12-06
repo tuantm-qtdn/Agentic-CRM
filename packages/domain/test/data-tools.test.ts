@@ -10,7 +10,8 @@ import {
 const url = process.env.TEST_DATABASE_URL;
 
 describe('chuẩn hóa giá trị trường tùy biến', () => {
-  const def = (type: CustomFieldDef['type'], options: string[] = []): CustomFieldDef => ({ id: 'x', entity: 'contact', key: 'k', label: 'Trường', type, options, required: false, position: 0, sensitive: false });
+  const def = (type: CustomFieldDef['type'], options: string[] = []): CustomFieldDef => ({ id: 'x', entity: 'contact', key: 'k', label: 'Trường', type, options, required: false, position: 0, sensitive: false,
+    group: null, help: null, defaultValue: null, min: null, max: null, maxLength: null, requiredAt: [], viewRoles: [], editRoles: [], hidden: false, refEntity: null, formula: null, source: 'tenant' });
   it('nhận ngày dd/mm/yyyy, số kiểu Việt, Có/Không, nhiều lựa chọn', () => {
     expect(coerceCustomValue(def('date'), '05/09/1990')).toBe('1990-09-05');
     expect(coerceCustomValue(def('number'), '1 500,5')).toBe(1500.5);

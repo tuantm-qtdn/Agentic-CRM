@@ -3,11 +3,13 @@ import { newId, sql, type Tx } from '@crm/db';
 import { z } from 'zod';
 import { audit, auditable } from './audit';
 import { likeEsc } from './contacts';
+import { checkCustomFilter, customRedactor, customWhere, CustomFilter, resolveCustom, trustedWrite } from './custom-fields';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { paginate, type ListQuery, type Page } from './list';
 import { industryPack, type IndustryPack } from './industry-packs';
 import { removeVietnameseTones } from './phone';
+import type { DataAccess } from './scope';
 
 // ===== Cấu hình bán hàng của cửa hàng (Q2, Q4) =====
 
@@ -185,8 +187,10 @@ export const CreateProductInput = z.object({
   active: ProductFields.active.optional(),
   /** Tồn đầu khi tạo, nhập vào kho của chi nhánh người tạo */
   openingStock: z.number().int().min(0).max(10_000_000).optional(),
+  /** Trường tùy chỉnh (căn, lô: block, tầng, diện tích...) */
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
-export const UpdateProductInput = z.object(ProductFields).partial();
+export const UpdateProductInput = z.object(ProductFields).partial().extend({ custom: z.record(z.string(), z.unknown()).optional() });
 
 async function checkSku(tx: Tx, sku: string, exceptId?: string) {
   const dup = await tx.selectFrom('products').select(['id', 'name']).where(sql<boolean>`lower(sku) = lower(${sku})`).executeTakeFirst();
@@ -215,24 +219,25 @@ async function resolveBranch(tx: Tx, branchId?: string | null) {
   return b.id;
 }
 
-export async function createProduct(tx: Tx, tenantId: string, raw: unknown, actor: Actor, opts: { branchId?: string | null } = {}) {
+export async function createProduct(tx: Tx, tenantId: string, raw: unknown, actor: Actor, opts: { branchId?: string | null; access?: DataAccess } = {}) {
   const input = CreateProductInput.parse(raw);
   await checkSku(tx, input.sku);
   await checkCategory(tx, input.categoryId);
+  const custom = await resolveCustom(tx, 'product', input.custom, {}, { creating: true, checkRequired: !!opts.access && actor.type === 'user', access: opts.access, trusted: trustedWrite(actor, opts.access) });
   const id = newId();
   const row = await tx.insertInto('products').values({
     tenant_id: tenantId, id, sku: input.sku, name: input.name, price_vnd: input.priceVnd, cost_vnd: input.costVnd ?? null, unit: input.unit ?? 'cái',
     vat_rate: input.vatRate ?? 0, category_id: input.categoryId ?? null, image_url: input.imageUrl ?? null, description: input.description ?? null,
-    track_stock: input.trackStock ?? true, active: input.active ?? true, stock: 0,
+    track_stock: input.trackStock ?? true, active: input.active ?? true, stock: 0, custom: json(custom),
   }).returningAll().executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, 'product.create', 'product', id, null, auditable(row));
   if (input.openingStock && row.track_stock) {
     await receiveStock(tx, tenantId, { productId: id, branchId: opts.branchId ?? null, quantity: input.openingStock, reason: 'Tồn đầu khi tạo sản phẩm' }, actor, 'opening');
   }
-  return getProduct(tx, id, { showCost: true });
+  return getProduct(tx, id, { showCost: true, access: opts.access });
 }
 
-export async function updateProduct(tx: Tx, tenantId: string, id: string, raw: unknown, actor: Actor) {
+export async function updateProduct(tx: Tx, tenantId: string, id: string, raw: unknown, actor: Actor, opts: { access?: DataAccess } = {}) {
   const input = UpdateProductInput.parse(raw);
   const before = await tx.selectFrom('products').selectAll().where('id', '=', id).executeTakeFirst();
   if (!before) throw notFound('sản phẩm');
@@ -246,10 +251,11 @@ export async function updateProduct(tx: Tx, tenantId: string, id: string, raw: u
   const map: [keyof typeof input, string][] = [['sku', 'sku'], ['name', 'name'], ['priceVnd', 'price_vnd'], ['costVnd', 'cost_vnd'], ['unit', 'unit'], ['vatRate', 'vat_rate'],
     ['categoryId', 'category_id'], ['imageUrl', 'image_url'], ['description', 'description'], ['trackStock', 'track_stock'], ['active', 'active']];
   for (const [k, col] of map) if (input[k] !== undefined) set[col] = input[k];
-  if (!Object.keys(set).length) return getProduct(tx, id, { showCost: true });
+  if (input.custom !== undefined) set.custom = json(await resolveCustom(tx, 'product', input.custom, (before.custom ?? {}) as Record<string, unknown>, { access: opts.access, recordId: id, trusted: trustedWrite(actor, opts.access) }));
+  if (!Object.keys(set).length) return getProduct(tx, id, { showCost: true, access: opts.access });
   const row = await tx.updateTable('products').set({ ...set, updated_at: sql`now()` }).where('id', '=', id).returningAll().executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, 'product.update', 'product', id, auditable(before), auditable(row));
-  return getProduct(tx, id, { showCost: true });
+  return getProduct(tx, id, { showCost: true, access: opts.access });
 }
 
 export const ProductFilter = z.object({
@@ -261,6 +267,8 @@ export const ProductFilter = z.object({
   branchId: z.string().uuid().optional(),
   /** Trang căn (BĐS): available còn trống, held đang giữ chỗ, deposited đã cọc, sold đã bán */
   unitState: z.enum(['available', 'held', 'deposited', 'sold']).optional(),
+  /** Lọc theo trường tùy chỉnh (JSON): {"huong":"Đông Nam","so_phong_ngu":["2","3"]} */
+  cf: CustomFilter,
 });
 
 export type ProductView = NonNullable<IndustryPack['productView']>;
@@ -288,12 +296,12 @@ function levelsSub(tx: Tx, branchId?: string) {
   return q.as('lv');
 }
 
-export async function listProducts(tx: Tx, query: ListQuery, f: z.infer<typeof ProductFilter>, opts: { showCost?: boolean } = {}): Promise<Page<Record<string, unknown>>> {
+export async function listProducts(tx: Tx, query: ListQuery, f: z.infer<typeof ProductFilter>, opts: { showCost?: boolean; access?: DataAccess } = {}): Promise<Page<Record<string, unknown>>> {
   const s = await getCommerceSettings(tx);
   const available = sql<number>`coalesce(lv.on_hand, 0) - coalesce(lv.reserved, 0)`;
   let qb = tx.selectFrom('products').leftJoin('product_categories as c', 'c.id', 'products.category_id').leftJoin(levelsSub(tx, f.branchId), 'lv.product_id', 'products.id')
     .select(['products.id', 'products.sku', 'products.name', 'products.unit', 'products.price_vnd', 'products.vat_rate', 'products.track_stock', 'products.active', 'products.image_url',
-      'products.category_id', 'c.name as category_name', 'products.updated_at', 'products.description',
+      'products.category_id', 'c.name as category_name', 'products.updated_at', 'products.description', 'products.custom',
       sql<number>`coalesce(lv.on_hand, 0)`.as('on_hand'), sql<number>`coalesce(lv.reserved, 0)`.as('reserved'), available.as('available')]);
   if (opts.showCost) qb = qb.select('products.cost_vnd');
   const status = f.status ?? 'active';
@@ -306,12 +314,14 @@ export async function listProducts(tx: Tx, query: ListQuery, f: z.infer<typeof P
     if (f.stock === 'in') qb = qb.where(available, '>', 0);
   }
   if (f.unitState) qb = qb.where('products.track_stock', '=', true).where(unitStateSql, '=', f.unitState);
+  if (f.cf) qb = qb.where(customWhere('products', await checkCustomFilter(tx, 'product', f.cf, opts.access)));
   if (query.q) qb = qb.where(productSearch(query.q));
   const view = await productView(tx);
+  const redact = await customRedactor(tx, 'product', opts.access);
   const page = await paginate<Record<string, unknown>>(qb, query, {
     name: 'products.name', sku: 'products.sku', price_vnd: 'products.price_vnd', available: 'available', updated_at: 'products.updated_at',
   }, { defaultSort: 'name:asc', tiebreak: 'products.id' });
-  return { ...page, items: page.items.map((r) => ({ ...r, stock_state: stockState(r, s), ...(view ? { attrs: unitAttributes(view, r as never) } : {}) })) };
+  return { ...page, items: page.items.map((r) => ({ ...redact(r), stock_state: stockState(r, s), ...(view ? { attrs: unitAttributes(view, r as never) } : {}) })) };
 }
 
 function stockState(r: Record<string, any>, s: CommerceSettings): 'untracked' | 'out' | 'low' | 'in' {
@@ -346,7 +356,7 @@ export async function productCounts(tx: Tx, branchId?: string) {
   return { active: r?.active ?? 0, out: r?.out ?? 0, low: r?.low ?? 0, inactive: inactive?.n ?? 0, lowStockThreshold: s.lowStockThreshold, branches, view, units };
 }
 
-export async function getProduct(tx: Tx, id: string, opts: { showCost?: boolean } = {}) {
+export async function getProduct(tx: Tx, id: string, opts: { showCost?: boolean; access?: DataAccess } = {}) {
   const p = await tx.selectFrom('products').leftJoin('product_categories as c', 'c.id', 'products.category_id').selectAll('products').select('c.name as category_name')
     .where('products.id', '=', id).executeTakeFirst();
   if (!p) throw notFound('sản phẩm');
@@ -357,7 +367,7 @@ export async function getProduct(tx: Tx, id: string, opts: { showCost?: boolean 
   const onHand = levels.reduce((a, l) => a + Number(l.on_hand), 0);
   const reserved = levels.reduce((a, l) => a + Number(l.reserved), 0);
   const { cost_vnd, name_plain: _np, tenant_id: _t, ...rest } = p;
-  const base = { ...rest, ...(opts.showCost ? { cost_vnd } : {}), price_vnd: Number(p.price_vnd), on_hand: onHand, reserved, available: onHand - reserved };
+  const base = { ...(await customRedactor(tx, 'product', opts.access))(rest), ...(opts.showCost ? { cost_vnd } : {}), price_vnd: Number(p.price_vnd), on_hand: onHand, reserved, available: onHand - reserved };
   return { ...base, stock_state: stockState(base, s), levels: levels.map((l) => ({ ...l, available: Number(l.on_hand) - Number(l.reserved) })) };
 }
 

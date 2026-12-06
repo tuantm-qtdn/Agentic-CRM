@@ -8,6 +8,7 @@ import { d as day, dt, num, numInputProps, stockText, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { qtyStep, useQuantityDecimals } from '../../quantity'
 import type { SalesPickers } from './LeadDrawer'
+import { CustomFieldsCard } from '../../data/customFields'
 
 export const DEAL_STATUS: Record<string, [string, string]> = { open: ['Đang mở', 'processing'], won: ['Thắng', 'success'], lost: ['Thua', 'default'] }
 
@@ -114,6 +115,7 @@ export function DealDrawer({ id, pickers, onClose, onChanged }: { id: string | n
           ...(d.lead_id ? [{ key: 'l', label: 'Từ lead', children: <Link to={`/sales/leads?open=${d.lead_id}`}>Xem lead</Link> }] : []),
           { key: 'ca', label: 'Ngày tạo', children: dt(d.created_at) },
         ]} />
+        <CustomFieldsCard entity="deal" recordId={d.id} values={d.custom} saveUrl={`/deals/${id}`} canWrite={!!(write)} onSaved={() => { void reload() }} />
         <Typography.Title level={5} style={{ marginTop: 20 }}>Sản phẩm</Typography.Title>
         {d.items?.length ? (
           <Table size="small" rowKey="id" pagination={false} dataSource={d.items} className="deal-items"

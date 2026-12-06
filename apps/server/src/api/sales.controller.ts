@@ -34,7 +34,7 @@ export class SalesController extends TenantController {
   @Post('leads') @RequirePermission('lead:write')
   @ApiDoc({ summary: 'Ghi nhận lead: khách đang có lead mở thì gộp vào, lead không phù hợp gần đây thì mở lại, còn lại tạo mới, chấm điểm và tự giao', body: CaptureLeadInput })
   create(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => captureLead(tx, p.tenantId, CaptureLeadInput.parse(body), actorOf(p), { branchId: p.branchId }));
+    return this.tx(p, (tx) => captureLead(tx, p.tenantId, CaptureLeadInput.parse(body), actorOf(p), { branchId: p.branchId, access: accessOf(p) }));
   }
 
   @Get('leads/:id') @RequirePermission('lead:read')
@@ -107,7 +107,7 @@ export class SalesController extends TenantController {
   @Post('deals') @RequirePermission('deal:write')
   @ApiDoc({ summary: 'Tạo cơ hội ở giai đoạn đầu của pipeline', body: CreateDealInput })
   createDeal(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => createDeal(tx, p.tenantId, CreateDealInput.parse(body), actorOf(p), { branchId: p.branchId }));
+    return this.tx(p, (tx) => createDeal(tx, p.tenantId, CreateDealInput.parse(body), actorOf(p), { branchId: p.branchId, access: accessOf(p) }));
   }
 
   @Get('deals/:id') @RequirePermission('deal:read')

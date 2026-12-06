@@ -11,6 +11,8 @@ import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
 import { ContactSelect, FormDrawer, ListPage, useServerList, type ListColumn } from '../templates'
 import { LeadDrawer, LEAD_SOURCES, sourceLabel, TemperatureTag, type SalesPickers } from './sales/LeadDrawer'
+import { useCustomListParts } from '../data/customFields'
+import { CreateCustomInputs, customForCreate } from '../data/customFields'
 
 type Counts = { open: number; unassigned: number; overdue: number; converted30d: number }
 
@@ -20,7 +22,8 @@ const isOverdue = (r: any) => r.status === 'new' && !r.first_contacted_at && r.f
 export default function Leads() {
   const { me } = useAuth()
   const [sp, setSp] = useSearchParams()
-  const list = useServerList<any>('/leads', { filters: ['status', 'temperature', 'owner', 'overdue', 'source'] })
+  const list = useServerList<any>('/leads', { filters: ['status', 'temperature', 'owner', 'overdue', 'source', 'cf'] })
+  const cfx = useCustomListParts<any>('lead', list)
   const counts = useLoad<Counts>('/leads/counts')
   const pickers = useLoad<SalesPickers>('/sales/pickers')
   const [creating, setCreating] = useState(false)
@@ -56,7 +59,7 @@ export default function Leads() {
   const p = list.params
   return (
     <>
-      <ListPage title="Lead" sub="Khách tiềm năng từ mọi kênh: chấm điểm nêu lý do, tự giao người phụ trách, nhắc khi quá hạn liên hệ" gridKey="leads" list={list} columns={columns}
+      <ListPage title="Lead" sub="Khách tiềm năng từ mọi kênh: chấm điểm nêu lý do, tự giao người phụ trách, nhắc khi quá hạn liên hệ" gridKey="leads" list={list} columns={[...columns, ...cfx.columns]}
         searchPlaceholder="Tên hoặc SĐT khách" onRowClick={(r) => setOpen(r.id)}
         above={<Space wrap style={{ marginBottom: 12 }} className="lead-counts">
         {chip('Đang mở', counts.data?.open, { status: 'open' }, p.status === 'open' && !p.owner && !p.overdue)}
@@ -65,6 +68,7 @@ export default function Leads() {
         {chip('Đã chuyển 30 ngày', counts.data?.converted30d, { status: 'converted' }, p.status === 'converted')}
       </Space>}
         filters={<>
+          {cfx.filter}
           <Select allowClear placeholder="Trạng thái" style={{ width: 150 }} value={p.status}
             options={[{ value: 'open', label: 'Đang mở' }, ...Object.entries(LEAD_STATUS).map(([value, [label]]) => ({ value, label }))]}
             onChange={(status) => list.set({ status })} />
@@ -77,7 +81,7 @@ export default function Leads() {
         actions={can(me, 'lead:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm lead</Button>} />
       <FormDrawer title="Thêm lead" open={creating} onClose={() => setCreating(false)} initialValues={{ source: 'manual' }}
         onSubmit={async (v: any) => {
-          const r = (await api.post('/leads', { ...v, ownerId: v.ownerId || undefined, need: v.need || undefined, estimatedValueVnd: v.estimatedValueVnd ?? undefined })).data
+          const r = (await api.post('/leads', { ...v, ownerId: v.ownerId || undefined, need: v.need || undefined, estimatedValueVnd: v.estimatedValueVnd ?? undefined, custom: customForCreate(v.custom) })).data
           message.success(r.merged === 'open' ? 'Khách đang có lead mở, đã gộp vào lead đó' : r.merged === 'reopened' ? 'Đã mở lại lead cũ của khách' : 'Đã thêm lead')
           refresh(); setOpen(r.lead.id)
         }}>
@@ -90,6 +94,7 @@ export default function Leads() {
         <Form.Item name="ownerId" label="Người phụ trách" extra="Để trống: hệ thống tự giao theo quy tắc của cửa hàng">
           <Select allowClear showSearch optionFilterProp="label" options={(pickers.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name }))} />
         </Form.Item>
+      <CreateCustomInputs entity="lead" />
       </FormDrawer>
       <LeadDrawer id={openId} pickers={pickers.data} onClose={() => setOpen(null)} onChanged={refresh} />
     </>

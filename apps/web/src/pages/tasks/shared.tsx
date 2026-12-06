@@ -8,13 +8,14 @@ import { useAuth, can } from '../../auth'
 import { ContactSelect, FormDrawer } from '../../templates'
 import { dt, StatusTag, TASK_PRIORITY, TASK_STATUS } from '../../format'
 import { useLoad } from '../../useLoad'
+import { CustomFieldsCard } from '../../data/customFields'
 
 export type TaskType = {
   id: string; code: string; name: string; color: string; is_appointment: boolean; default_minutes: number | null; outcomes: string[]; checklist: string[]
   remind_before: number[]; escalate_after_minutes: number | null; position: number; active: boolean
 }
 export type ChecklistItem = { id: string; text: string; done: boolean }
-export type Task = {
+export type Task = { custom?: Record<string, unknown>;
   id: string; title: string; description: string | null; status: string; priority: string; due_at: string | null; type_id: string | null
   type_name: string | null; type_color: string | null; type_outcomes: string[] | null; contact_id: string | null; contact_name: string | null; contact_phone: string | null
   assignee_id: string | null; assignee_name: string | null; team_id: string | null; team_name: string | null; source: string; outcome: string | null; outcome_note: string | null
@@ -206,6 +207,7 @@ export function TaskDetailDrawer({ id, onClose, onChanged, meta }: { id: string 
           ...(t.cancel_reason ? [{ label: 'Lý do hủy', children: t.cancel_reason }] : []),
           { label: 'Tạo lúc', children: dt(t.created_at) },
         ]} />
+        <CustomFieldsCard entity="task" recordId={t.id} values={t.custom} saveUrl={`/tasks/${t.id}`} canWrite={!!(can(me, 'task:write'))} onSaved={changed} />
         <h4 style={{ marginTop: 16 }}>Danh sách kiểm</h4>
         {t.checklist.length ? <div className="task-checklist">{t.checklist.map((i) => (
           <div key={i.id}><Checkbox checked={i.done} disabled={!edit}

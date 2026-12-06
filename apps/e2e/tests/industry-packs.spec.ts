@@ -23,7 +23,7 @@ test('tạo cửa hàng mới chọn ngành Spa: có sẵn pipeline, tên gọi,
 
   // Trường nhạy cảm của gói
   await page.goto('/admin/custom-fields');
-  await expect(page.locator('tr', { hasText: 'Dị ứng, lưu ý sức khỏe' })).toContainText('Nhạy cảm');
+  await expect(page.locator('.cf-row', { hasText: 'Dị ứng, lưu ý sức khỏe' })).toContainText('Nhạy cảm');
 
   // Cửa hàng cũ vẫn nguyên ngành bán lẻ
   const api = apiAs(request, token);

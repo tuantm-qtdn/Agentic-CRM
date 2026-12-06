@@ -11,6 +11,7 @@ import { useRealtime } from '../realtime'
 import { ContactSelect } from '../templates'
 import { DealDrawer, LoseDealModal } from './sales/DealDrawer'
 import type { SalesPickers } from './sales/LeadDrawer'
+import { CreateCustomInputs, customForCreate } from '../data/customFields'
 
 type Card = {
   id: string; title: string; amount_vnd: string; stage_id: string; status: 'open' | 'won' | 'lost'; effective_probability: number; expected_close_date: string | null
@@ -53,7 +54,7 @@ export default function Pipeline() {
   const create = async () => {
     let v: any
     try { v = await form.validateFields() } catch { return }
-    const r = await call(api.post('/deals', { ...v, pipelineId: pid, amountVnd: v.amountVnd ?? 0, expectedCloseDate: v.expectedCloseDate?.format('YYYY-MM-DD') }), 'Đã thêm cơ hội')
+    const r = await call(api.post('/deals', { ...v, pipelineId: pid, amountVnd: v.amountVnd ?? 0, expectedCloseDate: v.expectedCloseDate?.format('YYYY-MM-DD'), custom: customForCreate(v.custom) }), 'Đã thêm cơ hội')
     if (r) { setCreating(false); void board.reload() }
   }
   const stages = board.data?.stages ?? []
@@ -132,6 +133,7 @@ export default function Pipeline() {
             <Form.Item name="expectedCloseDate" label="Dự kiến chốt"><DatePicker format="DD/MM/YYYY" /></Form.Item>
           </Space>
           <Form.Item name="ownerId" label="Phụ trách" extra="Để trống: bạn phụ trách"><Select allowClear showSearch optionFilterProp="label" options={(pickers.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name }))} /></Form.Item>
+        <CreateCustomInputs entity="deal" />
         </Form>
       </Modal>
       <LoseDealModal open={!!losing} reasons={pickers.data?.reasons ?? []} onCancel={() => setLosing(null)}

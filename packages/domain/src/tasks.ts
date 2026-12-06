@@ -4,6 +4,7 @@ import { enqueue } from '@crm/kafka';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { addTimeline } from './contacts';
+import { assertStageFields, checkCustomFilter, customRedactor, customWhere, CustomFilter, resolveCustom, trustedWrite } from './custom-fields';
 import { DomainError, invalid, notFound } from './errors';
 import { industryPack } from './industry-packs';
 import { json } from './json';
@@ -137,6 +138,7 @@ export const TaskInput = z.object({
   ref: z.object({ type: z.enum(TASK_REF_TYPES), id: z.string().uuid() }).nullish(),
   checklist: z.array(z.union([z.string().trim().min(1).max(200), ChecklistItem])).max(30).optional(),
   recurrence: z.object({ rule: z.enum(RECURRENCE_RULES), every: z.number().int().min(1).max(365).default(1), endsAt: z.coerce.date().nullish() }).nullish(),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 export type TaskInput = z.input<typeof TaskInput>;
 
@@ -220,8 +222,10 @@ export async function createTask(tx: Tx, tenantId: string, raw: TaskInput, actor
     }).execute();
   }
 
+  const custom = await resolveCustom(tx, 'task', b.custom, {}, { creating: true, checkRequired: !!opts.access && actor.type === 'user' && opts.source !== 'workflow', access: opts.access, trusted: trustedWrite(actor, opts.access) });
   const id = newId();
   await tx.insertInto('tasks').values({
+    custom: json(custom),
     tenant_id: tenantId, id, title: b.title, description: b.description ?? null, type_id: b.typeId ?? null, priority: b.priority,
     contact_id: contactId, assignee_id: assigneeId, team_id: b.teamId ?? null, branch_id: branchId, due_at: dueAt,
     created_by_type: actor.type, created_by: actorUser(actor), source: opts.source ?? sourceOf(actor), dedup_key: opts.dedupKey ?? null,
@@ -236,7 +240,7 @@ export async function createTask(tx: Tx, tenantId: string, raw: TaskInput, actor
     await notifyUsers(tx, tenantId, members.map((m) => m.id).filter((m) => m !== actorUser(actor)), { title: `Việc chờ nhận trong nhóm: ${b.title}`, link: `/tasks?open=${id}` });
   }
   await taskEvent(tx, Topics.TaskCreated, tenantId, actor, { taskId: id, contactId, assigneeId, teamId: b.teamId ?? null, typeId: b.typeId ?? null, source: opts.source ?? sourceOf(actor) });
-  return { ...(await getTaskRow(tx, id)), deduped: false as const };
+  return { ...(await customRedactor(tx, 'task', opts.access))(await getTaskRow(tx, id)), deduped: false as const };
 }
 
 export function vnTime(d: Date) {
@@ -265,8 +269,10 @@ export type TaskRow = Awaited<ReturnType<typeof getTaskRow>>;
 export async function getTask(tx: Tx, id: string, access?: DataAccess) {
   const t = await taskSelect(tx).where('tasks.id', '=', id).where(taskScope(access)).executeTakeFirst();
   if (!t) throw notFound('công việc');
-  return t;
+  return (await customRedactor(tx, 'task', access))(t);
 }
+/** Giá trị trường tùy chỉnh đang lưu (chưa che), để gộp khi sửa và kiểm bắt buộc theo giai đoạn. */
+const rawCustom = async (tx: Tx, id: string) => ((await tx.selectFrom('tasks').select('custom').where('id', '=', id).executeTakeFirst())?.custom ?? {}) as Record<string, unknown>;
 
 export const TaskFilter = z.object({
   /** active = mở hoặc đang làm */
@@ -280,6 +286,8 @@ export const TaskFilter = z.object({
   priority: z.enum(TASK_PRIORITIES).optional(),
   due: z.enum(['overdue', 'today', 'week', 'none']).optional(),
   source: z.enum(TASK_SOURCES).optional(),
+  /** Lọc theo trường tùy chỉnh (JSON) */
+  cf: CustomFilter,
 });
 export type TaskFilter = z.infer<typeof TaskFilter>;
 
@@ -311,8 +319,11 @@ export async function listTasks(tx: Tx, q: ListQuery, f: TaskFilter, access: Dat
   else if (f.due === 'week') qb = qb.where('tasks.due_at', '<', new Date(start.getTime() + 7 * 86_400_000));
   else if (f.due === 'none') qb = qb.where('tasks.due_at', 'is', null);
   if (q.q) qb = qb.where('tasks.title', 'ilike', `%${q.q.replace(/[%_\\]/g, '\\$&')}%`);
-  return paginate<TaskRow>(qb, q, { due_at: 'tasks.due_at', created_at: 'tasks.created_at', priority: 'tasks.priority', title: 'tasks.title', completed_at: 'tasks.completed_at' },
+  if (f.cf) qb = qb.where(customWhere('tasks', await checkCustomFilter(tx, 'task', f.cf, access)));
+  const redact = await customRedactor(tx, 'task', access);
+  const page = await paginate<TaskRow>(qb, q, { due_at: 'tasks.due_at', created_at: 'tasks.created_at', priority: 'tasks.priority', title: 'tasks.title', completed_at: 'tasks.completed_at' },
     { defaultSort: 'due_at:asc', tiebreak: 'tasks.id' });
+  return { ...page, items: page.items.map(redact) };
 }
 
 const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
@@ -368,6 +379,7 @@ export const UpdateTaskInput = z.object({
   teamId: z.string().uuid().nullish(),
   dueAt: z.coerce.date().nullish(),
   checklist: z.array(ChecklistItem).max(30).optional(),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function updateTask(tx: Tx, tenantId: string, id: string, raw: unknown, actor: Actor, access?: DataAccess) {
@@ -379,7 +391,13 @@ export async function updateTask(tx: Tx, tenantId: string, id: string, raw: unkn
   const reassigned = b.assigneeId !== undefined && b.assigneeId !== t.assignee_id;
   let branchId: string | null | undefined;
   if (reassigned && b.assigneeId) branchId = (await activeUser(tx, b.assigneeId)).branch_id ?? t.branch_id;
+  let custom: Record<string, unknown> | undefined;
+  if (b.custom !== undefined) {
+    custom = await resolveCustom(tx, 'task', b.custom, await rawCustom(tx, id), { access, recordId: id, trusted: trustedWrite(actor, access) });
+    await assertStageFields(tx, 'task', custom, t.status);
+  }
   await tx.updateTable('tasks').set({
+    ...(custom !== undefined && { custom: json(custom) }),
     ...(b.title !== undefined && { title: b.title }),
     ...(b.typeId !== undefined && { type_id: b.typeId ?? null }),
     ...(b.description !== undefined && { description: b.description ?? null }),
@@ -397,7 +415,7 @@ export async function updateTask(tx: Tx, tenantId: string, id: string, raw: unkn
     }
     await taskEvent(tx, Topics.TaskAssigned, tenantId, actor, { taskId: id, from: t.assignee_id, to: b.assigneeId ?? null });
   }
-  return getTaskRow(tx, id);
+  return (await customRedactor(tx, 'task', access))(await getTaskRow(tx, id));
 }
 
 /** Nhận việc chờ trong hàng của nhóm mình. */
@@ -438,6 +456,7 @@ export async function changeTaskStatus(tx: Tx, tenantId: string, id: string, raw
   const b = TaskStatusInput.parse(raw);
   const t = await getTask(tx, id, access);
   if (t.status === b.status) return t;
+  if (actor.type !== 'system') await assertStageFields(tx, 'task', await rawCustom(tx, id), b.status);
   const closing = b.status === 'done' || b.status === 'cancelled';
   if (closing && actor.type === 'agent' && t.source !== 'agent') throw new DomainError('forbidden', 'AI chỉ được đóng việc do AI tạo; việc này cần nhân viên xác nhận');
   const now = new Date();
