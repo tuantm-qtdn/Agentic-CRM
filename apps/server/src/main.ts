@@ -50,8 +50,8 @@ await bootstrap(name, rootModule(), {
       log.info({ applied }, 'migration');
       if (process.env.SEED_DEMO === 'true') {
         await seedDemo(db);
-        // Cửa hàng demo theo ngành (mã cố định); lỗi nạp mẫu không chặn server khởi động
-        try { log.info({ created: await seedDemoStores(db) }, 'seed cửa hàng demo'); } catch (err) { log.error({ err }, 'seed cửa hàng demo lỗi'); }
+        // Cửa hàng demo theo ngành (mã cố định): nạp nền, không chờ, để server mở cổng ngay (DB ở xa nạp mẫu mất nhiều phút)
+        void seedDemoStores(db).then((created) => log.info({ created }, 'seed cửa hàng demo xong'), (err: unknown) => log.error({ err }, 'seed cửa hàng demo lỗi'));
       }
     }
     if (process.env.EMBED_WORKERS === 'true') {
