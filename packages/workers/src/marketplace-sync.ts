@@ -17,9 +17,12 @@ export const shopSecretAad = (tenantId: string, shopId: string) => `${tenantId}/
 
 /** Adapter + ngữ cảnh cho một shop: cấu hình app đối tác (integration_configs loại commerce) cộng token của shop. */
 export async function shopAdapter(tx: Tx, reg: IntegrationRegistry, tenantId: string, shopId: string): Promise<{ adapter: CommerceProvider; ctx: AdapterContext; shop: { id: string; external_shop_id: string; adapter: string } }> {
-  const shop = await tx.selectFrom('marketplace_shops').select(['id', 'adapter', 'external_shop_id', 'secret_enc']).where('id', '=', shopId).executeTakeFirstOrThrow();
+  const shop = await tx.selectFrom('marketplace_shops').select(['id', 'adapter', 'external_shop_id', 'secret_enc', 'status']).where('id', '=', shopId).executeTakeFirstOrThrow();
+  if (shop.status === 'disconnected') throw new Error('Shop đã ngắt kết nối');
+  if (process.env.APP_ENV === 'production' && shop.adapter.startsWith('mock')) throw new Error('Shop giả lập chỉ dùng ở môi trường thử nghiệm');
   const adapter = reg.get<CommerceProvider>('commerce', shop.adapter);
   const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'commerce').where('adapter', '=', shop.adapter).executeTakeFirst();
+  if (!adapter.id.startsWith('mock') && !cfg?.enabled) throw new Error('Adapter của shop chưa bật');
   const base: AdapterContext = cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
   const own = shop.secret_enc ? openSecrets(shop.secret_enc, shopSecretAad(tenantId, shop.id)) : {};
   return { adapter, ctx: { ...base, secrets: { ...base.secrets, ...own } }, shop };

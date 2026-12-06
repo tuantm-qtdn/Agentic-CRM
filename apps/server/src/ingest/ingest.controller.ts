@@ -25,6 +25,12 @@ const CHALLENGE = /^[A-Za-z0-9._-]{1,128}$/;
 export class IngestController {
   constructor(@Inject(DB) private readonly db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry, @Inject(CONFIG) private readonly cfg: AppConfig) {}
 
+  /** IPN máy chủ VNPAY. Return URL của trình duyệt không cập nhật tiền. */
+  @Public() @Get('payment/vnpay/:tenantId')
+  vnpayIpn(@Param('tenantId') tenantId: string, @Query() query: Record<string, unknown>, @Req() req: Request) {
+    return this.receive('payment', 'vnpay', tenantId, { headers: req.headers, body: query }).catch(() => ({ RspCode: '99', Message: 'Cannot process IPN' }));
+  }
+
   /** Xác minh đăng ký webhook kiểu Facebook (hub.challenge). */
   @Public() @Get(':kind/:adapter/:tenantId') @Header('Content-Type', 'text/plain; charset=utf-8') @Header('X-Content-Type-Options', 'nosniff')
   verify(@Query('hub.challenge') challenge?: string) {
@@ -34,7 +40,7 @@ export class IngestController {
   }
 
   @Public() @Post(':kind/:adapter/:tenantId') @HttpCode(200)
-  async receive(@Param('kind') kind: IntegrationKind, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string, @Req() req: Request & { rawBody?: Buffer }) {
+  async receive(@Param('kind') kind: IntegrationKind, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string, @Req() req: Pick<Request, 'headers' | 'body'> & { rawBody?: Buffer }) {
     if (!KINDS.includes(kind) || !UUID.test(tenantId)) throw new NotFoundException();
     if (mockWebhookPolicy(this.cfg.APP_ENV, adapterId, true) === 'not_found') throw new NotFoundException('Adapter không tồn tại');
     let adapter: AnyProvider;
@@ -93,6 +99,7 @@ export class IngestController {
   private async payment(tx: Tx, tenantId: string, a: PaymentProvider, ctx: AdapterContext, raw: RawWebhookInput) {
     const hs = a.handshake?.(ctx, raw);
     if (hs) return hs;
+    if (a.id === 'vnpay') return this.confirmVnpay(tx, tenantId, a, ctx, raw);
     const r = a.verifyWebhook(ctx, raw);
     if (!r) throw new BadRequestException('Webhook thanh toán không hợp lệ');
     const ack = a.ackBody ?? { ok: true };
@@ -104,6 +111,24 @@ export class IngestController {
     }
     await receiveBankTransaction(tx, tenantId, { provider: a.id, ...r }, actor);
     return ack;
+  }
+
+  private async confirmVnpay(tx: Tx, tenantId: string, a: PaymentProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+    const result = a.verifyWebhook(ctx, raw);
+    if (!result) return { RspCode: '97', Message: 'Invalid signature or merchant' };
+    const payment = await tx.selectFrom('payment_requests as p')
+      .innerJoin('orders as o', (join) => join.onRef('o.tenant_id', '=', 'p.tenant_id').onRef('o.id', '=', 'p.order_id'))
+      .select(['p.amount_vnd', 'o.code']).where('p.tenant_id', '=', tenantId)
+      .where('p.provider', '=', a.id).where('p.bill_id', '=', result.billId ?? '').executeTakeFirst();
+    if (!payment) return { RspCode: '01', Message: 'Order not found' };
+    if (Number(payment.amount_vnd) !== result.amountVnd) return { RspCode: '04', Message: 'Invalid amount' };
+    if (result.success) {
+      const applied = await markOrderPaid(tx, tenantId, {
+        orderCode: payment.code, provider: a.id, providerTxnId: result.providerTxnId, amountVnd: result.amountVnd,
+      }, { type: 'integration', id: a.id });
+      if (applied.alreadyProcessed) return { RspCode: '02', Message: 'Order already confirmed' };
+    }
+    return { RspCode: '00', Message: 'Confirm success' };
   }
 
   /**
@@ -151,7 +176,7 @@ export class IngestController {
     let received = 0, created = 0, duplicates = 0, queued = 0;
     for (const w of a.parseWebhook(raw)) {
       const shop = await shopByExternal(tx, a.platform, w.shopExternalId);
-      if (!shop) continue;
+      if (!shop || shop.adapter !== a.id) continue;
       if (w.orders?.length) {
         for (const o of w.orders) {
           const r = await receiveMarketplaceOrder(tx, tenantId, shop.id, o, { type: 'integration', id: a.id });
@@ -175,6 +200,9 @@ export class IngestController {
 /** Kết quả cho nhật ký: trùng khi có tin/sự kiện mà không có gì mới */
 function resultOf(r: unknown): WebhookResult {
   const o = (r ?? {}) as Record<string, unknown>;
+  if (o.RspCode === '97') return 'bad_signature';
+  if (o.RspCode === '02') return 'duplicate';
+  if (o.RspCode && o.RspCode !== '00') return 'error';
   if (o.duplicate === true) return 'duplicate';
   if (typeof o.duplicates === 'number' && o.duplicates > 0 && !o.created && !o.queued) return 'duplicate';
   if (typeof o.received === 'number' && o.received > 0 && o.fresh === 0 && !o.seen) return 'duplicate';

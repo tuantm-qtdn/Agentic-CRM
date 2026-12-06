@@ -55,8 +55,8 @@ export async function purgeWebhookLogs(tx: Tx, now = new Date()) {
   return Number(r.numDeletedRows ?? 0);
 }
 
-export type ConnectionStatus = 'running' | 'mock' | 'recent_error' | 'token_expiring' | 'off';
-export const CONNECTION_STATUS_LABEL: Record<ConnectionStatus, string> = { running: 'Đang chạy', mock: 'Giả lập', recent_error: 'Lỗi gần đây', token_expiring: 'Token sắp hết hạn', off: 'Tắt' };
+export type ConnectionStatus = 'running' | 'pending' | 'mock' | 'recent_error' | 'token_expiring' | 'off';
+export const CONNECTION_STATUS_LABEL: Record<ConnectionStatus, string> = { running: 'Đang chạy', pending: 'Chờ xác nhận', mock: 'Giả lập', recent_error: 'Lỗi gần đây', token_expiring: 'Token sắp hết hạn', off: 'Tắt' };
 
 /**
  * Trạng thái từng kết nối trên trang Tích hợp: Đang chạy, Giả lập, Lỗi gần đây (webhook lỗi hoặc lần kiểm tra cuối lỗi trong 24 giờ),
@@ -86,7 +86,8 @@ export async function connectionStatuses(tx: Tx, now = new Date()) {
     const status: ConnectionStatus = !c.enabled ? 'off'
       : failingNow || checkFailed ? 'recent_error'
       : exp.has(c.adapter) ? 'token_expiring'
-      : c.adapter.startsWith('mock') ? 'mock' : 'running';
+      : c.adapter.startsWith('mock') ? 'mock'
+      : check?.ok || (s && s.total > s.failed) ? 'running' : 'pending';
     return { kind: c.kind, adapter: c.adapter, status, label: CONNECTION_STATUS_LABEL[status], webhooks24h: s?.total ?? 0, failed24h: s?.failed ?? 0,
       lastWebhookAt: s?.last_at ?? null, lastCheck: check, tokenExpiresAt: exp.get(c.adapter) ?? null };
   });

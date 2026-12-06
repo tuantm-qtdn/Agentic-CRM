@@ -40,6 +40,7 @@ export class MarketplacesController extends TenantController {
   @Post('marketplaces/mock') @RequirePermission('integration:configure')
   @ApiDoc({ summary: 'Bật shop sàn giả lập (để thử luồng đơn sàn khi chưa có app đối tác)', body: MockConnect })
   connectMock(@Auth() p: Principal, @Body() body: unknown) {
+    if (this.cfg.APP_ENV === 'production') throw invalid('Chỉ tạo shop giả lập ở môi trường thử nghiệm');
     const b = MockConnect.parse(body);
     const adapter = b.platform === 'shopee' ? 'mock-shopee' : 'mock-tiktok-shop';
     return this.tx(p, async (tx) => {
@@ -87,6 +88,7 @@ export class MarketplacesController extends TenantController {
   @Post('marketplaces/:id/mock-order') @RequirePermission('order:write')
   @ApiDoc({ summary: 'Shop giả lập: tạo một đơn sàn giả và nhận như webhook', body: MockOrder })
   mockOrder(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
+    if (this.cfg.APP_ENV === 'production') throw invalid('Chỉ tạo đơn sàn giả lập ở môi trường thử nghiệm');
     const b = MockOrder.parse(body ?? {});
     return this.tx(p, async (tx) => {
       const shop = await getShop(tx, uuid.parse(id));

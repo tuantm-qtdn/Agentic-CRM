@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { safeEqual } from '../safe-equal';
 import type {
   AdapterContext, ConfigField, EmailMessage, InboundSms, EmailProvider, RawWebhookInput, SmsProvider, SmsStatusEvent, VoiceEvent, VoiceProvider,
@@ -27,13 +26,15 @@ export class GenericHttpSms implements SmsProvider {
   async send(ctx: AdapterContext, p: { to: string; text: string; brandname?: string; templateId?: string; unicode?: boolean }) {
     const f = ctx.fetch ?? fetch;
     const res = await f(String(ctx.settings.endpoint), {
-      method: 'POST',
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
       headers: { 'content-type': 'application/json', authorization: `Bearer ${ctx.secrets.apiKey}` },
       body: JSON.stringify({ to: p.to, text: p.text, brandname: p.brandname ?? ctx.settings.brandname, templateId: p.templateId, unicode: !!p.unicode }),
     });
     if (!res.ok) throw new Error(`Gửi SMS lỗi HTTP ${res.status}`);
     const body = (await res.json().catch(() => ({}))) as { messageId?: string; id?: string };
-    return { messageId: body.messageId ?? body.id ?? randomUUID() };
+    const messageId = body.messageId ?? body.id;
+    if (!messageId) throw new Error('Cổng SMS không trả mã tin để đối soát');
+    return { messageId: String(messageId) };
   }
 
   /** Báo trạng thái: { messageId, status: sent|delivered|failed, error? } (một hoặc mảng) */
@@ -65,7 +66,8 @@ export class GenericWebhookVoice implements VoiceProvider {
     });
     if (!res.ok) throw new Error(`Click-to-call lỗi HTTP ${res.status}`);
     const body = (await res.json().catch(() => ({}))) as { callId?: string };
-    return { callId: body.callId ?? randomUUID() };
+    if (!body.callId) throw new Error('Tổng đài không trả mã cuộc gọi để đối soát');
+    return { callId: String(body.callId) };
   }
 
   readonly configFields: ConfigField[] = [
@@ -105,16 +107,27 @@ export class SmtpEmail implements EmailProvider {
     { key: 'pass', label: 'Mật khẩu SMTP', secret: true },
   ];
 
-  async send(ctx: AdapterContext, msg: EmailMessage) {
+  private transport(ctx: AdapterContext) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const nodemailer = require('nodemailer');
-    const transport = nodemailer.createTransport({
+    const port = Number(ctx.settings.port || 587);
+    const secure = ctx.settings.secure === true || port === 465;
+    return nodemailer.createTransport({
       host: String(ctx.settings.host),
-      port: Number(ctx.settings.port ?? 587),
-      secure: ctx.settings.secure === true,
+      port, secure,
+      requireTLS: !secure && (!!ctx.secrets.user || process.env.APP_ENV === 'production'),
+      connectionTimeout: 8_000, greetingTimeout: 5_000, socketTimeout: 12_000,
       auth: ctx.secrets.user ? { user: ctx.secrets.user, pass: ctx.secrets.pass } : undefined,
     });
-    const info = await transport.sendMail({
+  }
+
+  async check(ctx: AdapterContext) {
+    await this.transport(ctx).verify();
+    return 'Máy chủ SMTP chấp nhận kết nối';
+  }
+
+  async send(ctx: AdapterContext, msg: EmailMessage) {
+    const info = await this.transport(ctx).sendMail({
       from: msg.from ?? String(ctx.settings.from),
       to: msg.to,
       subject: msg.subject,

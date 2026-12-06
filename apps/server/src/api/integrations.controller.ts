@@ -4,7 +4,7 @@ import { audit, connectionStatuses, json, ListQuery, listWebhookLogs, saveConnec
 import { sealSecrets, secretHint, secretKeyConfigured, type IntegrationRegistry } from '@crm/integrations';
 import { integrationContext, secretAad } from '@crm/workers';
 import { BadRequestException } from '@nestjs/common';
-import { actorOf, ApiDoc, Auth, DB, RequirePermission } from '@crm/nest-common';
+import { actorOf, ApiDoc, Auth, CONFIG, DB, RequirePermission, type AppConfig } from '@crm/nest-common';
 import { newId, type Db } from '@crm/db';
 import { z } from 'zod';
 import { TenantController } from './base.js';
@@ -29,11 +29,11 @@ const CheckInput = z.object({ kind: Upsert.shape.kind, adapter: z.string().min(1
 /** Integration Hub: tổng đài, SMS, email marketing, Zalo/Messenger, thanh toán đều chìa sẵn qua đây. */
 @Controller('integrations')
 export class IntegrationsController extends TenantController {
-  constructor(@Inject(DB) db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) { super(db); }
+  constructor(@Inject(DB) db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry, @Inject(CONFIG) private readonly cfg: AppConfig) { super(db); }
 
   @Get('adapters') @RequirePermission('integration:configure')
   adapters() {
-    return this.reg.list().map((a) => ({ kind: a.kind, id: a.id, name: a.displayName, fields: a.configFields ?? [] }));
+    return this.reg.list().filter((a) => this.cfg.APP_ENV !== 'production' || !a.id.startsWith('mock')).map((a) => ({ kind: a.kind, id: a.id, name: a.displayName, fields: a.configFields ?? [] }));
   }
 
   @Get() @RequirePermission('integration:configure')
@@ -63,12 +63,22 @@ export class IntegrationsController extends TenantController {
   @ApiDoc({ summary: 'Kiểm tra kết nối', body: CheckInput })
   async check(@Auth() p: Principal, @Body() body: unknown) {
     const b = CheckInput.parse(body);
+    if (this.cfg.APP_ENV === 'production' && b.adapter.startsWith('mock')) throw new BadRequestException('Adapter giả lập chỉ có ở môi trường thử nghiệm');
     let adapter;
     try { adapter = this.reg.get(b.kind, b.adapter); } catch { throw new BadRequestException('Kết nối không tồn tại'); }
     const row = await this.tx(p, (tx) => tx.selectFrom('integration_configs').selectAll().where('kind', '=', b.kind).where('adapter', '=', b.adapter).executeTakeFirst());
     if (!row && !b.adapter.startsWith('mock')) return { ok: false, detail: 'Chưa nhập thông tin kết nối: bấm Cấu hình trước' };
-    if (!adapter.check) return { ok: null, detail: b.adapter.startsWith('mock') ? 'Giả lập: luôn sẵn sàng' : 'Kết nối này chưa có thao tác kiểm tra tự động; xem nhật ký webhook để biết có nhận được sự kiện không' };
+
     const ctx = row ? integrationContext(p.tenantId, row) : { tenantId: p.tenantId, settings: {}, secrets: {} };
+    const missing = (adapter.configFields ?? []).filter((f) => {
+      const value = f.secret ? ctx.secrets[f.key] : ctx.settings[f.key];
+      return f.required && (value == null || String(value).trim() === '');
+    });
+    if (missing.length) {
+      const r = { ok: false, detail: `Thiếu cấu hình: ${missing.map((f) => f.label).join(', ')}` };
+      return this.tx(p, (tx) => saveConnectionCheck(tx, b.kind, b.adapter, r));
+    }
+    if (!adapter.check) return { ok: null, detail: b.adapter.startsWith('mock') ? 'Giả lập: luôn sẵn sàng' : 'Đã nhập cấu hình. Cần xác nhận bằng kết nối tài khoản hoặc giao dịch thử với nhà cung cấp.' };
     let r: { ok: boolean; detail: string };
     try {
       const detail = await Promise.race([adapter.check(ctx), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Nhà cung cấp không phản hồi sau 15 giây')), 15_000))]);
@@ -80,12 +90,14 @@ export class IntegrationsController extends TenantController {
   @Put() @RequirePermission('integration:configure')
   upsert(@Auth() p: Principal, @Body() body: unknown) {
     const b = Upsert.parse(body);
-    const adapter = this.reg.get(b.kind, b.adapter); // ném lỗi nếu adapter không tồn tại
+    if (b.enabled && this.cfg.APP_ENV === 'production' && b.adapter.startsWith('mock')) throw new BadRequestException('Adapter giả lập chỉ có ở môi trường thử nghiệm');
+    let adapter;
+    try { adapter = this.reg.get(b.kind, b.adapter); } catch { throw new BadRequestException('Kết nối không tồn tại'); }
     const secretKeys = new Set((adapter.configFields ?? []).filter((f) => f.secret).map((f) => f.key));
     // Secret không được lọt vào settings (settings trả về giao diện, không mã hóa)
     for (const k of Object.keys(b.settings)) if (secretKeys.has(k)) throw new BadRequestException(`"${k}" là secret, gửi trong secrets`);
     return this.tx(p, async (tx) => {
-      const existing = await tx.selectFrom('integration_configs').select(['id', 'secret_enc', 'secret_ref']).where('kind', '=', b.kind).where('adapter', '=', b.adapter).executeTakeFirst();
+      const existing = await tx.selectFrom('integration_configs').select(['id', 'secret_enc', 'secret_ref']).where('kind', '=', b.kind).where('adapter', '=', b.adapter).forUpdate().executeTakeFirst();
       const sealed: { secret_enc?: string | null; secret_hint?: string | null } = {};
       if (b.secrets && Object.keys(b.secrets).length) {
         for (const k of Object.keys(b.secrets)) if (!secretKeys.has(k)) throw new BadRequestException(`Adapter ${b.adapter} không có secret "${k}"`);
@@ -95,7 +107,7 @@ export class IntegrationsController extends TenantController {
         const next = Object.fromEntries(Object.entries({ ...cur, ...b.secrets }).filter(([, v]) => v));
         Object.assign(sealed, Object.keys(next).length ? { secret_enc: sealSecrets(next, aad), secret_hint: secretHint(next) } : { secret_enc: null, secret_hint: null });
       }
-      const values = { enabled: b.enabled, settings: json(b.settings), secret_ref: b.secretRef ?? existing?.secret_ref ?? null, ...sealed, updated_at: new Date() };
+      const values = { enabled: b.enabled, settings: json(b.settings), secret_ref: b.secretRef ?? existing?.secret_ref ?? null, ...sealed, last_check: null, updated_at: new Date() };
       const row = existing
         ? await tx.updateTable('integration_configs').set(values).where('id', '=', existing.id).returning(['id', 'kind', 'adapter', 'enabled', 'settings', 'secret_ref', 'secret_hint']).executeTakeFirstOrThrow()
         : await tx.insertInto('integration_configs').values({ tenant_id: p.tenantId, id: newId(), kind: b.kind, adapter: b.adapter, ...values }).returning(['id', 'kind', 'adapter', 'enabled', 'settings', 'secret_ref', 'secret_hint']).executeTakeFirstOrThrow();

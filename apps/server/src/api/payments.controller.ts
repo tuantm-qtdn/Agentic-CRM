@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Ip, Param, Post, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
 import type { Db } from '@crm/db';
 import {
@@ -36,9 +36,9 @@ export class PaymentsController extends TenantController {
   /** QR thanh toán cho phần còn nợ: ưu tiên Tingee (QR động, tự khớp), rồi VietQR tĩnh, rồi cổng khác đã bật. */
   @Post('orders/:id/payment-request') @RequirePermission('order:read') @HttpCode(200)
   @ApiDoc({ summary: 'Tạo QR hoặc link thanh toán cho số còn phải thu', body: RequestBody })
-  request(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
+  request(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown, @Ip() clientIp: string) {
     const b = RequestBody.parse(body ?? {});
-    return this.tx(p, (tx) => requestPayment(tx, this.integrations, p.tenantId, uuid.parse(id), actorOf(p), { access: accessOf(p), expireMinutes: b.expireMinutes }));
+    return this.tx(p, (tx) => requestPayment(tx, this.integrations, p.tenantId, uuid.parse(id), actorOf(p), { access: accessOf(p), expireMinutes: b.expireMinutes, clientIp }));
   }
 
   @Get('payments/summary') @RequirePermission('payment:read')

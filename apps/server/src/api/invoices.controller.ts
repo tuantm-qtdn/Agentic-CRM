@@ -5,9 +5,9 @@ import {
   cancelInvoice, createInvoiceDraft, createReplacementDraft, exportInvoices, getInvoice, getInvoiceSettings, InvoiceBuyerInput, InvoiceFilter, InvoiceSettings,
   invoiceStats, issueInvoice, listInvoices, ListQuery, orderInvoiceInfo, paidOrdersWithoutInvoice, queueInvoiceEmail, saveInvoiceSettings, updateInvoiceBuyer,
 } from '@crm/domain';
-import type { IntegrationRegistry } from '@crm/integrations';
+import type { IntegrationRegistry, InvoiceProvider } from '@crm/integrations';
 import { actorOf, ApiDoc, Auth, CONFIG, DB, RequirePermission, type AppConfig } from '@crm/nest-common';
-import { invoiceIssuerFor } from '@crm/workers';
+import { findAdapter, invoiceIssuerFor } from '@crm/workers';
 import { z } from 'zod';
 import { TenantController } from './base.js';
 import { emailLinks } from './email.controller.js';
@@ -30,8 +30,9 @@ export class InvoicesController extends TenantController {
   @ApiDoc({ summary: 'Cài đặt hoá đơn điện tử và nhà cung cấp đang dùng (giả lập hay thật)' })
   settings(@Auth() p: Principal) {
     return this.tx(p, async (tx) => {
-      const { mock, name, issuer } = await invoiceIssuerFor(tx, this.reg, p.tenantId);
-      return { settings: await getInvoiceSettings(tx), provider: issuer.provider, providerName: name, mock };
+      const connection = await findAdapter<InvoiceProvider>(tx, this.reg, p.tenantId, 'invoice');
+      const adapter = connection?.adapter;
+      return { settings: await getInvoiceSettings(tx), provider: adapter?.id ?? null, providerName: adapter?.displayName ?? 'Chưa kết nối hoá đơn điện tử', mock: adapter?.id.startsWith('mock') ?? false };
     });
   }
 

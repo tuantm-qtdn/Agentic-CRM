@@ -19,6 +19,10 @@ CRM có AI agent cho doanh nghiệp Việt Nam: hộp thư hợp nhất (Zalo OA
 | Web | Vite + React + antd (giao diện thống nhất với tool QTDN: theme VNPT, menu, GridTable): tổng quan, hộp thư, khách hàng 360°, cơ hội, đơn hàng, công việc, AI Agent, tích hợp |
 | Triển khai | Docker, docker-compose (Citus, Kafka KRaft, Valkey, OpenSearch, Keycloak, MinIO, Mailpit), Helm (HPA, KEDA theo lag Kafka, PDB, rải zone), Render (demo) |
 
+## Kết nối nhà cung cấp
+
+Xem [hướng dẫn cấu hình webhook và kiểm thử kết nối](docs/KET_NOI_NHA_CUNG_CAP.md).
+
 ## Cấu trúc
 
 ```
