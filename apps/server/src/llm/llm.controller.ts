@@ -4,6 +4,7 @@ import { Public } from '@crm/nest-common';
 import { createLogger } from '@crm/observability';
 import { salesDemoScript } from '@crm/workers';
 import { z } from 'zod';
+import { gatewayAuthorized } from './gateway-auth.js';
 
 const log = createLogger('llm-gateway');
 const Req = z.object({
@@ -30,14 +31,14 @@ export class LlmController {
 
   @Public() @Post('chat')
   chat(@Headers('authorization') auth: string | undefined, @Body() body: unknown) {
-    const token = process.env.LLM_GATEWAY_TOKEN;
-    if (token && auth !== `Bearer ${token}`) throw new UnauthorizedException();
+    if (!gatewayAuthorized(process.env.APP_ENV, process.env.LLM_GATEWAY_TOKEN, auth)) throw new UnauthorizedException();
     const { plan, ...req } = Req.parse(body);
     return this.gw.chat(req as ChatRequest, plan);
   }
 
   @Public() @Get('route')
-  route() {
+  route(@Headers('authorization') auth: string | undefined) {
+    if (!gatewayAuthorized(process.env.APP_ENV, process.env.LLM_GATEWAY_TOKEN, auth)) throw new UnauthorizedException();
     return { chain: (process.env.LLM_CHAIN ?? 'vnpt,openai,mock').split(','), vnptConfigured: !!process.env.VNPT_LLM_BASE_URL, openaiConfigured: !!process.env.LLM_OPENAI_BASE_URL };
   }
 }

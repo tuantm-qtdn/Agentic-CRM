@@ -36,6 +36,10 @@ const Schema = z.object({
   /** Phiên bản và mã commit đang chạy (CI/Render điền). */
   APP_VERSION: z.string().default('0.0.0-dev'),
   GIT_COMMIT: z.string().optional(),
+  /** Dịch vụ chạy trong tiến trình (api, ingest, realtime, llm-gateway | all). */
+  SERVICES: z.string().default('all'),
+  /** Khóa gọi LLM Gateway (/v1/chat): bắt buộc ngoài dev khi chạy dịch vụ llm-gateway. */
+  LLM_GATEWAY_TOKEN: z.string().optional(),
 });
 export type AppConfig = z.infer<typeof Schema>;
 
@@ -52,6 +56,10 @@ export function environmentProblems(cfg: AppConfig): string[] {
   if (cfg.APP_ENV === 'production' && cfg.FILE_STORE !== 's3') p.push('production lưu tệp đính kèm ở S3: đặt FILE_STORE=s3 và S3_*');
   if (strict && !cfg.UNSUBSCRIBE_SECRET) p.push(`${cfg.APP_ENV} cần UNSUBSCRIBE_SECRET (ít nhất 16 ký tự) để ký link hủy nhận tin`);
   if (cfg.APP_ENV === 'production' && cfg.EMBED_WORKERS === 'true') p.push('production chạy worker riêng: bỏ EMBED_WORKERS');
+  const services = cfg.SERVICES.split(',').map((x) => x.trim());
+  if (cfg.APP_ENV !== 'dev' && services.includes('llm-gateway') && (cfg.LLM_GATEWAY_TOKEN ?? '').length < 16) {
+    p.push(`${cfg.APP_ENV} chạy llm-gateway phải đặt LLM_GATEWAY_TOKEN (ít nhất 16 ký tự), nếu không ai cũng gọi được /v1/chat bằng khóa LLM của cửa hàng`);
+  }
   return p;
 }
 

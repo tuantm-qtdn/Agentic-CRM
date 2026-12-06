@@ -16,13 +16,15 @@ import { fileStores } from './files.js';
 
 /**
  * Một image, nhiều dịch vụ. K8s: mỗi Deployment đặt SERVICES khác nhau để scale độc lập
- * (api | ingest | realtime | llm-gateway). Render/demo: SERVICES=all + EMBED_WORKERS=true chạy gọn một tiến trình.
+ * (api | ingest | realtime | llm-gateway). Render/demo: SERVICES=all (api, ingest, realtime) + EMBED_WORKERS=true chạy gọn một tiến trình.
  */
 const MODULES = { api: ApiModule, ingest: IngestModule, realtime: RealtimeModule, 'llm-gateway': LlmGatewayModule } as const;
 type Service = keyof typeof MODULES;
 
 const raw = (process.env.SERVICES ?? 'all').split(',').map((s) => s.trim());
-const services = (raw.includes('all') ? Object.keys(MODULES) : raw) as Service[];
+// "all" (Render/demo) không bật llm-gateway: server đã gọi LLM trong tiến trình, mở /v1/chat ra Internet chỉ thêm rủi ro.
+// Cần gateway riêng thì ghi rõ SERVICES=llm-gateway (kèm LLM_GATEWAY_TOKEN).
+const services = (raw.includes('all') ? [...new Set([...Object.keys(MODULES).filter((m) => m !== 'llm-gateway'), ...raw.filter((s) => s !== 'all')])] : raw) as Service[];
 for (const s of services) if (!(s in MODULES)) throw new Error(`SERVICES không hợp lệ: ${s}`);
 const name = services.length === 1 ? services[0] : 'server';
 const log = createLogger(name);
