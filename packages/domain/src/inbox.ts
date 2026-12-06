@@ -18,7 +18,7 @@ import { addBusinessMinutes, businessHours, notifyUsers, usersWithRole } from '.
 /** Cấu hình hộp thư (theo chi nhánh, thiếu thì lấy mặc định cả cửa hàng). Q2, Q3, Q4, Q5 đã chốt. */
 export const InboxSettings = z.object({
   assignment: z.object({
-    /** none = để trống chờ nhân viên tự nhận; round_robin / least_loaded trong một nhóm */
+    /** none = để trống chờ nhân viên tự nhận; round_robin / least_loaded trong một nhóm (không chọn nhóm: nhân viên bán hàng đang trực) */
     mode: z.enum(['none', 'round_robin', 'least_loaded']).default('none'),
     teamId: z.string().uuid().nullable().default(null),
     /** Khách đã có người phụ trách thì giao thẳng cho người đó */
@@ -80,7 +80,6 @@ export async function listInboxSettings(tx: Tx) {
 export async function saveInboxSettings(tx: Tx, tenantId: string, branchId: string | null, raw: unknown, actor: Actor) {
   const s = InboxSettings.parse(raw);
   if (branchId && !(await tx.selectFrom('branches').select('id').where('id', '=', branchId).executeTakeFirst())) throw notFound('chi nhánh');
-  if (s.assignment.mode !== 'none' && !s.assignment.teamId) throw invalid('Chọn nhóm nhận hội thoại khi bật tự giao');
   const cur = await tx.selectFrom('inbox_settings').select(['id', 'settings']).where(branchId ? (eb) => eb('branch_id', '=', branchId) : (eb) => eb('branch_id', 'is', null)).executeTakeFirst();
   if (cur) await tx.updateTable('inbox_settings').set({ settings: json(s), updated_at: new Date() }).where('id', '=', cur.id).execute();
   else await tx.insertInto('inbox_settings').values({ tenant_id: tenantId, id: newId(), branch_id: branchId, settings: json(s) }).execute();
@@ -148,9 +147,13 @@ export async function startResponseClock(tx: Tx, conv: { id: string; branch_id?:
 
 // ---------- Giao, nhận, chuyển (IB-04) ----------
 
-async function pickFromTeam(tx: Tx, teamId: string, mode: 'round_robin' | 'least_loaded', branchId: string | null | undefined) {
+async function pickFromTeam(tx: Tx, teamId: string | null, mode: 'round_robin' | 'least_loaded', branchId: string | null | undefined) {
   // Chỉ người đang trực (M12c): tự bật Đang trực và web còn gửi tín hiệu trong 10 phút; cả nhóm vắng thì để trống chờ nhận
-  const members = (await tx.selectFrom('users').select('id').where('team_id', '=', teamId).where('status', 'not in', ACTIVE_EXCLUDED)
+  // Không chọn nhóm: chia cho nhân viên bán hàng đang trực (cùng chi nhánh hoặc chưa gắn chi nhánh)
+  let mq = tx.selectFrom('users').select('id');
+  mq = teamId ? mq.where('team_id', '=', teamId) : mq.where('role', '=', 'sales')
+    .where((eb) => branchId ? eb.or([eb('branch_id', 'is', null), eb('branch_id', '=', branchId)]) : eb.lit(true));
+  const members = (await mq.where('status', 'not in', ACTIVE_EXCLUDED)
     .where('role', 'not in', ['agent', 'workflow']).where('presence', '=', 'on_duty').where('last_seen_at', '>=', onDutySince())
     .orderBy('id').execute()).map((m) => m.id);
   if (!members.length) return null;
@@ -190,10 +193,10 @@ export async function autoAssignConversation(tx: Tx, tenantId: string, convId: s
       || !!(await tx.selectFrom('users').select('id').where('id', '=', c!.owner_id!).where('presence', '=', 'on_duty').where('last_seen_at', '>=', onDutySince()).executeTakeFirst()));
     if (ownerOk) { await setAssignee(tx, tenantId, conv, c!.owner_id!, actor, 'người đang phụ trách khách'); return c!.owner_id!; }
   }
-  if (s.assignment.mode !== 'none' && s.assignment.teamId) {
+  if (s.assignment.mode !== 'none') {
     const uid = await pickFromTeam(tx, s.assignment.teamId, s.assignment.mode, conv.branch_id);
     if (uid) {
-      await tx.updateTable('conversations').set({ team_id: s.assignment.teamId }).where('id', '=', conv.id).execute();
+      if (s.assignment.teamId) await tx.updateTable('conversations').set({ team_id: s.assignment.teamId }).where('id', '=', conv.id).execute();
       await setAssignee(tx, tenantId, conv, uid, actor, s.assignment.mode === 'round_robin' ? 'xoay vòng' : 'người ít việc nhất');
       return uid;
     }

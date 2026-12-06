@@ -167,7 +167,7 @@ export default function Inbox() {
           options={(people.data?.users ?? []).map((u) => ({ value: u.id, label: u.full_name, title: u.onDuty ? 'Đang trực' : 'Vắng' }))} showSearch optionFilterProp="label"
           optionRender={(o) => <Space size={6}><OnDutyDot on={people.data?.users.find((u) => u.id === o.value)?.onDuty} />{o.label}</Space>}
           onChange={(userId) => act(api.post(`/conversations/${cur.id}/assign`, { userId: userId ?? null }), userId ? 'Đã giao' : 'Đã bỏ giao')} />}
-        {reply && !cur.assignee_id && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/claim`), 'Đã nhận hội thoại')}>Nhận</Button>}
+        {reply && !cur.assignee_id && !(cur.mode === 'ai' && cur.ai_active === false && cur.status !== 'closed') && <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/claim`), 'Đã nhận hội thoại')}>Nhận</Button>}
         {reply && cur.mode === 'ai' && cur.status !== 'closed' && (cur.ai_active === false
           ? <Button size="small" type="primary" onClick={() => act(api.post(`/conversations/${cur.id}/take-over`), 'Đã nhận xử lý')}>Nhận xử lý</Button>
           : <Button size="small" onClick={() => act(api.post(`/conversations/${cur.id}/take-over`), 'Đã tiếp quản, AI tạm dừng')}>Tiếp quản</Button>)}
