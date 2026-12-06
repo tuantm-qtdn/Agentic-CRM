@@ -1,12 +1,13 @@
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Param, Patch, Post, Query, Redirect, StreamableFile } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Principal } from '@crm/auth';
-import { withTenant, type Db } from '@crm/db';
+import { can } from '@crm/auth';
+import { withTenant, type Db, type Tx } from '@crm/db';
 import {
   addIdentity, CHAT_CHANNELS, createWebchat, disconnectChannelAccount, getAttachment, invalid, listChannelAccounts, messagePreview, normalizeVnPhone,
   notFound, readAttachment, recordInbound, saveConnectedAccount, updateChannelAccount, verifyFileLinkToken, webchatByKey, type ChatChannel,
 } from '@crm/domain';
-import { openSecrets, sealSecrets, secretKeyConfigured, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
+import { ZALO_PLATFORM_ADAPTER, openSecrets, sealSecrets, secretKeyConfigured, zaloPlatformContext, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 import { channelSecretAad, integrationContext } from '@crm/workers';
 import { actorOf, ApiDoc, Auth, CONFIG, DB, Public, RequirePermission, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
@@ -81,12 +82,10 @@ export class ChannelsController extends TenantController {
     const adapter = this.oauthAdapter(adapterId);
     if (!secretKeyConfigured()) throw new BadRequestException('Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY)');
     return this.tx(p, async (tx) => {
-      const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', adapterId).where('enabled', '=', true).executeTakeFirst();
-      if (!cfg) throw invalid(`Nhập thông tin ứng dụng ${adapter.displayName} ở mục Tích hợp trước khi kết nối`);
-      const ctx = integrationContext(p.tenantId, cfg);
+      const ctx = await channelOAuthContext(tx, p.tenantId, adapterId);
       const verifier = randomBytes(32).toString('base64url');
       const state = sealSecrets({
-        tenantId: p.tenantId, userId: p.userId, adapter: adapterId, branchId: q.branchId ?? '', verifier, exp: String(Date.now() + STATE_TTL_MS), nonce: randomUUID(),
+        tenantId: p.tenantId, userId: p.userId, adapter: adapterId, appId: String(ctx.settings.appId ?? ''), branchId: q.branchId ?? '', verifier, exp: String(Date.now() + STATE_TTL_MS), nonce: randomUUID(),
       }, STATE_AAD);
       const codeChallenge = createHash('sha256').update(verifier).digest('base64url');
       const uri = redirectUri(this.cfg, adapterId);
@@ -146,24 +145,41 @@ export class ChannelOAuthController {
     const fail = (msg: string) => ({ url: webIntegrations(this.cfg, { channel: 'error', message: msg.slice(0, 200) }) });
     let st: Record<string, string>;
     try { st = openSecrets(String(query.state ?? ''), STATE_AAD); } catch { return fail('Phiên kết nối không hợp lệ, thử lại'); }
-    if (st.adapter !== adapterId || !UUID.test(st.tenantId ?? '') || Number(st.exp) < Date.now()) return fail('Phiên kết nối đã hết hạn, thử lại');
+    if (st.adapter !== adapterId || !UUID.test(st.tenantId ?? '') || !Number.isFinite(Number(st.exp)) || Number(st.exp) < Date.now()) return fail('Phiên kết nối đã hết hạn, thử lại');
     if (query.error || !query.code) return fail(query.error_description || query.error_reason || 'Chưa cấp quyền cho CRM');
     let adapter: MessagingProvider;
     try { adapter = this.reg.get<MessagingProvider>('messaging', adapterId); } catch { return fail('Kênh không tồn tại'); }
     if (!adapter.oauth) return fail('Kênh không kết nối bằng ủy quyền');
     try {
       const names = await withTenant(this.db, st.tenantId!, async (tx) => {
-        const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', adapterId).executeTakeFirst();
-        if (!cfg) throw invalid('Chưa cấu hình ứng dụng');
-        const ctx = integrationContext(st.tenantId!, cfg);
+        if (adapter.channel === 'zalo') {
+          const user = await tx.selectFrom('users as u')
+            .leftJoin('roles as r', (join) => join.onRef('u.tenant_id', '=', 'r.tenant_id').onRef('u.role', '=', 'r.key'))
+            .select(['u.role', 'u.active', 'u.status', 'r.permissions'])
+            .where('u.id', '=', st.userId ?? '').executeTakeFirst();
+          if (!user?.active || user.status !== 'active' ||
+              !(user.permissions?.includes('integration:configure') ?? can(user.role, 'integration:configure'))) {
+            throw invalid('Tài khoản không còn quyền kết nối Zalo OA');
+          }
+        }
+        const ctx = await channelOAuthContext(tx, st.tenantId!, adapterId);
+        if (st.appId !== undefined && st.appId !== String(ctx.settings.appId ?? '')) throw invalid('Ứng dụng đã thay đổi, vui lòng kết nối lại');
         const accounts = await adapter.oauth!.exchange(ctx, { code: query.code!, redirectUri: redirectUri(this.cfg, adapterId), codeVerifier: st.verifier!, query });
         const actor = { type: 'user' as const, id: st.userId! };
         const out: string[] = [];
         for (const a of accounts) {
           await saveConnectedAccount(tx, st.tenantId!, {
             channel: adapter.channel as ChatChannel, adapter: adapterId, externalId: a.externalId, name: a.name, avatarUrl: a.avatarUrl ?? null,
-            tokenExpiresAt: a.expiresAt ?? null, branchId: st.branchId || undefined, seal: (id) => sealSecrets(a.secrets, channelSecretAad(st.tenantId!, id)),
+            tokenExpiresAt: a.expiresAt ?? null, branchId: st.branchId || undefined,
+            initialSettings: adapterId === ZALO_PLATFORM_ADAPTER ? { aiEnabled: false } : undefined,
+            seal: (id) => sealSecrets(adapterId === ZALO_PLATFORM_ADAPTER
+              ? { ...a.secrets, platformAppId: String(ctx.settings.appId) } : a.secrets, channelSecretAad(st.tenantId!, id)),
           }, actor);
+          if (adapterId === ZALO_PLATFORM_ADAPTER) {
+            await claimZaloRoute(tx, st.tenantId!, a.externalId, String(ctx.settings.appId));
+          } else if (adapter.channel === 'zalo') {
+            await tx.deleteFrom('zalo_platform_routes').where('oa_id', '=', a.externalId).execute();
+          }
           out.push(a.name);
         }
         return out;
@@ -174,6 +190,29 @@ export class ChannelOAuthController {
       return fail(e instanceof Error ? e.message : 'Kết nối thất bại');
     }
   }
+}
+
+async function channelOAuthContext(tx: Tx, tenantId: string, adapterId: string) {
+  if (adapterId === ZALO_PLATFORM_ADAPTER) {
+    const ctx = zaloPlatformContext(tenantId);
+    if (!ctx) throw invalid('Ứng dụng Zalo VNPT chưa sẵn sàng. Có thể kết nối bằng App riêng đã cấu hình.');
+    return ctx;
+  }
+  const row = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging')
+    .where('adapter', '=', adapterId).where('enabled', '=', true).executeTakeFirst();
+  if (!row) throw invalid('Chưa cấu hình ứng dụng trong trang Tích hợp');
+  return integrationContext(tenantId, row);
+}
+
+async function claimZaloRoute(tx: Tx, tenantId: string, oaId: string, appId: string) {
+  if (!/^\d{1,30}$/.test(oaId)) throw invalid('Zalo trả về mã OA không hợp lệ');
+  const inserted = await tx.insertInto('zalo_platform_routes').values({ owner_tenant_id: tenantId, oa_id: oaId, app_id: appId })
+    .onConflict((oc) => oc.column('oa_id').doNothing()).returning('oa_id').executeTakeFirst();
+  if (inserted) return;
+  // RLS chỉ cho phép cập nhật liên kết thuộc tenant hiện tại.
+  const existing = await tx.updateTable('zalo_platform_routes').set({ app_id: appId })
+    .where('oa_id', '=', oaId).where('owner_tenant_id', '=', tenantId).returning('oa_id').executeTakeFirst();
+  if (!existing) throw invalid('OA đã liên kết với một cửa hàng khác trên Agentic CRM');
 }
 
 // ===================== Webchat công khai =====================

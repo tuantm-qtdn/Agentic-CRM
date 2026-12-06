@@ -1,3 +1,4 @@
+import { ZALO_PLATFORM_ADAPTER } from '../zalo-platform';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type {
   AdapterContext, Attachment, ConfigField, ConnectedAccount, InboundMessage, MessageKind, MessagingProvider, OAuthProvider, RawWebhookInput, SeenEvent, SendInput,
@@ -39,7 +40,7 @@ export function zaloSignature(appId: string, rawBody: string, timestamp: string,
 export class ZaloOaMessaging implements MessagingProvider {
   readonly kind = 'messaging' as const;
   readonly channel = 'zalo' as const;
-  readonly id = 'zalo-oa';
+  constructor(readonly id: string = 'zalo-oa') {}
   readonly displayName = 'Zalo OA';
   readonly configFields: ConfigField[] = [
     { key: 'appId', label: 'App ID (ứng dụng Zalo)', required: true },
@@ -116,7 +117,11 @@ export class ZaloOaMessaging implements MessagingProvider {
       const f = ctx.fetch ?? fetch;
       const res = await f(this.api(ctx, '/v2.0/oa/getoa'), { headers: { access_token: tokens.secrets.accessToken! } });
       const info = await readJson<{ error?: number; message?: string; data?: { oa_id?: string; name?: string; avatar?: string } }>(res);
-      const oaId = info.data?.oa_id ?? p.query.oa_id;
+      const verified = res.ok && !info.error ? info.data?.oa_id : undefined;
+      const oaId = verified ?? (this.id === ZALO_PLATFORM_ADAPTER ? undefined : p.query.oa_id);
+      if (this.id === ZALO_PLATFORM_ADAPTER && verified && p.query.oa_id && String(verified) !== p.query.oa_id) {
+        throw new Error('OA trong thông tin cấp quyền không khớp tài khoản đã xác minh');
+      }
       if (!oaId) throw new Error(`Không đọc được thông tin OA: ${info.message ?? res.status}`);
       const acc: ConnectedAccount = { externalId: String(oaId), name: info.data?.name ?? `Zalo OA ${oaId}`, avatarUrl: info.data?.avatar, ...tokens };
       return [acc];

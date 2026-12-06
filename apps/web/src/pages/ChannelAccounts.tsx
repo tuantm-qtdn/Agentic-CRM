@@ -28,7 +28,7 @@ const WINDOW_HINT: Record<string, string> = {
 export const oauthCallback = (adapter: string) => `${API_URL}/api/v1/channels/oauth/${adapter}/callback`
 
 /** M4: kênh chat của cửa hàng. Kết nối OA/Fanpage bằng nút ủy quyền (không dán token), gán chi nhánh, chỉnh cửa sổ gửi và webchat. */
-export default function ChannelAccounts({ ready }: { ready: Record<string, boolean> }) {
+export default function ChannelAccounts({ ready, platformReady }: { ready: Record<string, boolean>; platformReady: boolean }) {
   const { me } = useAuth()
   const list = useLoad<Account[]>('/channels')
   const branches = useLoad<{ id: string; name: string }[]>(can(me, 'user:manage') ? '/admin/branches' : null)
@@ -62,9 +62,13 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
   return (
     <Card size="small" title="Kênh chat của hộp thư" className="channel-accounts"
       extra={<Space wrap>
+        <Tooltip title={platformReady ? '' : 'Ứng dụng Zalo VNPT chưa sẵn sàng. Có thể chọn App riêng.'}>
+          <Button size="small" type="primary" icon={<LinkOutlined />} disabled={!platformReady}
+            onClick={() => connect('zalo-oa-shared')}>Kết nối Zalo OA</Button>
+        </Tooltip>
         {Object.entries({ ...OAUTH_ADAPTERS, ...DIRECT_ADAPTERS }).map(([id, name]) => (
           <Tooltip key={id} title={ready[id] ? '' : `Nhập thông tin ứng dụng ${name} ở bảng Nhắn tin bên dưới trước`}>
-            <Button size="small" icon={<LinkOutlined />} disabled={!ready[id]} onClick={() => connect(id)}>Kết nối {name}</Button>
+            <Button size="small" icon={<LinkOutlined />} disabled={!ready[id]} onClick={() => connect(id)}>Kết nối {id === 'zalo-oa' ? 'Zalo bằng App riêng' : name}</Button>
           </Tooltip>
         ))}
         <Button size="small" icon={<PlusOutlined />} onClick={() => setAddWeb(true)}>Thêm webchat</Button>
@@ -73,7 +77,7 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
         locale={{ emptyText: 'Chưa có kênh. Kết nối Zalo OA, Fanpage, Instagram, WhatsApp, Telegram hoặc thêm webchat để khách nhắn vào hộp thư.' }}
         columns={[
           { title: 'Kênh', dataIndex: 'name', render: (v, a) => <Space orientation="vertical" size={0}>
-            <Space size={6}><Tag color={CHANNEL[a.channel]?.[1]}>{CHANNEL[a.channel]?.[0] ?? a.channel}</Tag><b>{v}</b></Space>
+            <Space size={6}><Tag color={CHANNEL[a.channel]?.[1]}>{CHANNEL[a.channel]?.[0] ?? a.channel}</Tag><b>{v}</b>{a.channel === 'zalo' && <Tag>{a.adapter === 'zalo-oa-shared' ? 'App VNPT' : 'App riêng'}</Tag>}</Space>
             {a.status === 'error' && a.last_error && <Typography.Text type="danger" style={{ fontSize: 12 }}>{a.last_error}</Typography.Text>}
           </Space> },
           { title: 'Chi nhánh', dataIndex: 'branch_id', width: 200, render: (v, a) => branchOpts.length
@@ -83,7 +87,7 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
           { title: 'Trạng thái', dataIndex: 'status', width: 170, render: (v) => <Tag color={STATUS[v]?.[1]}>{STATUS[v]?.[0] ?? v}</Tag> },
           { width: 260, align: 'right', render: (_, a) => <Space>
             {a.channel === 'webchat' && a.embed && <Button size="small" onClick={() => setEmbed(a.embed)}>Mã nhúng</Button>}
-            {a.status !== 'connected' && (OAUTH_ADAPTERS[a.adapter] || DIRECT_ADAPTERS[a.adapter]) && <Button size="small" type="primary" onClick={() => connect(a.adapter)}>Kết nối lại</Button>}
+            {a.status !== 'connected' && (a.adapter === 'zalo-oa-shared' || OAUTH_ADAPTERS[a.adapter] || DIRECT_ADAPTERS[a.adapter]) && <Button size="small" type="primary" onClick={() => connect(a.adapter)}>Kết nối lại</Button>}
             <Button size="small" onClick={() => setEdit(a)}>Cấu hình</Button>
             {a.status !== 'disconnected' && <Popconfirm title={`Ngắt kết nối ${a.name}?`} description="Khách nhắn vào kênh này sẽ không về hộp thư nữa. Lịch sử vẫn giữ." okText="Ngắt"
               onConfirm={() => call(api.post(`/channels/${a.id}/disconnect`), 'Đã ngắt kết nối').then(list.reload)}>

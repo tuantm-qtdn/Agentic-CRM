@@ -1,5 +1,5 @@
 import type { Tx } from '@crm/db';
-import { openSecrets, sealSecrets, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
+import { openSecrets, sealSecrets, ZALO_PLATFORM_ADAPTER, zaloPlatformContext, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 
 /**
  * Chọn adapter của tenant theo integration_configs; chưa cấu hình thì dùng adapter giả lập (dev/demo).
@@ -42,13 +42,16 @@ export const channelSecretAad = (tenantId: string, accountId: string) => `${tena
  * cộng token của chính OA/Fanpage. Zalo: access token gần hết hạn (còn dưới 10 phút) thì làm mới và lưu cặp token mới.
  */
 export async function channelAdapter(tx: Tx, reg: IntegrationRegistry, tenantId: string, accountId: string, now = new Date()): Promise<{ adapter: MessagingProvider; ctx: AdapterContext; account: { id: string; name: string } }> {
-  const acc = await tx.selectFrom('channel_accounts').selectAll().where('id', '=', accountId).executeTakeFirst();
+  const acc = await tx.selectFrom('channel_accounts').selectAll().where('id', '=', accountId).forUpdate().executeTakeFirst();
   if (!acc) throw new Error('Không tìm thấy tài khoản kênh');
   if (acc.status === 'disconnected') throw new Error(`Kênh ${acc.name} đã ngắt kết nối`);
   const adapter = reg.get<MessagingProvider>('messaging', acc.adapter);
-  const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', acc.adapter).executeTakeFirst();
-  const base = cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
+  const platform = acc.adapter === ZALO_PLATFORM_ADAPTER;
+  const cfg = platform ? undefined : await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', acc.adapter).executeTakeFirst();
+  const base = platform ? zaloPlatformContext(tenantId) : cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
+  if (!base) throw new Error('Ứng dụng Zalo VNPT chưa được cấu hình');
   let own = acc.secret_enc ? openSecrets(acc.secret_enc, channelSecretAad(tenantId, acc.id)) : {};
+  if (platform && own.platformAppId !== base.settings.appId) throw new Error('Ứng dụng Zalo VNPT đã thay đổi, cần kết nối lại OA');
   const ctx: AdapterContext = { ...base, secrets: { ...base.secrets, ...own } };
   const exp = acc.token_expires_at ? new Date(acc.token_expires_at).getTime() : null;
   if (exp !== null && exp - now.getTime() < 10 * 60_000 && adapter.oauth?.refresh) {
