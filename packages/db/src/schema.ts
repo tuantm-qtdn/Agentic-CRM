@@ -101,7 +101,7 @@ export interface ReProjectsTable extends TenantScoped {
 export interface ReBlocksTable extends TenantScoped { project_id: string; name: string; kind: Generated<string>; floors: number | null; position: Generated<number>; note: string | null; created_at: Generated<Date> }
 export interface RePriceVersionsTable extends TenantScoped { project_id: string; name: string; note: string | null; changed: Generated<number>; skipped: Generated<number>; created_by: string | null; created_at: Generated<Date> }
 export interface RePriceItemsTable { tenant_id: string; version_id: string; product_id: string; old_price_vnd: string | number | null; new_price_vnd: string | number; applied: Generated<boolean>; skip_reason: string | null }
-/** BĐS 3 (migration 045): phương án thanh toán, chiết khấu, phiếu tính giá */
+/** BĐS 3 (migration 046): phương án thanh toán, chiết khấu, phiếu tính giá */
 type Num = ColumnType<string, number | string, number | string>;
 type NumOpt = ColumnType<string | null, number | string | null | undefined, number | string | null>;
 type DateOnly = ColumnType<string, string, string>;
