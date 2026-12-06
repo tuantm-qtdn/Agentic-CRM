@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Alert, Input, Space } from 'antd'
+import { Alert, Input } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { PageTitle } from '../components/common'
 import { GridTable } from '../components/GridTable'
@@ -36,7 +36,7 @@ export function ListPage<T extends object>(props: {
   return (
     <>
       <PageTitle title={props.title} sub={props.sub} extra={props.toolbarBelowTitle ? undefined : toolbar} />
-      {props.toolbarBelowTitle && <Space wrap className="list-toolbar">{toolbar}</Space>}
+      {props.toolbarBelowTitle && <div className="list-toolbar">{toolbar}</div>}
       {props.above}
       {list.error && <Alert type="error" showIcon title={list.error} style={{ marginBottom: 12 }} />}
       <GridTable<T> gridKey={props.gridKey} defaultHidden={props.defaultHidden} rowKey={props.rowKey ?? 'id'} size="small" columns={columns as any} {...table}

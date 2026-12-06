@@ -100,7 +100,8 @@ h3.page-title.ant-typography { font-size: 22px; font-weight: 700; letter-spacing
 .list-table-scroll .ant-table-thead > tr > th { white-space: nowrap; }
 .lead-need { max-width: 200px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .call-log-note { max-width: 260px; overflow-wrap: anywhere; }
-.list-toolbar { margin-bottom: 12px; }
+.list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.list-toolbar > .ant-input-search { flex: 0 1 auto; max-width: 100%; }
 .inbox-simulate { width: 470px; max-width: calc(100vw - 48px); }
 
 /* ---------- Badge (Tag dạng viên thuốc có chấm) ---------- */

@@ -98,8 +98,9 @@ test('Email giữ bộ lọc và thao tác cùng hàng, Hộp thư hiện đủ 
   await expect.poll(async () => {
     const searchBox = await search.boundingBox();
     const settingsBox = await settings.boundingBox();
-    return !!searchBox && !!settingsBox && Math.abs(searchBox.y - settingsBox.y) < 4;
-  }).toBe(true);
+    if (!searchBox || !settingsBox) return 0;
+    return Math.min(searchBox.y + searchBox.height, settingsBox.y + settingsBox.height) - Math.max(searchBox.y, settingsBox.y);
+  }).toBeGreaterThan(0);
 
   await page.goto('/inbox');
   const example = page.getByRole('textbox', { name: 'Tin giả lập' });
