@@ -11,6 +11,8 @@ import { FormDrawer, ListPage, useServerList, type ListColumn } from '../templat
 import { ImportModal } from '../data/ImportModal'
 import { ProductDrawer, ProductFields, StockStateTag, type Category } from './sales/ProductDrawer'
 import { HoldsDrawer, UnitStateTag, useUnitStates } from './sales/UnitHold'
+import { useCustomListParts } from '../data/customFields'
+import { CreateCustomInputs, customForCreate } from '../data/customFields'
 
 type UnitView = { mode: 'units'; unitWord: string; attributes: { key: string; label: string }[] }
 type Counts = { active: number; out: number; low: number; inactive: number; lowStockThreshold: number; branches: { id: string; name: string }[]; view?: UnitView | null; units?: Record<string, number> }
@@ -19,7 +21,8 @@ type Counts = { active: number; out: number; low: number; inactive: number; lowS
 export default function Products() {
   const { me } = useAuth()
   const [sp, setSp] = useSearchParams()
-  const list = useServerList<any>('/products', { filters: ['status', 'stock', 'categoryId', 'branchId', 'unitState'] })
+  const list = useServerList<any>('/products', { filters: ['status', 'stock', 'categoryId', 'branchId', 'unitState', 'cf'] })
+  const cfx = useCustomListParts<any>('product', list)
   const p = list.params
   const counts = useLoad<Counts>('/products/counts', p.branchId ? { branchId: p.branchId } : undefined)
   const cats = useLoad<Category[]>('/product-categories')
@@ -66,7 +69,7 @@ export default function Products() {
   )
   return (
     <>
-      <ListPage title={view ? `Giỏ hàng ${word}` : 'Sản phẩm & tồn kho'} gridKey={view ? 'products-units' : 'products'} list={list} columns={columns}
+      <ListPage title={view ? `Giỏ hàng ${word}` : 'Sản phẩm & tồn kho'} gridKey={view ? 'products-units' : 'products'} list={list} columns={[...columns, ...cfx.columns]}
         sub={view ? `Mỗi ${word} một dòng: trạng thái còn trống, đang giữ chỗ, đã cọc, đã bán cập nhật theo giữ chỗ và đơn` : 'Giá, thuế VAT và tồn kho theo từng chi nhánh; dùng cho đơn hàng và cho AI tư vấn'}
         searchPlaceholder={view ? `Mã hoặc tên ${word}` : 'Tên (gõ không dấu được) hoặc mã SKU'} onRowClick={(r) => setOpen(r.id)}
         above={<Space wrap style={{ marginBottom: 12 }} className="product-counts">
@@ -84,6 +87,7 @@ export default function Products() {
         {units.enabled && <Button size="small" className="open-holds" onClick={() => setHoldsOpen(true)}>Căn đang giữ chỗ</Button>}
       </Space>}
         filters={<>
+          {cfx.filter}
           <Select allowClear placeholder="Danh mục" style={{ width: 160 }} value={p.categoryId} showSearch optionFilterProp="label"
             options={(cats.data ?? []).map((c) => ({ value: c.id, label: c.name }))} onChange={(categoryId) => list.set({ categoryId })} />
           {(counts.data?.branches.length ?? 0) > 1 && <Select allowClear placeholder="Kho: cả cửa hàng" style={{ width: 180 }} value={p.branchId} className="product-branch-filter"
@@ -96,11 +100,12 @@ export default function Products() {
       <FormDrawer title="Thêm sản phẩm" open={creating} onClose={() => setCreating(false)} width={560}
         initialValues={{ unit: 'cái', vatRate: 0, trackStock: true, active: true }}
         onSubmit={async (v: any) => {
-          const r = (await api.post('/products', { ...v, costVnd: v.costVnd ?? undefined, categoryId: v.categoryId || undefined, imageUrl: v.imageUrl || undefined, description: v.description || undefined, openingStock: v.openingStock || undefined })).data
+          const r = (await api.post('/products', { ...v, costVnd: v.costVnd ?? undefined, categoryId: v.categoryId || undefined, imageUrl: v.imageUrl || undefined, description: v.description || undefined, openingStock: v.openingStock || undefined, custom: customForCreate(v.custom) })).data
           message.success('Đã thêm sản phẩm')
           refresh(); setOpen(r.id)
         }}>
         <ProductFields categories={cats.data ?? []} showCost />
+        <CreateCustomInputs entity="product" />
         <Form.Item noStyle shouldUpdate={(a, b) => a.trackStock !== b.trackStock}>
           {({ getFieldValue }) => getFieldValue('trackStock') && <Form.Item name="openingStock" label="Tồn đầu" extra="Nhập vào kho chi nhánh của bạn; sau này nhập thêm ở chi tiết sản phẩm">
             <InputNumber min={0} style={{ width: '100%' }} {...numInputProps(0)} />

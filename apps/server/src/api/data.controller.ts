@@ -93,15 +93,25 @@ export class DataController extends TenantController {
   }
 
   @Get('custom-fields/refs')
-  @ApiDoc({ summary: 'Tìm bản ghi để chọn ở ô liên kết (tối đa 20), hoặc lấy tên theo ids', query: z.object({ entity: z.enum(RefEntities), q: z.string().optional(), ids: z.string().optional() }),
+  @ApiDoc({ summary: 'Tìm bản ghi để chọn ở ô liên kết (tối đa 20), hoặc lấy tên theo ids', query: z.object({ entity: z.enum([...RefEntities, 'user']), q: z.string().optional(), ids: z.string().optional() }),
     response: z.array(z.object({ id: z.string(), title: z.string(), sub: z.string().nullable().optional() })) })
   async customRefs(@Auth() p: Principal, @Query() query: Record<string, string>) {
-    const q = z.object({ entity: z.enum(RefEntities), q: z.string().trim().max(100).optional(), ids: z.string().max(4000).optional() }).parse(query);
+    const q = z.object({ entity: z.enum([...RefEntities, 'user']), q: z.string().trim().max(100).optional(), ids: z.string().max(4000).optional() }).parse(query);
+    if (q.entity === 'user') {
+      // Ô chọn nhân viên: mọi người đăng nhập đều xem được tên đồng nghiệp đang hoạt động
+      return this.tx(p, async (tx) => {
+        let uq = tx.selectFrom('users').select(['id', 'full_name as title', 'role as sub']).orderBy('full_name').limit(50);
+        if (q.ids) uq = uq.where('id', 'in', q.ids.split(',').filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 100).concat(['00000000-0000-0000-0000-000000000000']));
+        else uq = uq.where('active', '=', true).where('status', '!=', 'invited');
+        if (q.q) uq = uq.where('full_name', 'ilike', `%${q.q.replace(/[%_]/g, '')}%`);
+        return uq.execute();
+      });
+    }
     const perm: Record<string, Permission> = { contact: 'contact:read', company: 'contact:read', lead: 'lead:read', deal: 'deal:read', order: 'order:read', product: 'order:read', ticket: 'ticket:read' };
-    if (!hasPermission(p, perm[q.entity]!)) throw new ForbiddenException('Không có quyền xem loại bản ghi này');
+    if (!hasPermission(p, perm[q.entity as keyof typeof perm]!)) throw new ForbiddenException('Không có quyền xem loại bản ghi này');
     return this.tx(p, async (tx) => {
-      if (q.ids) { const m = await refTitles(tx, q.entity, q.ids.split(',').slice(0, 100)); return [...m].map(([id, title]) => ({ id, title })); }
-      return searchRefs(tx, q.entity, q.q ?? '', accessOf(p));
+      if (q.ids) { const m = await refTitles(tx, q.entity as (typeof RefEntities)[number], q.ids.split(',').slice(0, 100)); return [...m].map(([id, title]) => ({ id, title })); }
+      return searchRefs(tx, q.entity as (typeof RefEntities)[number], q.q ?? '', accessOf(p));
     });
   }
 

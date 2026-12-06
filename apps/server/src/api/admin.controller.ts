@@ -155,14 +155,14 @@ export class AdminController extends TenantController {
   }
 
   // ---- Trường tùy chỉnh (BĐS 1, phần A) ----
-  @Get('admin/custom-fields') @RequirePermission('settings:manage')
+  @Get('custom-fields') @RequirePermission('settings:manage')
   @ApiDoc({ summary: 'Mọi trường tùy chỉnh của một đối tượng, gồm trường đã ẩn (màn quản trị)', query: z.object({ entity: z.enum(CustomEntities).optional() }), response: z.array(CustomFieldRow) })
   adminCustomFields(@Auth() p: Principal, @Query('entity') entity?: string) {
     const e = entity ? z.enum(CustomEntities).parse(entity) : undefined;
     return this.tx(p, (tx) => listCustomFields(tx, e, { includeHidden: true }));
   }
 
-  @Get('admin/custom-fields/meta') @RequirePermission('settings:manage')
+  @Get('custom-fields/meta') @RequirePermission('settings:manage')
   @ApiDoc({ summary: 'Danh mục cho màn quản trị trường: đối tượng, kiểu, giai đoạn của từng đối tượng, vai trò', response: CustomFieldMeta })
   customFieldMeta(@Auth() p: Principal) {
     return this.tx(p, (tx) => customFieldMeta(tx));

@@ -13,6 +13,8 @@ import { dt, StatusTag, tenantTimezone } from '../format'
 import { useLoad } from '../useLoad'
 import { message } from '../feedback'
 import { useTaskMeta } from './tasks/shared'
+import { CustomFieldsCard } from '../data/customFields'
+import { CreateCustomInputs, customForCreate } from '../data/customFields'
 
 dayjs.extend(utc)
 dayjs.extend(timezone)
@@ -23,7 +25,7 @@ export const APPT_STATUS: Record<string, [string, string]> = {
   booked: ['Đã đặt', 'blue'], confirmed: ['Khách xác nhận', 'cyan'], checked_in: ['Khách đã đến', 'gold'], done: ['Xong', 'green'], no_show: ['Không đến', 'red'], cancelled: ['Đã hủy', 'default'],
 }
 const NOTICE_STATUS: Record<string, [string, string]> = { queued: ['Chờ gửi', 'processing'], sent: ['Đã gửi', 'success'], failed: ['Lỗi', 'error'], skipped: ['Bỏ qua', 'default'] }
-type Appt = {
+type Appt = { custom?: Record<string, unknown>;
   id: string; title: string; starts_at: string; ends_at: string; status: string; staff_id: string | null; staff_name: string | null; contact_id: string; contact_name: string
   contact_phone: string | null; type_id: string | null; type_name: string | null; type_color: string | null; type_outcomes: string[] | null; note: string | null; outcome: string | null
   cancel_reason: string | null; source: string; notifications?: { id: string; channel: string; status: string; provider: string | null; error: string | null; created_at: string; params: Record<string, string> }[]
@@ -155,7 +157,7 @@ function BookDrawer({ open, init, meta, onClose, onDone }: { open: boolean; init
     <FormDrawer open={open} title="Đặt lịch hẹn" onClose={onClose} okText="Đặt lịch"
       initialValues={{ staffId: init?.staffId ?? undefined, startsAt: init?.startsAt, typeId: types[0]?.id }}
       onSubmit={async (v: any) => {
-        await api.post('/appointments', { contactId: v.contactId, typeId: v.typeId ?? null, staffId: v.staffId ?? null, startsAt: v.startsAt.toISOString(), durationMinutes: v.durationMinutes ?? undefined, note: v.note || null })
+        await api.post('/appointments', { contactId: v.contactId, typeId: v.typeId ?? null, staffId: v.staffId ?? null, startsAt: v.startsAt.toISOString(), durationMinutes: v.durationMinutes ?? undefined, note: v.note || null, custom: customForCreate(v.custom) })
         message.success('Đã đặt lịch')
         onDone()
       }}>
@@ -170,6 +172,7 @@ function BookDrawer({ open, init, meta, onClose, onDone }: { open: boolean; init
       </Form.Item>
       <Form.Item name="durationMinutes" label="Thời lượng (phút)" extra="Để trống thì theo loại lịch, mặc định 60 phút"><InputNumber min={5} max={1440} style={{ width: '100%' }} /></Form.Item>
       <Form.Item name="staffId" label="Nhân viên tiếp"><Select allowClear showSearch optionFilterProp="label" options={meta.people.users.map((u) => ({ value: u.id, label: u.full_name }))} /></Form.Item>
+      <CreateCustomInputs entity="appointment" />
       <Form.Item name="note" label="Ghi chú"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
     </FormDrawer>
   )
@@ -212,6 +215,7 @@ function ApptDrawer({ id, meta, onClose, onChanged }: { id: string | null; meta:
           ...(a.note ? [{ label: 'Ghi chú', children: a.note }] : []),
           ...(a.cancel_reason ? [{ label: 'Lý do hủy', children: a.cancel_reason }] : []),
         ]} />
+        <CustomFieldsCard entity="appointment" recordId={a.id} values={a.custom} saveUrl={`/appointments/${a.id}`} canWrite={!!(edit)} onSaved={changed} />
         <h4 style={{ marginTop: 16 }}>Tin nhắc khách</h4>
         <Table size="small" rowKey="id" pagination={false} dataSource={a.notifications ?? []} locale={{ emptyText: 'Chưa gửi tin nào' }}
           columns={[

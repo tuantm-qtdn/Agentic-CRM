@@ -8,7 +8,7 @@ import { PageTitle } from '../components/common'
 import { num, vnd } from '../format'
 import { useLoad } from '../useLoad'
 
-type Plan = { metric: string; period: string; from?: string; to?: string; groupBy: string; compare: boolean; limit: number }
+type Plan = { metric: string; period: string; from?: string; to?: string; groupBy: string; field?: string; compare: boolean; limit: number }
 type Row = { key: string; label: string; value: number; count?: number }
 type Result = {
   understood: boolean; question?: string; by?: 'ai' | 'rules'; answer: string; samples?: string[]
@@ -49,6 +49,10 @@ export default function Ask() {
   useEffect(() => { const first = sp.get('q'); if (first) void ask(first) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const metric = catalog?.metrics.find((m) => m.key === res?.plan?.metric)
+  // Trường tùy chỉnh dạng lựa chọn để chia nhóm (khu vực, loại hình...)
+  const cfields = useLoad<{ key: string; label: string }[]>(metric?.dims.includes('custom') ? '/analytics/fields' : null, { metric: metric?.key }).data ?? []
+  const groupValue = res?.plan?.groupBy === 'custom' ? `cf:${res.plan.field}` : res?.plan?.groupBy
+  const groupTitle = res?.plan?.groupBy === 'custom' ? cfields.find((f) => f.key === res.plan!.field)?.label ?? '' : catalog?.dimensions[res?.plan?.groupBy ?? 'none'] ?? ''
   const fmt = (v: number) => (res?.unit === 'vnd' ? vnd(v) : num(v))
   return (
     <>
@@ -75,14 +79,18 @@ export default function Ask() {
             {res.plan && res.plan.metric !== 'debt' && <Select aria-label="Kỳ" size="small" style={{ width: 140 }} value={res.plan.period === 'custom' ? undefined : res.plan.period}
               placeholder={res.period?.label} onChange={(period) => void rerun({ ...res.plan!, period, from: undefined, to: undefined })}
               options={Object.entries(PERIOD_LABEL).map(([value, label]) => ({ value, label }))} />}
-            {res.plan && metric && <Select aria-label="Chia theo" size="small" style={{ width: 150 }} value={res.plan.groupBy}
-              onChange={(groupBy) => void rerun({ ...res.plan!, groupBy })}
-              options={['none', ...metric.dims].map((d) => ({ value: d, label: d === 'none' ? 'Không chia nhóm' : `Theo ${catalog!.dimensions[d]!.toLowerCase()}` }))} />}
+            {res.plan && metric && <Select aria-label="Chia theo" size="small" style={{ width: 150 }} value={groupValue}
+              onChange={(g: string) => void rerun(g.startsWith('cf:') ? { ...res.plan!, groupBy: 'custom', field: g.slice(3) } : { ...res.plan!, groupBy: g, field: undefined })}
+              popupMatchSelectWidth={false}
+              options={[
+                ...['none', ...metric.dims.filter((d) => d !== 'custom')].map((d) => ({ value: d, label: d === 'none' ? 'Không chia nhóm' : `Theo ${catalog!.dimensions[d]!.toLowerCase()}` })),
+                ...cfields.map((f) => ({ value: `cf:${f.key}`, label: `Theo ${f.label.toLowerCase()}` })),
+              ]} />}
             {res.plan && res.plan.metric !== 'debt' && <Space size={4}><Switch size="small" checked={res.plan.compare} onChange={(compare) => void rerun({ ...res.plan!, compare })} /><small>So với kỳ trước</small></Space>}
           </Space>
           {(res.rows?.length ?? 0) > 0
             ? <Table size="small" rowKey="key" pagination={false} dataSource={res.rows} columns={[
-              { title: catalog?.dimensions[res.plan!.groupBy] ?? '', dataIndex: 'label' },
+              { title: groupTitle, dataIndex: 'label' },
               ...(res.rows!.some((r) => r.count !== undefined) ? [{ title: 'Số lượng bán', dataIndex: 'count', align: 'right' as const, render: (v: number) => num(v) }] : []),
               { title: res.metric, dataIndex: 'value', align: 'right' as const, render: (v: number) => <b>{fmt(v)}</b> },
               ...(res.plan!.groupBy !== 'none' && res.total ? [{ title: 'Tỷ trọng', key: 'share', align: 'right' as const, width: 100, render: (_: unknown, r: Row) => `${num((r.value / res.total!) * 100, 1)}%` }] : []),

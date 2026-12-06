@@ -21,7 +21,7 @@ test('trường tùy biến: tạo ở Quản trị, nhập ở form khách, hi�
   await d.locator('#options').fill('S'); await d.locator('#options').press('Enter');
   await d.locator('#options').fill('M'); await d.locator('#options').press('Enter');
   await d.getByRole('button', { name: 'Lưu' }).click();
-  await expect(page.getByRole('cell', { name: `Size áo ${u}` })).toBeVisible();
+  await expect(page.locator('.cf-row', { hasText: `Size áo ${u}` })).toBeVisible();
 
   await page.goto('/contacts');
   await page.getByRole('button', { name: /Thêm khách/ }).click();

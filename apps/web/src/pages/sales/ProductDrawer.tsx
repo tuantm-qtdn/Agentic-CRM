@@ -6,6 +6,7 @@ import { can, useAuth } from '../../auth'
 import { dt, num, numInputProps, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { UnitHoldPanel } from './UnitHold'
+import { CustomFieldsCard } from '../../data/customFields'
 
 export type Category = { id: string; name: string; position: number; active: boolean; product_count: number }
 
@@ -110,6 +111,7 @@ export function ProductDrawer({ id, categories, onClose, onChanged }: { id: stri
             { label: 'Tồn kho', children: p.track_stock ? <StockStateTag state={p.stock_state} available={p.available} /> : 'Không quản tồn' },
             { label: 'Mô tả', span: 2, children: p.description || '—' },
           ]} />
+          <CustomFieldsCard entity="product" recordId={p.id} values={p.custom} saveUrl={`/products/${id}`} canWrite={!!(manage)} onSaved={() => { void reload() }} />
           {p.track_stock && <UnitHoldPanel productId={p.id} onChanged={() => { void reload(); onChanged() }} />}
         </> },
         ...(p.track_stock ? [{ key: 'stock', label: 'Tồn theo chi nhánh', children: <>

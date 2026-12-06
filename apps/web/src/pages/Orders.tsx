@@ -12,6 +12,8 @@ import { useRealtime } from '../realtime'
 import { ContactSelect, ListPage, useServerList, type ListColumn } from '../templates'
 import { LinesEditor, type LinesValue } from './orders/LinesEditor'
 import { OrderDrawer } from './orders/OrderDrawer'
+import { useCustomListParts } from '../data/customFields'
+import { CreateCustomInputs, customForCreate } from '../data/customFields'
 
 type Counts = { draft: number; confirmed: number; shipping: number; due: number; dueVnd: number }
 
@@ -29,7 +31,7 @@ export function CreateOrderDrawer({ open, onClose, onCreated, contactId }: { ope
     try { v = await form.validateFields() } catch { return }
     setBusy(confirm ? 'confirm' : 'draft')
     try {
-      const o = (await api.post('/orders', { ...v, recipientName: v.recipientName || undefined, recipientPhone: v.recipientPhone || undefined, shipAddress: v.shipAddress || undefined, note: v.note || undefined, ...lines })).data
+      const o = (await api.post('/orders', { ...v, recipientName: v.recipientName || undefined, recipientPhone: v.recipientPhone || undefined, shipAddress: v.shipAddress || undefined, note: v.note || undefined, custom: customForCreate(v.custom), ...lines })).data
       if (confirm) {
         try { await api.post(`/orders/${o.id}/confirm`, {}); message.success(`Đã tạo và xác nhận đơn ${o.code}`) }
         catch (e) { message.warning(`Đã lưu nháp đơn ${o.code} nhưng chưa xác nhận được: ${errorText(e)}`) }
@@ -55,6 +57,7 @@ export function CreateOrderDrawer({ open, onClose, onCreated, contactId }: { ope
           <Form.Item name="cod" label="Thu hộ (COD)" valuePropName="checked"><Switch /></Form.Item>
           <Form.Item name="note" label="Ghi chú" style={{ width: 520 }}><Input.TextArea rows={1} maxLength={2000} /></Form.Item>
         </Space>
+      <CreateCustomInputs entity="order" />
       </Form>
     </Drawer>
   )
@@ -64,7 +67,8 @@ export function CreateOrderDrawer({ open, onClose, onCreated, contactId }: { ope
 export default function Orders() {
   const { me } = useAuth()
   const [sp, setSp] = useSearchParams()
-  const list = useServerList<any>('/orders', { filters: ['status', 'paymentStatus', 'source', 'owner', 'from', 'to'] })
+  const list = useServerList<any>('/orders', { filters: ['status', 'paymentStatus', 'source', 'owner', 'from', 'to', 'cf'] })
+  const cfx = useCustomListParts<any>('order', list)
   const p = list.params
   const counts = useLoad<Counts>('/orders/counts')
   const mp = useLoad<{ counts: { needsMatching: number } }>('/marketplaces')
@@ -94,7 +98,7 @@ export default function Orders() {
   )
   return (
     <>
-      <ListPage title="Đơn hàng" sub="Giá, VAT và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo" gridKey="orders" list={list} columns={columns}
+      <ListPage title="Đơn hàng" sub="Giá, VAT và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo" gridKey="orders" list={list} columns={[...columns, ...cfx.columns]}
         searchPlaceholder="Mã đơn, tên hoặc SĐT khách" onRowClick={(r) => setOpen(r.id)}
         above={<>{!!mp.data?.counts.needsMatching && <Alert type="warning" showIcon style={{ marginBottom: 12 }} className="mp-needs-matching"
           title={<>{mp.data.counts.needsMatching} đơn sàn TMĐT có sản phẩm chưa khớp nên chưa vào danh sách và chưa trừ kho. <Link to="/marketplaces">Khớp sản phẩm</Link></>} />}
@@ -105,6 +109,7 @@ export default function Orders() {
           {chip('Còn nợ', counts.data?.due, { paymentStatus: 'due', status: undefined }, p.paymentStatus === 'due', counts.data ? vnd(counts.data.dueVnd) : undefined)}
         </Space></>}
         filters={<>
+          {cfx.filter}
           <Select allowClear placeholder="Trạng thái" style={{ width: 150 }} value={p.status} className="order-status-filter"
             options={[{ value: 'open', label: 'Đang xử lý' }, ...Object.entries(ORDER_STATUS).map(([value, [label]]) => ({ value, label }))]} onChange={(status) => list.set({ status })} />
           <Select allowClear placeholder="Thanh toán" style={{ width: 150 }} value={p.paymentStatus}

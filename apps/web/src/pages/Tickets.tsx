@@ -11,6 +11,8 @@ import { dt, num, ORDER_STATUS, StatusTag, TASK_PRIORITY, vnd } from '../format'
 import { ContactSelect } from '../templates/ContactSelect'
 import { useLoad } from '../useLoad'
 import type { People } from './tasks/shared'
+import { CustomFieldsCard } from '../data/customFields'
+import { CreateCustomInputs, customForCreate } from '../data/customFields'
 
 type Sla = { firstResponse: 'met' | 'breached' | 'pending'; resolve: 'met' | 'breached' | 'pending'; overall: 'met' | 'breached' | 'at_risk' | 'ok'; nextDue: string | null }
 type Triage = { by: 'rules' | 'ai'; kind: string; priority: string; category: string | null; reasons: string[]; summary?: string; suggestedReply?: string }
@@ -20,7 +22,7 @@ type Ticket = {
   first_response_due: string | null; resolve_due: string | null; first_responded_at: string | null; resolved_at: string | null; closed_at: string | null
   resolution: string | null; resolution_kind: string | null; refund_vnd: string | null; triage: Triage | null; created_at: string; slaState: Sla
 }
-type Detail = Ticket & {
+type Detail = Ticket & { custom?: Record<string, unknown>;
   events: { id: string; kind: string; body: string | null; actor_type: string; actor_name: string | null; created_at: string }[]
   order: { id: string; code: string; status: string; total_vnd: string; paid_vnd: string } | null
 }
@@ -108,7 +110,7 @@ export function CreateDrawer({ open, onClose, onCreated, defaults }: { open: boo
   const save = async () => {
     const v = await form.validateFields()
     setBusy(true)
-    const r = await call(api.post('/tickets', { ...v, conversationId: defaults?.conversationId }), 'Đã tạo ticket')
+    const r = await call(api.post('/tickets', { ...v, custom: customForCreate(v.custom), conversationId: defaults?.conversationId }), 'Đã tạo ticket')
     setBusy(false)
     if (r) { form.resetFields(); onCreated(r.id) }
   }
@@ -124,6 +126,7 @@ export function CreateDrawer({ open, onClose, onCreated, defaults }: { open: boo
           <Form.Item name="priority" label="Ưu tiên" extra="Để trống: tự đánh giá"><Select allowClear style={{ width: 140 }} options={tagOpts(TASK_PRIORITY)} /></Form.Item>
           <Form.Item name="channel" label="Kênh tiếp nhận"><Select style={{ width: 150 }} options={opts({ manual: 'Tại quầy', phone: 'Điện thoại', chat: 'Tin nhắn', email: 'Email', sms: 'SMS', web: 'Website' })} /></Form.Item>
         </Space>
+        <CreateCustomInputs entity="ticket" />
       </Form>
     </Drawer>
   )
@@ -184,6 +187,7 @@ function DetailDrawer({ id, onClose, onChanged }: { id?: string; onClose: () => 
             <small>Xử lý xong: hạn {dt(t.resolve_due)}{t.resolved_at ? `, xong ${dt(t.resolved_at)}` : ''}</small></Space> },
           ...(t.resolution ? [{ label: 'Cách xử lý', span: 2, children: <>{RESOLUTION[t.resolution_kind ?? ''] ?? ''}: {t.resolution}{t.refund_vnd ? ` · Đã hoàn ${vnd(t.refund_vnd)}` : ''}</> }] : []),
         ]} />
+        <CustomFieldsCard entity="ticket" recordId={t.id} values={t.custom} saveUrl={`/tickets/${id}`} canWrite={!!(write)} onSaved={changed} />
         {tr && <Alert className="ticket-triage" type={tr.by === 'ai' ? 'info' : 'success'} showIcon icon={tr.by === 'ai' ? <RobotOutlined /> : undefined} style={{ marginBottom: 12 }}
           title={<>{tr.by === 'ai' ? 'AI gợi ý' : 'Tự phân loại'}: {TICKET_KIND[tr.kind]}, ưu tiên {TASK_PRIORITY[tr.priority]?.[0]}{tr.category ? `, ${tr.category}` : ''}</>}
           description={<>{tr.summary && <div>{tr.summary}</div>}{tr.reasons.length > 0 && <small>{tr.reasons.join('; ')}</small>}</>}

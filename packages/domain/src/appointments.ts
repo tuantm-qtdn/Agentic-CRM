@@ -174,12 +174,14 @@ export const RescheduleInput = z.object({
 export async function updateAppointment(tx: Tx, tenantId: string, id: string, raw: unknown, actor: Actor, access?: DataAccess) {
   const b = RescheduleInput.parse(raw);
   const a = await getAppointment(tx, id, access);
-  if (!UPCOMING.includes(a.status as AppointmentStatus)) throw invalid('Chỉ sửa được lịch chưa diễn ra');
+  // Chỉ sửa thông tin thêm (ví dụ đánh giá của khách sau buổi xem nhà) thì được ở mọi trạng thái
+  const onlyCustom = Object.entries(b).every(([k, v]) => k === 'custom' || v === undefined);
+  if (!onlyCustom && !UPCOMING.includes(a.status as AppointmentStatus)) throw invalid('Chỉ sửa được lịch chưa diễn ra');
   const starts = b.startsAt ?? new Date(a.starts_at);
   const minutes = b.durationMinutes ?? Math.round((new Date(a.ends_at).getTime() - new Date(a.starts_at).getTime()) / 60_000);
   const ends = new Date(starts.getTime() + minutes * 60_000);
   const staffId = b.staffId !== undefined ? b.staffId : a.staff_id;
-  if (staffId) await assertFree(tx, staffId, starts, ends, id);
+  if (staffId && !onlyCustom) await assertFree(tx, staffId, starts, ends, id);
   const moved = starts.getTime() !== new Date(a.starts_at).getTime();
   let custom: Record<string, unknown> | undefined;
   if (b.custom !== undefined) {
