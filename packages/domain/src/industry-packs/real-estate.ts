@@ -6,7 +6,7 @@ export const realEstate: IndustryPackFile = {
   "productView": { "mode": "units", "unitWord": "căn", "attributes": [{ "key": "project", "label": "Dự án", "from": "category" }, { "key": "area", "label": "Diện tích", "from": "description", "pattern": "(\\d+(?:[.,]\\d+)?\\s*m²)" }, { "key": "direction", "label": "Hướng", "from": "description", "pattern": "hướng\\s+([^,.;]+)" }] },
   "businessHours": { "mon": ["08:00", "18:00"], "tue": ["08:00", "18:00"], "wed": ["08:00", "18:00"], "thu": ["08:00", "18:00"], "fri": ["08:00", "18:00"], "sat": ["08:00", "18:00"], "sun": ["08:00", "18:00"] },
   "name": "Bất động sản",
-  "version": 1,
+  "version": 2,
   "description": "Sàn, đại lý phân phối căn hộ, đất nền: lead từ quảng cáo, dẫn khách xem nhà, giữ chỗ, đặt cọc.",
   "labels": {
     "products": "Căn, lô",
@@ -128,18 +128,28 @@ export const realEstate: IndustryPackFile = {
     "days": 30,
     "note": "Khách đã có sale phụ trách trong 30 ngày thì lead trùng giao thẳng cho sale đó"
   },
+  "privacy": {
+    "note": "Số CCCD, địa chỉ thường trú, ảnh giấy tờ, thu nhập của người mua là dữ liệu cá nhân (Nghị định 13/2023, Luật 91/2025/QH15). Trường nhạy cảm chỉ vai trò được cấp xem, mỗi lần xem ghi nhật ký, không gửi vào AI.",
+    "aiRule": "Trợ lý AI không cam kết pháp lý, lợi nhuận hay giá ngoài bảng giá; không hỏi hoặc nhắc số CCCD, thu nhập của khách; câu hỏi về sổ hồng, người nước ngoài mua nhà chuyển chuyên viên.",
+    "sensitiveRoles": ["sales"]
+  },
   "customFields": [
     {
       "entity": "lead",
       "key": "ngan_sach",
       "label": "Ngân sách (tỷ đồng)",
-      "type": "number"
+      "type": "number",
+      "group": "Nhu cầu",
+      "min": 0,
+      "max": 1000,
+      "help": "Tổng ngân sách khách có thể chi, tính bằng tỷ đồng, ví dụ 3,5"
     },
     {
       "entity": "lead",
       "key": "khu_vuc",
       "label": "Khu vực quan tâm",
       "type": "multiselect",
+      "group": "Nhu cầu",
       "options": [
         "Thủ Đức",
         "Quận 7",
@@ -153,6 +163,7 @@ export const realEstate: IndustryPackFile = {
       "key": "loai_hinh",
       "label": "Loại hình",
       "type": "select",
+      "group": "Nhu cầu",
       "options": [
         "Căn hộ",
         "Nhà phố",
@@ -162,20 +173,10 @@ export const realEstate: IndustryPackFile = {
     },
     {
       "entity": "lead",
-      "key": "muc_dich",
-      "label": "Mục đích",
-      "type": "select",
-      "options": [
-        "Để ở",
-        "Đầu tư cho thuê",
-        "Đầu tư lướt sóng"
-      ]
-    },
-    {
-      "entity": "lead",
       "key": "so_phong_ngu",
       "label": "Số phòng ngủ mong muốn",
       "type": "select",
+      "group": "Nhu cầu",
       "options": [
         "1",
         "2",
@@ -185,21 +186,239 @@ export const realEstate: IndustryPackFile = {
     },
     {
       "entity": "lead",
+      "key": "huong_mong_muon",
+      "label": "Hướng mong muốn",
+      "type": "multiselect",
+      "group": "Nhu cầu",
+      "options": [
+        "Đông",
+        "Tây",
+        "Nam",
+        "Bắc",
+        "Đông Nam",
+        "Đông Bắc",
+        "Tây Nam",
+        "Tây Bắc"
+      ]
+    },
+    {
+      "entity": "lead",
+      "key": "muc_dich",
+      "label": "Mục đích",
+      "type": "select",
+      "group": "Nhu cầu",
+      "options": [
+        "Để ở",
+        "Đầu tư cho thuê",
+        "Đầu tư lướt sóng"
+      ]
+    },
+    {
+      "entity": "lead",
+      "key": "thoi_diem_mua",
+      "label": "Dự định mua",
+      "type": "select",
+      "group": "Nhu cầu",
+      "options": [
+        "Trong 1 tháng",
+        "1–3 tháng",
+        "3–6 tháng",
+        "Trên 6 tháng"
+      ]
+    },
+    {
+      "entity": "lead",
+      "key": "can_quan_tam",
+      "label": "Căn quan tâm",
+      "type": "ref",
+      "refEntity": "product",
+      "group": "Nhu cầu",
+      "help": "Căn khách hỏi hoặc sale gợi ý; chuyển sang giao dịch sẽ chép theo"
+    },
+    {
+      "entity": "lead",
       "key": "can_vay",
       "label": "Cần vay ngân hàng",
-      "type": "boolean"
+      "type": "boolean",
+      "group": "Tài chính"
+    },
+    {
+      "entity": "lead",
+      "key": "thu_nhap_thang",
+      "label": "Thu nhập hằng tháng (₫)",
+      "type": "money",
+      "group": "Tài chính",
+      "sensitive": true,
+      "min": 0,
+      "help": "Để ước tính khả năng vay. Trường nhạy cảm: AI không đọc"
     },
     {
       "entity": "deal",
       "key": "ma_can",
       "label": "Mã căn đang giữ",
-      "type": "text"
+      "type": "text",
+      "group": "Căn giao dịch",
+      "maxLength": 40
+    },
+    {
+      "entity": "deal",
+      "key": "can_quan_tam",
+      "label": "Căn giao dịch",
+      "type": "ref",
+      "refEntity": "product",
+      "group": "Căn giao dịch"
     },
     {
       "entity": "deal",
       "key": "han_giu_cho",
       "label": "Hạn giữ chỗ",
-      "type": "date"
+      "type": "date",
+      "group": "Căn giao dịch"
+    },
+    {
+      "entity": "deal",
+      "key": "nguoi_dan_xem",
+      "label": "Người dẫn xem nhà",
+      "type": "user",
+      "group": "Căn giao dịch"
+    },
+    {
+      "entity": "deal",
+      "key": "cccd_nguoi_mua",
+      "label": "Số CCCD người mua",
+      "type": "text",
+      "group": "Người mua",
+      "sensitive": true,
+      "maxLength": 12,
+      "requiredAt": [
+        "Đặt cọc"
+      ],
+      "help": "12 số trên căn cước. Bắt buộc từ bước Đặt cọc"
+    },
+    {
+      "entity": "deal",
+      "key": "ngay_cap_cccd",
+      "label": "Ngày cấp CCCD",
+      "type": "date",
+      "group": "Người mua",
+      "sensitive": true
+    },
+    {
+      "entity": "deal",
+      "key": "dia_chi_thuong_tru",
+      "label": "Địa chỉ thường trú",
+      "type": "textarea",
+      "group": "Người mua",
+      "sensitive": true,
+      "maxLength": 300
+    },
+    {
+      "entity": "deal",
+      "key": "anh_cccd",
+      "label": "Ảnh CCCD hai mặt",
+      "type": "file",
+      "group": "Người mua",
+      "sensitive": true
+    },
+    {
+      "entity": "deal",
+      "key": "nguoi_dong_so_huu",
+      "label": "Người đồng sở hữu",
+      "type": "text",
+      "group": "Người mua",
+      "maxLength": 200,
+      "help": "Vợ/chồng hoặc người cùng đứng tên"
+    },
+    {
+      "entity": "deal",
+      "key": "hinh_thuc_thanh_toan",
+      "label": "Hình thức thanh toán",
+      "type": "select",
+      "group": "Tài chính",
+      "options": [
+        "Theo tiến độ",
+        "Thanh toán nhanh",
+        "Vay ngân hàng"
+      ]
+    },
+    {
+      "entity": "deal",
+      "key": "ngan_hang_vay",
+      "label": "Ngân hàng cho vay",
+      "type": "text",
+      "group": "Tài chính",
+      "maxLength": 100
+    },
+    {
+      "entity": "deal",
+      "key": "so_tien_vay",
+      "label": "Số tiền vay (₫)",
+      "type": "money",
+      "group": "Tài chính",
+      "min": 0
+    },
+    {
+      "entity": "deal",
+      "key": "tien_coc",
+      "label": "Tiền đặt cọc (₫)",
+      "type": "money",
+      "group": "Tài chính",
+      "min": 0,
+      "requiredAt": [
+        "Đặt cọc"
+      ]
+    },
+    {
+      "entity": "deal",
+      "key": "tien_coc_va_von_tu_co",
+      "label": "Vốn tự có (₫)",
+      "type": "money",
+      "group": "Tài chính",
+      "min": 0
+    },
+    {
+      "entity": "deal",
+      "key": "ty_le_vay",
+      "label": "Tỷ lệ vay trên tổng vốn (%)",
+      "type": "formula",
+      "group": "Tài chính",
+      "formula": "so_tien_vay / (so_tien_vay + tien_coc_va_von_tu_co) * 100",
+      "help": "Tự tính: số tiền vay ÷ (vay + vốn tự có)"
+    },
+    {
+      "entity": "appointment",
+      "key": "can_di_xem",
+      "label": "Căn đi xem",
+      "type": "ref",
+      "refEntity": "product",
+      "group": "Đi xem nhà"
+    },
+    {
+      "entity": "appointment",
+      "key": "diem_hen",
+      "label": "Điểm hẹn",
+      "type": "select",
+      "group": "Đi xem nhà",
+      "options": [
+        "Nhà mẫu dự án",
+        "Văn phòng sàn",
+        "Tại căn"
+      ]
+    },
+    {
+      "entity": "appointment",
+      "key": "khach_danh_gia",
+      "label": "Khách đánh giá sau khi xem",
+      "type": "select",
+      "group": "Đi xem nhà",
+      "options": [
+        "Rất thích",
+        "Cân nhắc",
+        "Không hợp"
+      ],
+      "requiredAt": [
+        "done"
+      ]
     }
   ],
   "taskTypes": [

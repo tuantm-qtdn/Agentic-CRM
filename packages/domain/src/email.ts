@@ -3,6 +3,7 @@ import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { CONTACT_PARAM_PREFIX, contactCustomParams } from './custom-fields';
 import { addTimeline } from './contacts';
 import { canContact, withdrawMarketing, type Purpose } from './consent';
 import { DomainError, invalid, notFound } from './errors';
@@ -26,16 +27,16 @@ export const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, 
 /** Thay {tham_so}; giá trị luôn được escape HTML (chống chèn mã qua tên khách, nội dung tham số). Thiếu tham số thì báo lỗi. */
 export function renderEmailText(tpl: string, params: Record<string, string | number | null | undefined>, html: boolean): string {
   const missing: string[] = [];
-  const out = tpl.replace(/\{([a-z_][a-z0-9_]*)\}/gi, (_, k: string) => {
+  const out = tpl.replace(/\{([a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)?)\}/gi, (_, k: string) => {
     const v = params[k];
-    if (v === undefined || v === null || v === '') { missing.push(k); return ''; }
+    if (v === undefined || v === null || v === '') { if (!k.startsWith(CONTACT_PARAM_PREFIX)) missing.push(k); return ''; }
     return html ? escapeHtml(String(v)) : String(v);
   });
   if (missing.length) throw invalid(`Thiếu giá trị cho: ${[...new Set(missing)].join(', ')}`);
   return out;
 }
 
-export const emailParams = (...parts: string[]) => [...new Set(parts.flatMap((p) => [...p.matchAll(/\{([a-z_][a-z0-9_]*)\}/gi)].map((m) => m[1])))];
+export const emailParams = (...parts: string[]) => [...new Set(parts.flatMap((p) => [...p.matchAll(/\{([a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)?)\}/gi)].map((m) => m[1])))];
 
 /** Nội dung tự soạn (chữ thường) sang HTML: escape, xuống dòng thành đoạn, link http(s) bấm được. */
 export function textToHtml(text: string): string {
@@ -173,7 +174,7 @@ export async function queueEmail(tx: Tx, tenantId: string, raw: unknown, actor: 
   const purpose: Purpose = (tpl?.purpose as Purpose | undefined) ?? b.purpose ?? 'transactional';
   const shop = (await tx.selectFrom('tenants').select('name').where('id', '=', tenantId).executeTakeFirst())?.name ?? '';
   const contactName = c?.full_name ?? (contactId ? (await tx.selectFrom('contacts').select('full_name').where('id', '=', contactId).executeTakeFirst())?.full_name : null);
-  const params = { shop, name: contactName ?? 'bạn', ...b.params };
+  const params = { shop, name: contactName ?? 'bạn', ...(await contactCustomParams(tx, contactId)), ...b.params };
   const subject = renderEmailText(tpl?.subject ?? b.subject!, params, false).replace(/\s+/g, ' ').trim();
   const bodyHtml = tpl ? renderEmailText(tpl.body, params, true) : textToHtml(b.text!);
 

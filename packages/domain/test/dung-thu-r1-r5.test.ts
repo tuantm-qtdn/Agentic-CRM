@@ -50,6 +50,9 @@ describe.skipIf(!url)('Dùng thử vòng 2: hội thoại khách mới, AI tắt
   it('R4: khách mẫu có đồng ý nhận tin, chiến dịch có người nhận để chạy thử', async () => {
     const a = await run((tx) => campaignAudience(tx, { channel: 'sms' }));
     expect(a.sampleEligible).toBeGreaterThan(0);
+    // Chiến dịch email cũng có khách mẫu nhận chạy thử (khoảng nửa khách sinh thêm có email)
+    const e = await run((tx) => campaignAudience(tx, { channel: 'email' }));
+    expect(e.sampleEligible).toBeGreaterThan(5);
   });
 
   it('R5: kế toán hoàn tiền trên ticket, báo cáo ticket đếm tiền hoàn', async () => {

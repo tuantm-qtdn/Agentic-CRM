@@ -43,9 +43,9 @@ export function redactAuditValue(v: unknown, keys: readonly string[]): unknown {
 
 /**
  * Tra cứu nhật ký thao tác, mới nhất trước; `q` tìm theo hành động. Kèm tên người làm (nhân viên).
- * Người xem không có quyền contact:sensitive (mặc định) thì giá trị trường nhạy cảm bị che.
+ * `hideKeys`: mã trường người xem không được thấy (hiddenCustomKeys); không truyền thì che mọi trường nhạy cảm.
  */
-export async function listAuditLogs(tx: Tx, query: ListQuery, f: z.infer<typeof AuditFilter>, opts: { sensitive?: boolean } = {}): Promise<Page<Record<string, unknown>>> {
+export async function listAuditLogs(tx: Tx, query: ListQuery, f: z.infer<typeof AuditFilter>, opts: { hideKeys?: readonly string[] } = {}): Promise<Page<Record<string, unknown>>> {
   let qb = tx.selectFrom('audit_logs').select([
     'audit_logs.id', 'audit_logs.at', 'audit_logs.actor_type', 'audit_logs.actor_id', 'audit_logs.action', 'audit_logs.entity',
     'audit_logs.entity_id', 'audit_logs.before', 'audit_logs.after',
@@ -60,9 +60,8 @@ export async function listAuditLogs(tx: Tx, query: ListQuery, f: z.infer<typeof 
   if (f.to) qb = qb.where('audit_logs.at', '<', /^\d{4}-\d{2}-\d{2}$/.test(f.to) ? new Date(new Date(f.to).getTime() + 86_400_000) : new Date(f.to));
   if (query.q) qb = qb.where('audit_logs.action', 'ilike', `%${query.q.replace(/[\\%_]/g, '\\$&')}%`);
   const page = await paginate(qb, query, { at: 'audit_logs.at' }, { defaultSort: 'at:desc', tiebreak: 'audit_logs.id' }) as Page<Record<string, unknown>>;
-  if (opts.sensitive) return page;
-  // Truy vấn trực tiếp (không qua custom-fields.ts) để tránh vòng import audit ↔ custom-fields
-  const keys = (await tx.selectFrom('custom_field_defs').select('key').where('entity', '=', 'contact').where('sensitive', '=', true).execute()).map((r) => r.key);
+  // Không truyền: che mọi trường nhạy cảm (an toàn mặc định). Truy vấn trực tiếp để tránh vòng import audit ↔ custom-fields
+  const keys = opts.hideKeys ?? (await tx.selectFrom('custom_field_defs').select('key').where('sensitive', '=', true).execute()).map((r) => r.key);
   if (!keys.length) return page;
   return { ...page, items: page.items.map((r) => ({ ...r, before: redactAuditValue(r.before, keys), after: redactAuditValue(r.after, keys) })) };
 }

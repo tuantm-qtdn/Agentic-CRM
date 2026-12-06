@@ -2,6 +2,7 @@ import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
+import { CONTACT_PARAM_PREFIX, contactCustomParams } from './custom-fields';
 import { addTimeline } from './contacts';
 import { canContact, isOptOutText, withdrawMarketing, type Purpose } from './consent';
 import { DomainError, invalid, notFound } from './errors';
@@ -30,9 +31,11 @@ export function smsSegments(text: string, unicode: boolean): number {
 /** Nội dung tin gửi đi: thay {tham_so}; tin không dấu thì bỏ dấu tiếng Việt. Thiếu tham số thì báo lỗi. */
 export function renderSms(body: string, params: Record<string, string | number | null | undefined>, unicode: boolean): string {
   const missing: string[] = [];
-  const out = body.replace(/\{([a-z_][a-z0-9_]*)\}/gi, (_, k: string) => {
+  const out = body.replace(/\{([a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)?)\}/gi, (_, k: string) => {
     const v = params[k];
-    if (v === undefined || v === null || v === '') { missing.push(k); return ''; }
+    // Trường tùy chỉnh của khách ({khach.ma_truong}) để trống thì bỏ qua, không chặn gửi
+    if (k.startsWith(CONTACT_PARAM_PREFIX) && (v === undefined || v === null)) return '';
+    if (v === undefined || v === null || v === '') { if (!k.startsWith(CONTACT_PARAM_PREFIX)) missing.push(k); return ''; }
     return String(v);
   });
   if (missing.length) throw invalid(`Thiếu giá trị cho: ${[...new Set(missing)].join(', ')}`);
@@ -40,7 +43,7 @@ export function renderSms(body: string, params: Record<string, string | number |
   return unicode ? text : removeVietnameseTones(text);
 }
 
-export const templateParams = (body: string) => [...new Set([...body.matchAll(/\{([a-z_][a-z0-9_]*)\}/gi)].map((m) => m[1]))];
+export const templateParams = (body: string) => [...new Set([...body.matchAll(/\{([a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)?)\}/gi)].map((m) => m[1]))];
 
 // ---------- Mẫu tin ----------
 
@@ -146,7 +149,7 @@ export async function queueSms(tx: Tx, tenantId: string, raw: unknown, actor: Ac
   const purpose: Purpose = (tpl?.purpose as Purpose | undefined) ?? b.purpose ?? 'transactional';
   const unicode = tpl?.unicode ?? b.unicode ?? false;
   const shop = await tx.selectFrom('tenants').select('name').where('id', '=', tenantId).executeTakeFirst();
-  const params = { shop: shop?.name ?? '', name: c?.full_name ?? '', ...b.params };
+  const params = { shop: shop?.name ?? '', name: c?.full_name ?? '', ...(await contactCustomParams(tx, contactId)), ...b.params };
   const text = renderSms(tpl?.body ?? b.text!, params, unicode);
   const segments = smsSegments(text, unicode);
   if (segments > MAX_SEGMENTS) throw invalid(`Tin dài ${segments} phần, tối đa ${MAX_SEGMENTS} phần. Rút gọn nội dung`);

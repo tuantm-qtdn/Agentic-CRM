@@ -1,16 +1,16 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Permissions, type Principal } from '@crm/auth';
 import {
-  AuditFilter, deleteCustomField, listAuditLogs, ListQuery, saveCustomField, SaveCustomFieldInput,
+  AuditFilter, hiddenCustomKeys, applyIndustryPack, CustomEntities, customFieldMeta, deleteCustomField, listAuditLogs, listCustomFields, ListQuery, reorderCustomFields, ReorderCustomFieldsInput,
+  saveCustomField, SaveCustomFieldInput, setCustomFieldHidden,
   deleteBranch, deleteRole, deleteTeam, handoverPreview, inviteUser, InviteUserInput, listBranches, listRoles, listTeams, listUsers,
   offboardUser, OffboardInput, resendInvite, saveBranch, SaveBranchInput, saveRole, SaveRoleInput, saveTeam, SaveTeamInput,
   updateUser, UpdateUserInput,
 } from '@crm/domain';
-import { actorOf, ApiDoc, Auth, invalidatePrincipals, managerOf, PageOf, RequirePermission } from '@crm/nest-common';
+import { accessOf, actorOf, ApiDoc, Auth, invalidatePrincipals, managerOf, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
-import { AuditRow, listQueryWith, Ok } from './schemas.js';
+import { AuditRow, CustomFieldMeta, CustomFieldRow, listQueryWith, Ok } from './schemas.js';
 import { TenantController } from './base.js';
-import { canSeeSensitive } from './sensitive.js';
 
 /** Quản lý có chi nhánh chỉ quản lý nhóm trong chi nhánh của mình; Chủ cửa hàng không giới hạn. */
 function teamInput(p: Principal, body: unknown) {
@@ -151,20 +151,51 @@ export class AdminController extends TenantController {
   auditLogs(@Auth() p: Principal, @Query() query: Record<string, string>) {
     const q = ListQuery.parse(query);
     const f = AuditFilter.parse(query);
-    return this.tx(p, (tx) => listAuditLogs(tx, q, f, { sensitive: canSeeSensitive(p) }));
+    return this.tx(p, async (tx) => listAuditLogs(tx, q, f, { hideKeys: await hiddenCustomKeys(tx, accessOf(p)) }));
   }
 
-  // ---- Trường tùy biến ----
+  // ---- Trường tùy chỉnh (BĐS 1, phần A) ----
+  @Get('custom-fields') @RequirePermission('settings:manage')
+  @ApiDoc({ summary: 'Mọi trường tùy chỉnh của một đối tượng, gồm trường đã ẩn (màn quản trị)', query: z.object({ entity: z.enum(CustomEntities).optional() }), response: z.array(CustomFieldRow) })
+  adminCustomFields(@Auth() p: Principal, @Query('entity') entity?: string) {
+    const e = entity ? z.enum(CustomEntities).parse(entity) : undefined;
+    return this.tx(p, (tx) => listCustomFields(tx, e, { includeHidden: true }));
+  }
+
+  @Get('custom-fields/meta') @RequirePermission('settings:manage')
+  @ApiDoc({ summary: 'Danh mục cho màn quản trị trường: đối tượng, kiểu, giai đoạn của từng đối tượng, vai trò', response: CustomFieldMeta })
+  customFieldMeta(@Auth() p: Principal) {
+    return this.tx(p, (tx) => customFieldMeta(tx));
+  }
+
   @Put('custom-fields') @RequirePermission('settings:manage')
-  @ApiDoc({ summary: 'Thêm hoặc sửa trường tùy biến (theo đối tượng + mã trường)', body: SaveCustomFieldInput })
+  @ApiDoc({ summary: 'Thêm hoặc sửa trường tùy chỉnh (theo đối tượng + mã trường). Đổi kiểu bị chặn', body: SaveCustomFieldInput, response: CustomFieldRow })
   saveCustomField(@Auth() p: Principal, @Body() body: unknown) {
     return this.tx(p, (tx) => saveCustomField(tx, p.tenantId, SaveCustomFieldInput.parse(body), actorOf(p)));
   }
 
+  @Put('custom-fields/order') @RequirePermission('settings:manage')
+  @ApiDoc({ summary: 'Đổi thứ tự và nhóm các trường của một đối tượng (kéo thả)', body: ReorderCustomFieldsInput, response: z.array(CustomFieldRow) })
+  reorderCustomFields(@Auth() p: Principal, @Body() body: unknown) {
+    return this.tx(p, (tx) => reorderCustomFields(tx, p.tenantId, ReorderCustomFieldsInput.parse(body), actorOf(p)));
+  }
+
+  @Post('custom-fields/:id/hidden') @RequirePermission('settings:manage')
+  @ApiDoc({ summary: 'Ẩn hoặc hiện lại trường (dữ liệu cũ vẫn giữ)', body: z.object({ hidden: z.boolean() }), response: CustomFieldRow })
+  hideCustomField(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
+    const b = z.object({ hidden: z.boolean() }).parse(body);
+    return this.tx(p, (tx) => setCustomFieldHidden(tx, p.tenantId, z.string().uuid().parse(id), b.hidden, actorOf(p)));
+  }
+
   @Delete('custom-fields/:id') @RequirePermission('settings:manage')
-  @ApiDoc({ summary: 'Xóa trường tùy biến', response: Ok })
-  async deleteCustomField(@Auth() p: Principal, @Param('id') id: string) {
-    await this.tx(p, (tx) => deleteCustomField(tx, p.tenantId, id, actorOf(p)));
-    return { ok: true as const };
+  @ApiDoc({ summary: 'Xoá trường: chưa có dữ liệu thì xoá hẳn, đã có dữ liệu thì chỉ ẩn', response: z.object({ mode: z.enum(['deleted', 'hidden']) }) })
+  deleteCustomField(@Auth() p: Principal, @Param('id') id: string) {
+    return this.tx(p, (tx) => deleteCustomField(tx, p.tenantId, z.string().uuid().parse(id), actorOf(p)));
+  }
+
+  @Post('custom-fields/apply-pack') @RequirePermission('settings:manage')
+  @ApiDoc({ summary: 'Thêm phần còn thiếu từ gói ngành mới nhất (trường, giai đoạn, mẫu...). Không ghi đè thay đổi của cửa hàng', response: z.object({ version: z.number(), added: z.record(z.string(), z.number()) }) })
+  applyPack(@Auth() p: Principal) {
+    return this.tx(p, async (tx) => { const r = await applyIndustryPack(tx, p.tenantId, actorOf(p)); return { version: r.version, added: r.added }; });
   }
 }

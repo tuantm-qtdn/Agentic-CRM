@@ -6,6 +6,7 @@ import { getRole } from './access';
 import { canContact } from './consent';
 import { addTimeline, contactStats, updateContact, UpdateContactInput } from './contacts';
 import { requestReply } from './conversations';
+import { canViewField, customText, listCustomFields, type CustomEntity } from './custom-fields';
 import { DomainError, invalid } from './errors';
 import { industryPack } from './industry-packs';
 import { json } from './json';
@@ -337,6 +338,8 @@ export type Facts = {
   run: { id: string; workflowId: string; contactId: string | null; subjectType: string; subjectId: string | null };
   contact: Record<string, any> | null; lead: Record<string, any> | null; deal: Record<string, any> | null;
   order: Record<string, any> | null; conversation: Record<string, any> | null; trigger: Record<string, any>;
+  /** Trường tùy chỉnh không nhạy cảm của khách, lead, cơ hội, đơn: giá trị gốc (điều kiện) và dạng chữ (chèn vào tin) */
+  custom?: Record<string, { values: Record<string, unknown>; text: Record<string, string> }>;
 };
 
 export async function loadFacts(tx: Tx, run: { id: string; workflow_id: string; contact_id: string | null; subject_type: string; subject_id: string | null; context: unknown }): Promise<Facts> {
@@ -356,6 +359,7 @@ export async function loadFacts(tx: Tx, run: { id: string; workflow_id: string; 
   if (id && run.subject_type === 'lead') f.lead = (await tx.selectFrom('leads').selectAll().where('id', '=', id).executeTakeFirst()) ?? null;
   if (id && run.subject_type === 'deal') f.deal = (await tx.selectFrom('deals').selectAll().where('id', '=', id).executeTakeFirst()) ?? null;
   if (id && run.subject_type === 'order') f.order = (await tx.selectFrom('orders').selectAll().where('id', '=', id).executeTakeFirst()) ?? null;
+  f.custom = await customFacts(tx, { contact: f.contact, lead: f.lead, deal: f.deal, order: f.order });
   if (id && run.subject_type === 'conversation') {
     const conv = await tx.selectFrom('conversations').selectAll().where('id', '=', id).executeTakeFirst();
     if (conv) {
@@ -364,6 +368,38 @@ export async function loadFacts(tx: Tx, run: { id: string; workflow_id: string; 
     }
   }
   return f;
+}
+
+/** Trường tùy chỉnh workflow được dùng: không nhạy cảm, không giới hạn vai trò (A4). */
+async function customFacts(tx: Tx, rows: Partial<Record<'contact' | 'lead' | 'deal' | 'order', Record<string, any> | null>>) {
+  const out: NonNullable<Facts['custom']> = {};
+  for (const [obj, row] of Object.entries(rows)) {
+    if (!row?.custom) continue;
+    const values: Record<string, unknown> = {}, text: Record<string, string> = {};
+    for (const d of (await listCustomFields(tx, obj as CustomEntity)).filter((x) => canViewField(x, undefined))) {
+      const v = (row.custom as Record<string, unknown>)[d.key];
+      if (v === undefined) continue;
+      values[d.key] = v;
+      text[d.key] = await customText(tx, d, v);
+    }
+    out[obj] = { values, text };
+  }
+  return out;
+}
+
+/** Biến và trường điều kiện từ trường tùy chỉnh của cửa hàng, để trình dựng workflow hiện kèm danh mục có sẵn. */
+export async function customWorkflowFields(tx: Tx) {
+  const LABEL: Record<string, string> = { contact: 'Khách', lead: 'Lead', deal: 'Cơ hội', order: 'Đơn' };
+  const variables: { key: string; label: string }[] = [];
+  const conditionFields: typeof CONDITION_FIELDS = [];
+  for (const obj of ['contact', 'lead', 'deal', 'order'] as const) {
+    for (const d of (await listCustomFields(tx, obj)).filter((x) => canViewField(x, undefined) && x.type !== 'file')) {
+      variables.push({ key: `${obj}.${d.key}`, label: `${LABEL[obj]}: ${d.label}` });
+      const type = ['number', 'money', 'percent', 'formula'].includes(d.type) ? 'number' : d.type === 'boolean' ? 'bool' : d.type === 'multiselect' ? 'tags' : d.type === 'user' ? 'user' : 'text';
+      conditionFields.push({ key: `${obj}.${d.key}`, label: `${LABEL[obj]}: ${d.label}`, type, ...(d.options.length ? { options: d.options } : {}) } as (typeof CONDITION_FIELDS)[number]);
+    }
+  }
+  return { variables, conditionFields };
 }
 
 /** Biến chèn trong nội dung: {{contact.full_name}}, {{order.code}}... */
@@ -375,9 +411,9 @@ export const TEMPLATE_VARS: { key: string; label: string }[] = [
 ];
 const money = (v: unknown) => `${new Intl.NumberFormat('vi-VN').format(Number(v ?? 0))} ₫`;
 export function render(tpl: string, f: Facts) {
-  return tpl.replace(/\{\{\s*([a-z_]+)\.([a-z_]+)\s*\}\}/g, (_, obj: string, key: string) => {
+  return tpl.replace(/\{\{\s*([a-z_]+)\.([a-z0-9_]+)\s*\}\}/g, (_, obj: string, key: string) => {
     const v = (f as any)[obj]?.[key];
-    if (v == null) return '';
+    if (v == null) return f.custom?.[obj]?.text[key] ?? '';
     return key.endsWith('_vnd') ? money(v) : v instanceof Date ? v.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : String(v);
   });
 }
@@ -385,7 +421,7 @@ export function render(tpl: string, f: Facts) {
 // ---------- Điều kiện ----------
 
 /** Trường dùng trong điều kiện, nhãn và kiểu (giao diện dựng ô chọn từ danh sách này). */
-export const CONDITION_FIELDS: { key: string; label: string; type: 'text' | 'number' | 'tags' | 'bool' | 'segment' | 'user' }[] = [
+export const CONDITION_FIELDS: { key: string; label: string; type: 'text' | 'number' | 'tags' | 'bool' | 'segment' | 'user'; options?: string[] }[] = [
   { key: 'contact.tags', label: 'Nhãn của khách', type: 'tags' },
   { key: 'contact.source', label: 'Nguồn khách', type: 'text' },
   { key: 'contact.gender', label: 'Giới tính', type: 'text' },
@@ -424,7 +460,12 @@ async function evalRule(tx: Tx, r: { field: string; op: string; value?: string |
   }
   let v: unknown;
   if (r.field === 'now.business_hours') v = isOpen(new Date(), await businessHours(tx));
-  else { const [obj, key] = r.field.split('.'); v = (f as any)[obj!]?.[key!]; }
+  else {
+    const [obj, key] = r.field.split('.');
+    v = (f as any)[obj!]?.[key!];
+    // Trường tùy chỉnh: {{lead.ngan_sach}} (cột có sẵn được ưu tiên khi trùng tên)
+    if (v === undefined && f.custom?.[obj!]) v = f.custom[obj!]!.values[key!];
+  }
   const want = r.value;
   const norm = (x: unknown) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
   switch (r.op) {

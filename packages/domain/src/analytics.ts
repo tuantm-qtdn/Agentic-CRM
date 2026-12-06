@@ -5,27 +5,28 @@ import { invalid } from './errors';
 import { leadScope } from './leads';
 import { removeVietnameseTones } from './phone';
 import { contactScope, taskScope, type DataAccess } from './scope';
+import { canViewField, listCustomFields, type CustomEntity } from './custom-fields';
 
 // ===================== M9 Hỏi đáp dữ liệu (A7): câu hỏi tiếng Việt → chỉ số trong danh mục → số liệu từ DB =====================
 // LLM (hoặc bộ đọc từ khóa) chỉ chọn chỉ số, kỳ, cách chia nhóm trong danh mục cố định. Không có SQL tự do;
 // mọi con số lấy từ DB trong transaction có RLS và phạm vi dữ liệu của người hỏi. Câu trả lời ghép từ số liệu, không để LLM viết số.
 
 export const METRICS = {
-  revenue: { label: 'Doanh thu', unit: 'vnd', dims: ['day', 'week', 'month', 'staff', 'source', 'branch', 'product', 'customer'] },
-  orders: { label: 'Số đơn', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'source', 'branch', 'product', 'customer'] },
-  avg_order: { label: 'Giá trị đơn trung bình', unit: 'vnd', dims: ['day', 'week', 'month', 'staff', 'source', 'branch'] },
-  new_contacts: { label: 'Khách hàng mới', unit: 'count', dims: ['day', 'week', 'month', 'staff'] },
-  new_leads: { label: 'Lead mới', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'source'] },
-  won_deals: { label: 'Giá trị cơ hội thắng', unit: 'vnd', dims: ['day', 'week', 'month', 'staff'] },
-  tickets: { label: 'Ticket CSKH', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'kind'] },
-  invoices: { label: 'Hoá đơn đã phát hành', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'branch'] },
-  debt: { label: 'Công nợ phải thu', unit: 'vnd', dims: ['staff', 'customer'] },
+  revenue: { label: 'Doanh thu', unit: 'vnd', dims: ['day', 'week', 'month', 'staff', 'source', 'branch', 'product', 'customer', 'custom'], entity: 'order' },
+  orders: { label: 'Số đơn', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'source', 'branch', 'product', 'customer', 'custom'], entity: 'order' },
+  avg_order: { label: 'Giá trị đơn trung bình', unit: 'vnd', dims: ['day', 'week', 'month', 'staff', 'source', 'branch', 'custom'], entity: 'order' },
+  new_contacts: { label: 'Khách hàng mới', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'custom'], entity: 'contact' },
+  new_leads: { label: 'Lead mới', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'source', 'custom'], entity: 'lead' },
+  won_deals: { label: 'Giá trị cơ hội thắng', unit: 'vnd', dims: ['day', 'week', 'month', 'staff', 'custom'], entity: 'deal' },
+  tickets: { label: 'Ticket CSKH', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'kind', 'custom'], entity: 'ticket' },
+  invoices: { label: 'Hoá đơn đã phát hành', unit: 'count', dims: ['day', 'week', 'month', 'staff', 'branch', 'custom'], entity: 'order' },
+  debt: { label: 'Công nợ phải thu', unit: 'vnd', dims: ['staff', 'customer', 'custom'], entity: 'order' },
 } as const;
 export type Metric = keyof typeof METRICS;
-export const DIMENSIONS = ['none', 'day', 'week', 'month', 'staff', 'source', 'branch', 'product', 'customer', 'kind'] as const;
+export const DIMENSIONS = ['none', 'day', 'week', 'month', 'staff', 'source', 'branch', 'product', 'customer', 'kind', 'custom'] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 export const DIMENSION_LABEL: Record<Dimension, string> = {
-  none: 'Tổng', day: 'Ngày', week: 'Tuần', month: 'Tháng', staff: 'Nhân viên', source: 'Nguồn, kênh', branch: 'Chi nhánh', product: 'Sản phẩm', customer: 'Khách hàng', kind: 'Loại',
+  none: 'Tổng', day: 'Ngày', week: 'Tuần', month: 'Tháng', staff: 'Nhân viên', source: 'Nguồn, kênh', branch: 'Chi nhánh', product: 'Sản phẩm', customer: 'Khách hàng', kind: 'Loại', custom: 'Trường tùy chỉnh',
 };
 export const PERIODS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'last_90_days', 'this_quarter', 'this_year', 'custom'] as const;
 export type Period = (typeof PERIODS)[number];
@@ -44,7 +45,10 @@ export const QueryPlan = z.object({
   /** So với kỳ liền trước cùng độ dài */
   compare: z.boolean().default(false),
   limit: z.number().int().min(1).max(50).default(10),
+  /** Chia theo trường tùy chỉnh dạng lựa chọn, có/không (BĐS 1): mã trường của đối tượng chính, hoặc "contact.ma" cho trường của khách */
+  field: z.string().regex(/^(contact\.)?[a-z][a-z0-9_]{0,39}$/).optional(),
 }).superRefine((p, ctx) => {
+  if (p.groupBy === 'custom' && !p.field) ctx.addIssue({ code: 'custom', path: ['field'], message: 'Chọn trường để chia nhóm' });
   if (p.groupBy !== 'none' && !(METRICS[p.metric].dims as readonly string[]).includes(p.groupBy)) {
     ctx.addIssue({ code: 'custom', path: ['groupBy'], message: `${METRICS[p.metric].label} không chia theo ${DIMENSION_LABEL[p.groupBy].toLowerCase()}` });
   }
@@ -109,7 +113,7 @@ const timeKey = (col: string, dim: 'day' | 'week' | 'month') =>
   sql<string>`to_char(date_trunc(${sql.lit(dim)}, ${sql.ref(col)} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`;
 
 /** Một chỉ số trong một khoảng: tổng và các dòng theo nhóm. */
-async function measure(tx: Tx, plan: QueryPlan, range: { start: Date; end: Date } | null, access: DataAccess | undefined, withRows: boolean): Promise<{ total: number; rows: QueryRow[] }> {
+async function measure(tx: Tx, plan: QueryPlan, range: { start: Date; end: Date } | null, access: DataAccess | undefined, withRows: boolean, cf?: BreakdownField): Promise<{ total: number; rows: QueryRow[] }> {
   const dim = withRows ? plan.groupBy : 'none';
   const inRange = (col: string) => (eb: any) => (range ? eb.and([eb(col, '>=', range.start), eb(col, '<', range.end)]) : eb.lit(true));
   let q: any, value: any, count: any = sql<string>`count(*)`, timeCol: string, staffCol: string | null = null;
@@ -180,11 +184,50 @@ async function measure(tx: Tx, plan: QueryPlan, range: { start: Date; end: Date 
       key = sql<string>`contacts.id::text`; label = sql<string>`max(contacts.full_name)`; break;
     case 'kind':
       key = sql<string>`tickets.kind`; label = key; break;
+    case 'custom': {
+      const v = sql`${sql.ref(`${cf!.table}.custom`)}->${cf!.key}`;
+      if (cf!.type === 'multiselect') {
+        // Mỗi lựa chọn một nhóm: bản ghi chọn nhiều giá trị được tính vào từng nhóm
+        q = q.leftJoinLateral(() => sql`jsonb_array_elements_text(case when jsonb_typeof(${v}) = 'array' then ${v} else '[]'::jsonb end)`.as('cfv'), (j: any) => j.onTrue());
+        key = sql<string>`coalesce(cfv::text, 'none')`;
+      } else {
+        key = sql<string>`coalesce(nullif(${sql.ref(`${cf!.table}.custom`)}->>${cf!.key}, ''), 'none')`;
+      }
+      label = key; break;
+    }
   }
   let rq = q.select([key.as('k'), (dim === 'product' || dim === 'customer' ? label : sql`min(${label})`).as('l'), value.as('v'), count.as('c')]).groupBy(sql`1`);
   rq = order === 'time' ? rq.orderBy(sql`1`) : rq.orderBy(sql`3`, 'desc').limit(plan.limit);
   const rows = (await rq.execute()) as { k: string; l: string; v: string; c: string }[];
-  return { total, rows: rows.map((r) => ({ key: r.k, label: labelOf(dim, r.k, r.l), value: n(r.v), ...(dim === 'product' ? { count: n(r.c) } : {}) })) };
+  return { total, rows: rows.map((r) => ({ key: r.k, label: dim === 'custom' ? customLabel(cf!, r.k) : labelOf(dim, r.k, r.l), value: n(r.v), ...(dim === 'product' ? { count: n(r.c) } : {}) })) };
+}
+
+/** Trường tùy chỉnh dùng để chia nhóm, đã kiểm quyền xem */
+interface BreakdownField { table: 'orders' | 'contacts' | 'leads' | 'deals' | 'tickets'; key: string; type: string; label: string }
+const BREAKDOWN_TYPES = ['select', 'multiselect', 'boolean'];
+const ENTITY_TABLE: Record<string, BreakdownField['table']> = { order: 'orders', contact: 'contacts', lead: 'leads', deal: 'deals', ticket: 'tickets' };
+const customLabel = (f: BreakdownField, k: string) => (k === 'none' ? 'Chưa điền' : f.type === 'boolean' ? (k === 'true' ? 'Có' : 'Không') : k);
+
+/** Trường chia nhóm được: dạng lựa chọn hoặc có/không, người xem được phép thấy (trường nhạy cảm, giới hạn vai trò thì không). */
+export async function breakdownFields(tx: Tx, metric: Metric, access: DataAccess | undefined) {
+  const own = METRICS[metric].entity as CustomEntity;
+  const out: { key: string; label: string }[] = [];
+  for (const entity of own === 'contact' ? ['contact'] as const : [own, 'contact'] as const) {
+    for (const d of await listCustomFields(tx, entity)) {
+      if (!BREAKDOWN_TYPES.includes(d.type) || !canViewField(d, access)) continue;
+      out.push({ key: entity === own ? d.key : `contact.${d.key}`, label: entity === own ? d.label : `Khách: ${d.label}` });
+    }
+  }
+  return out;
+}
+
+async function resolveBreakdown(tx: Tx, plan: QueryPlan, access: DataAccess | undefined): Promise<BreakdownField | undefined> {
+  if (plan.groupBy !== 'custom') return undefined;
+  const [entity, key] = plan.field!.startsWith('contact.') ? ['contact', plan.field!.slice(8)] : [METRICS[plan.metric].entity, plan.field!];
+  const d = (await listCustomFields(tx, entity as CustomEntity)).find((x) => x.key === key);
+  if (!d || !BREAKDOWN_TYPES.includes(d.type)) throw invalid('Chỉ chia nhóm theo trường dạng lựa chọn hoặc có/không');
+  if (!canViewField(d, access)) throw invalid(`Không có quyền xem trường "${d.label}"`);
+  return { table: ENTITY_TABLE[entity]!, key, type: d.type, label: d.label };
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -209,7 +252,8 @@ export async function runQueryPlan(tx: Tx, raw: unknown, access: DataAccess | un
   const def = METRICS[plan.metric];
   const snapshot = plan.metric === 'debt';
   const r = snapshot ? null : periodRange(plan, now);
-  const cur = await measure(tx, plan, r, access, true);
+  const cf = await resolveBreakdown(tx, plan, access);
+  const cur = await measure(tx, plan, r, access, true, cf);
   let previous: number | null = null, change: number | null = null;
   if (plan.compare && r) {
     previous = (await measure(tx, { ...plan, groupBy: 'none' }, { start: r.prevStart, end: r.prevEnd }, access, false)).total;
@@ -221,6 +265,7 @@ export async function runQueryPlan(tx: Tx, raw: unknown, access: DataAccess | un
     answer += change === null ? ` (kỳ trước: ${formatValue(unit, previous)})` : `, ${change >= 0 ? 'tăng' : 'giảm'} ${Math.abs(change).toLocaleString('vi-VN')}% so với kỳ trước (${formatValue(unit, previous)})`;
   }
   answer += '.';
+  if (cf) answer += ` Chia theo ${cf.label.toLowerCase()}${cf.type === 'multiselect' ? ' (bản ghi chọn nhiều giá trị được tính vào từng nhóm)' : ''}.`;
   if (cur.rows.length && plan.groupBy !== 'none' && !['day', 'week', 'month'].includes(plan.groupBy)) {
     const top = cur.rows[0]!;
     answer += ` Cao nhất: ${top.label} (${formatValue(unit, top.value)}${top.count !== undefined ? `, ${top.count.toLocaleString('vi-VN')} sản phẩm` : ''}).`;

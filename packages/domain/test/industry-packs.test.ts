@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, migrate, withSystem, withTenant, type Db } from '@crm/db';
 import type { Actor } from '@crm/contracts';
 import {
-  applyIndustryPack, createContact, getContact, getIndustryInfo, industryCatalog, INDUSTRY_PACKS, IndustryPack, listAuditLogs, listContacts, ListQuery, redactAuditValue,
+  applyIndustryPack, createContact, getContact, getIndustryInfo, industryCatalog, INDUSTRY_PACKS, IndustryPack, hiddenCustomKeys, listAuditLogs, listContacts, ListQuery, redactAuditValue,
   searchContacts, signupTenant, toIndustryKey, updateContact, updateTenantSettings, upgradeIndustryPack, WORKFLOW_TEMPLATES,
 } from '../src';
 
@@ -138,7 +138,11 @@ describe.skipIf(!url)('Gói ngành: áp khi tạo cửa hàng (cần TEST_DATABA
     const hiddenLogs = await run((tx) => listAuditLogs(tx, ListQuery.parse({}), { entityId: c.id }));
     expect(JSON.stringify(hiddenLogs.items)).not.toContain('retinol');
     expect(JSON.stringify(hiddenLogs.items)).toContain('Da khô');
-    const shownLogs = await run((tx) => listAuditLogs(tx, ListQuery.parse({}), { entityId: c.id }, { sensitive: true }));
+    const shownLogs = await run((tx) => listAuditLogs(tx, ListQuery.parse({}), { entityId: c.id }, { hideKeys: [] }));
+    const staffKeys = await run((tx) => hiddenCustomKeys(tx, { sensitive: false, role: 'support' }));
+    expect(staffKeys).toContain('di_ung');
+    expect(JSON.stringify((await run((tx) => listAuditLogs(tx, ListQuery.parse({}), { entityId: c.id }, { hideKeys: staffKeys }))).items)).not.toContain('retinol');
+    expect(await run((tx) => hiddenCustomKeys(tx, boss))).not.toContain('di_ung');
     expect(JSON.stringify(shownLogs.items)).toContain('retinol');
   });
 });

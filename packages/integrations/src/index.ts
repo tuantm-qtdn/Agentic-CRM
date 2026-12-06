@@ -5,6 +5,7 @@ export * from './adapters/vietqr';
 export * from './adapters/vnpay';
 export * from './adapters/tingee';
 export * from './secrets';
+export * from './safe-equal';
 export * from './adapters/generic';
 export * from './adapters/messaging';
 export * from './adapters/messaging-more';

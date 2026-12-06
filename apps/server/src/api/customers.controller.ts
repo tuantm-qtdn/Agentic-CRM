@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { hasPermission, type Principal } from '@crm/auth';
 import {
-  countPendingDuplicates, deleteCompany, deleteSegment, DuplicateFilter, getCompany, listCompanies, listDuplicates, listMerges, ListQuery, listSegments,
+  CompanyFilter, countPendingDuplicates, deleteCompany, deleteSegment, DuplicateFilter, getCompany, listCompanies, listDuplicates, listMerges, ListQuery, listSegments,
   mergeContacts, MergeInput, autoMergeDuplicates, saveCompany, SaveCompanyInput, saveSegment, SaveSegmentInput, scanDuplicates, undoMerge, dismissDuplicate, contactInScope, notFound,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
@@ -14,6 +14,7 @@ const uuid = z.string().uuid();
 const CompanyRow = z.object({
   id: uuid, name: z.string(), tax_code: z.string().nullable(), phone: z.string().nullable(), email: z.string().nullable(), address: z.string().nullable(),
   industry: z.string().nullable(), owner_id: uuid.nullable(), owner_name: z.string().nullable(), contact_count: z.number(), created_at: ts, updated_at: ts,
+  custom: z.record(z.string(), z.unknown()),
 });
 const SegmentRow = z.object({ id: uuid, name: z.string(), filter: z.record(z.string(), z.unknown()), shared: z.boolean(), created_by: uuid, created_by_name: z.string().nullable(), created_at: ts, updated_at: ts });
 const DuplicateRow = z.object({ id: uuid, reason: z.enum(['phone', 'email', 'name']), score: z.string(), status: z.string(), created_at: ts, a: z.record(z.string(), z.unknown()), b: z.record(z.string(), z.unknown()) });
@@ -24,9 +25,9 @@ const MergeRow = z.object({ id: uuid, kept_id: uuid, merged_id: uuid, merged_nam
 export class CustomersController extends TenantController {
   // ---- Công ty ----
   @Get('companies') @RequirePermission('contact:read')
-  @ApiDoc({ summary: 'Danh sách công ty (tìm theo tên, mã số thuế; sắp xếp: name, created_at)', query: ListQuery, response: PageOf(CompanyRow) })
+  @ApiDoc({ summary: 'Danh sách công ty (tìm theo tên, mã số thuế; sắp xếp: name, created_at; cf: lọc trường tùy chỉnh dạng JSON)', query: listQueryWith(CompanyFilter.shape), response: PageOf(CompanyRow) })
   companies(@Auth() p: Principal, @Query() query: Record<string, string>) {
-    return this.tx(p, (tx) => listCompanies(tx, ListQuery.parse(query)));
+    return this.tx(p, (tx) => listCompanies(tx, ListQuery.parse(query), CompanyFilter.parse(query), accessOf(p)));
   }
 
   @Get('companies/:id') @RequirePermission('contact:read')
@@ -38,13 +39,13 @@ export class CustomersController extends TenantController {
   @Post('companies') @RequirePermission('contact:write')
   @ApiDoc({ summary: 'Tạo công ty', body: SaveCompanyInput })
   createCompany(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => saveCompany(tx, p.tenantId, null, SaveCompanyInput.parse(body), actorOf(p), { branchId: p.branchId }));
+    return this.tx(p, (tx) => saveCompany(tx, p.tenantId, null, SaveCompanyInput.parse(body), actorOf(p), { branchId: p.branchId, access: accessOf(p) }));
   }
 
   @Patch('companies/:id') @RequirePermission('contact:write')
   @ApiDoc({ summary: 'Sửa công ty', body: SaveCompanyInput })
   updateCompany(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
-    return this.tx(p, (tx) => saveCompany(tx, p.tenantId, id, SaveCompanyInput.parse(body), actorOf(p)));
+    return this.tx(p, (tx) => saveCompany(tx, p.tenantId, id, SaveCompanyInput.parse(body), actorOf(p), { access: accessOf(p) }));
   }
 
   @Delete('companies/:id') @RequirePermission('contact:delete')

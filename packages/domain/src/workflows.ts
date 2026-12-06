@@ -10,7 +10,7 @@ import { paginate, type ListQuery, type Page } from './list';
 import { SYSTEM_ROLES } from '@crm/auth';
 import { getRole } from './access';
 import { canContact } from './consent';
-import { cancelRun, CONDITION_FIELDS, evaluateCondition, loadFacts, render, startWorkflowRun, TEMPLATE_VARS, triggerConfigOf, type StartResult } from './workflow-engine';
+import { cancelRun, CONDITION_FIELDS, customWorkflowFields, evaluateCondition, loadFacts, render, startWorkflowRun, TEMPLATE_VARS, triggerConfigOf, type StartResult } from './workflow-engine';
 import {
   blankDefinition, ConditionConfig, NODE_CATALOG, nextNodes, OUTPUT_LABEL, SUBJECT_OF, TRIGGER_KINDS, TRIGGER_LABEL, validateDefinition, WorkflowDefinition, type DefIssue, type TriggerKind,
 } from './workflow-def';
@@ -375,11 +375,13 @@ export async function markNotificationsRead(tx: Tx, userId: string, ids?: string
 }
 
 /** Danh mục cho trình dựng: trigger, loại bước, trường điều kiện, biến chèn, mẫu. */
-export function workflowCatalog() {
+export async function workflowCatalog(tx?: Tx) {
+  // Trường tùy chỉnh của cửa hàng: thêm vào biến chèn và trường điều kiện (A4)
+  const custom = tx ? await customWorkflowFields(tx) : { variables: [], conditionFields: [] };
   return {
     triggers: TRIGGER_KINDS.map((k) => ({ kind: k, label: TRIGGER_LABEL[k], subject: SUBJECT_OF[k] })),
     nodes: Object.entries(NODE_CATALOG).filter(([k]) => k !== 'trigger').map(([type, n]) => ({ type, label: n.label, group: n.group, risk: n.risk, outputs: n.outputs.map((o) => ({ key: o, label: OUTPUT_LABEL[o] ?? o })) })),
-    conditionFields: CONDITION_FIELDS, variables: TEMPLATE_VARS,
+    conditionFields: [...CONDITION_FIELDS, ...custom.conditionFields], variables: [...TEMPLATE_VARS, ...custom.variables],
     templates: WORKFLOW_TEMPLATES.map((t) => ({ key: t.key, name: t.name, description: t.description, group: t.group, definition: t.definition })),
   };
 }

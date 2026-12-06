@@ -5,7 +5,9 @@ import { z } from 'zod';
 import { audit } from './audit';
 import { createOrder } from './orders';
 import { addTimeline } from './contacts';
+import { assertStageFields, carryCustom, checkCustomFilter, customRedactor, customWhere, CustomFilter, resolveCustom, type CustomEntity, trustedWrite } from './custom-fields';
 import { DomainError, invalid, notFound } from './errors';
+import { json } from './json';
 import { getSalesSettings } from './leads';
 import { checkQuantity, getCommerceSettings } from './products';
 import { contactScope, type DataAccess } from './scope';
@@ -156,9 +158,14 @@ export const CreateDealInput = z.object({
   expectedCloseDate: isoDate.optional(),
   ownerId: uuid.optional(),
   note: z.string().trim().max(2000).optional(),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 
-export async function createDeal(tx: Tx, tenantId: string, input: z.input<typeof CreateDealInput>, actor: Actor, opts: { ownerId?: string | null; leadId?: string | null; branchId?: string | null; note?: string | null } = {}) {
+export async function createDeal(tx: Tx, tenantId: string, input: z.input<typeof CreateDealInput>, actor: Actor, opts: {
+  ownerId?: string | null; leadId?: string | null; branchId?: string | null; note?: string | null; access?: DataAccess;
+  /** Chép trường cùng mã từ lead (A4) */
+  carryFrom?: { entity: CustomEntity; custom: unknown };
+} = {}) {
   const v = CreateDealInput.parse(input);
   const pipeline = await tx.selectFrom('pipelines').select(['id', 'active']).where('id', '=', v.pipelineId).executeTakeFirst();
   if (!pipeline) throw notFound('pipeline');
@@ -169,7 +176,11 @@ export async function createDeal(tx: Tx, tenantId: string, input: z.input<typeof
   if (!contact) throw notFound('khách hàng');
   const ownerId = v.ownerId ?? (opts.ownerId !== undefined ? opts.ownerId : actor.type === 'user' ? actor.id : null);
   const branchId = opts.branchId ?? (ownerId ? (await tx.selectFrom('users').select('branch_id').where('id', '=', ownerId).executeTakeFirst())?.branch_id : null) ?? contact.branch_id ?? null;
+  let custom = await resolveCustom(tx, 'deal', v.custom, {}, { creating: true, checkRequired: !!opts.access && actor.type === 'user' && !opts.carryFrom, access: opts.access, trusted: trustedWrite(actor, opts.access) });
+  if (opts.carryFrom) custom = await carryCustom(tx, opts.carryFrom.entity, 'deal', opts.carryFrom.custom, custom);
+  if (opts.access && actor.type === 'user') await assertStageFields(tx, 'deal', custom, first.id, { pipelineId: v.pipelineId });
   const deal = await tx.insertInto('deals').values({
+    custom: json(custom),
     tenant_id: tenantId, id: newId(), title: v.title, contact_id: v.contactId, pipeline_id: v.pipelineId, stage_id: first.id, amount_vnd: String(v.amountVnd),
     owner_id: ownerId, lost_reason: null, expected_close_date: v.expectedCloseDate ?? null, note: v.note ?? opts.note ?? null, lead_id: opts.leadId ?? null, branch_id: branchId,
   }).returningAll().executeTakeFirstOrThrow();
@@ -187,6 +198,7 @@ export const UpdateDealInput = z.object({
   probability: z.number().int().min(0).max(100).nullish(),
   ownerId: uuid.nullish(),
   note: z.string().trim().max(2000).nullish(),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 export async function updateDeal(tx: Tx, tenantId: string, id: string, input: z.infer<typeof UpdateDealInput>, actor: Actor, access?: DataAccess) {
   const d = await scopedDeal(tx, id, access, true);
@@ -200,6 +212,12 @@ export async function updateDeal(tx: Tx, tenantId: string, id: string, input: z.
   if (input.expectedCloseDate !== undefined) set.expected_close_date = input.expectedCloseDate;
   if (input.probability !== undefined) set.probability = input.probability;
   if (input.note !== undefined) set.note = input.note || null;
+  if (input.custom !== undefined) {
+    const custom = await resolveCustom(tx, 'deal', input.custom, (d.custom ?? {}) as Record<string, unknown>, { access, recordId: id, trusted: trustedWrite(actor, access) });
+    // Đang ở giai đoạn cần trường thì không cho xoá trống trường đó
+    if (d.status === 'open') await assertStageFields(tx, 'deal', custom, d.stage_id, { pipelineId: d.pipeline_id });
+    set.custom = json(custom);
+  }
   if (input.ownerId !== undefined && input.ownerId !== d.owner_id) {
     if (input.ownerId) {
       const u = await tx.selectFrom('users').select(['id', 'branch_id']).where('id', '=', input.ownerId).where('status', 'not in', ['locked', 'left', 'expired']).executeTakeFirst();
@@ -273,6 +291,7 @@ export async function moveDealStage(tx: Tx, tenantId: string, dealId: string, st
   const stage = await tx.selectFrom('pipeline_stages').selectAll().where('id', '=', input.stageId).where('pipeline_id', '=', d.pipeline_id).executeTakeFirst();
   if (!stage) throw invalid('Giai đoạn không thuộc pipeline của cơ hội');
   if (stage.id === d.stage_id) return getDeal(tx, dealId, opts.access);
+  if (actor.type !== 'system') await assertStageFields(tx, 'deal', d.custom, stage.id, { pipelineId: d.pipeline_id });
   const now = new Date();
   const set: Record<string, unknown> = { stage_id: stage.id, stage_changed_at: now, updated_at: now };
   let reasonLabel: string | null = null;
@@ -342,7 +361,7 @@ export async function orderFromDeal(tx: Tx, tenantId: string, dealId: string, ac
   if (!items.length) throw invalid('Cơ hội chưa có sản phẩm; thêm sản phẩm hoặc tạo đơn ở màn Đơn hàng');
   // Chiết khấu đã được duyệt theo hạn mức khi sửa cơ hội nên không kiểm lại ở đây
   const order = await createOrder(tx, tenantId, { contactId: d.contact_id, items: items.map((i) => ({ productId: i.product_id, quantity: i.quantity, discountPct: Number(i.discount_pct) })) }, actor,
-    { branchId: opts.branchId ?? d.branch_id, source: 'deal', dealId, unlimitedDiscount: true, access: opts.access });
+    { branchId: opts.branchId ?? d.branch_id, source: 'deal', dealId, unlimitedDiscount: true, access: opts.access, carryFrom: { entity: 'deal', custom: d.custom } });
   await tx.updateTable('deals').set({ order_id: order.id, updated_at: new Date() }).where('id', '=', dealId).execute();
   await audit(tx, tenantId, actor, 'deal.order', 'deals', dealId, null, { orderId: order.id, code: order.code });
   return { deal: await getDeal(tx, dealId, opts.access), order };
@@ -370,7 +389,7 @@ export async function getDeal(tx: Tx, id: string, access?: DataAccess) {
   const probability = d.probability ?? stage?.probability ?? 0;
   const s = await getSalesSettings(tx);
   return {
-    ...d, contact, owner: owner ?? null, pipeline, stage: stage ? { id: stage.id, name: stage.name, kind: kindOf(stage) } : null,
+    ...(await customRedactor(tx, 'deal', access))(d), contact, owner: owner ?? null, pipeline, stage: stage ? { id: stage.id, name: stage.name, kind: kindOf(stage) } : null,
     stages: stages.map((x) => ({ id: x.id, name: x.name, probability: x.probability, kind: kindOf(x) })),
     effective_probability: probability, weighted_vnd: Math.round(Number(d.amount_vnd) * probability / 100),
     items: items.map((i) => ({ ...i, line_total_vnd: Math.round(Number(i.unit_price_vnd) * i.quantity * (1 - Number(i.discount_pct) / 100)) })),
@@ -386,6 +405,8 @@ export const BoardFilter = z.object({
   closeFrom: isoDate.optional(),
   closeTo: isoDate.optional(),
   q: z.string().trim().max(100).optional(),
+  /** Lọc theo trường tùy chỉnh (JSON) */
+  cf: CustomFilter,
 });
 
 /** Kanban (LP-09): cột theo giai đoạn, tổng tiền và tổng có trọng số; thẻ nằm yên quá hạn được đánh dấu. */
@@ -395,7 +416,7 @@ export async function pipelineBoard(tx: Tx, pipelineId: string, f: z.infer<typeo
   const stages = await tx.selectFrom('pipeline_stages').selectAll().where('pipeline_id', '=', pipelineId).orderBy('position').execute();
   let q = tx.selectFrom('deals').innerJoin('contacts', 'contacts.id', 'deals.contact_id').leftJoin('users as o', 'o.id', 'deals.owner_id')
     .select(['deals.id', 'deals.title', 'deals.amount_vnd', 'deals.stage_id', 'deals.status', 'deals.probability', 'deals.expected_close_date', 'deals.stage_changed_at', 'deals.closed_at',
-      'deals.owner_id', 'o.full_name as owner_name', 'deals.contact_id', 'contacts.full_name as contact_name', 'deals.updated_at'])
+      'deals.owner_id', 'o.full_name as owner_name', 'deals.contact_id', 'contacts.full_name as contact_name', 'deals.updated_at', 'deals.custom'])
     .where('deals.pipeline_id', '=', pipelineId).where(dealScope(access))
     .where((eb) => eb.or([eb('deals.status', '=', 'open'), eb('deals.closed_at', '>', sql<Date>`now() - make_interval(days => ${CLOSED_VISIBLE_DAYS})`)]));
   if (f.owner === 'none') q = q.where('deals.owner_id', 'is', null);
@@ -405,7 +426,9 @@ export async function pipelineBoard(tx: Tx, pipelineId: string, f: z.infer<typeo
   if (f.closeFrom) q = q.where('deals.expected_close_date', '>=', f.closeFrom);
   if (f.closeTo) q = q.where('deals.expected_close_date', '<=', f.closeTo);
   if (f.q) q = q.where((eb) => eb.or([eb('deals.title', 'ilike', `%${f.q}%`), eb('contacts.full_name', 'ilike', `%${f.q}%`)]));
-  const deals = await q.orderBy('deals.stage_changed_at', 'desc').limit(2000).execute();
+  if (f.cf) q = q.where(customWhere('deals', await checkCustomFilter(tx, 'deal', f.cf, access)));
+  const redact = await customRedactor(tx, 'deal', access);
+  const deals = (await q.orderBy('deals.stage_changed_at', 'desc').limit(2000).execute()).map(redact);
   const now = Date.now();
   let total = 0, weighted = 0, open = 0;
   const cols = stages.map((s) => {

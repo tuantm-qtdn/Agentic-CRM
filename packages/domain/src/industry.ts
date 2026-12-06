@@ -72,10 +72,24 @@ export async function applyIndustryPack(tx: Tx, tenantId: string, actor: Actor):
 
   // Trường tùy chỉnh (theo entity + key)
   const fields = new Set((await tx.selectFrom('custom_field_defs').select(['entity', 'key']).where('tenant_id', '=', tenantId).execute()).map((f) => `${f.entity}:${f.key}`));
-  const fieldRows = pack.customFields.filter((f) => !fields.has(`${f.entity}:${f.key}`)).map((f, i) => ({
-    tenant_id: tenantId, id: newId(), entity: f.entity, key: f.key, label: f.label, type: f.type, options: json(f.options ?? []),
-    required: f.required ?? false, sensitive: f.sensitive ?? false, position: i,
-  }));
+  // Bắt buộc theo giai đoạn: gói ghi tên giai đoạn của pipeline ngành, ở đây đổi sang id giai đoạn của cửa hàng
+  const stageIds = new Map((await tx.selectFrom('pipeline_stages').innerJoin('pipelines', 'pipelines.id', 'pipeline_stages.pipeline_id')
+    .select(['pipeline_stages.id', 'pipeline_stages.name']).where('pipeline_stages.tenant_id', '=', tenantId).where('pipelines.name', '=', pack.pipeline.name).execute())
+    .map((r) => [lower(r.name), r.id]));
+  const nextPos = new Map<string, number>();
+  for (const r of await tx.selectFrom('custom_field_defs').select(['entity', (eb) => eb.fn.max('position').as('p')]).where('tenant_id', '=', tenantId).groupBy('entity').execute()) nextPos.set(r.entity, Number(r.p) + 1);
+  const fieldRows = pack.customFields.filter((f) => !fields.has(`${f.entity}:${f.key}`)).map((f) => {
+    const position = nextPos.get(f.entity) ?? 0;
+    nextPos.set(f.entity, position + 1);
+    const requiredAt = (f.requiredAt ?? []).map((st) => (f.entity === 'deal' ? stageIds.get(lower(st)) : st)).filter((x): x is string => !!x);
+    return {
+      tenant_id: tenantId, id: newId(), entity: f.entity, key: f.key, label: f.label, type: f.type, options: json(f.options ?? []),
+      required: f.required ?? false, sensitive: f.sensitive ?? false, position, source: 'pack',
+      group_name: f.group ?? null, help_text: f.help ?? null, min_value: f.min ?? null, max_value: f.max ?? null, max_length: f.maxLength ?? null,
+      required_at: json(requiredAt), view_roles: f.viewRoles ?? [], edit_roles: f.editRoles ?? [], ref_entity: f.refEntity ?? null, formula: f.formula ?? null,
+      default_value: f.defaultValue === undefined ? null : json(f.defaultValue),
+    };
+  });
   if (fieldRows.length) await tx.insertInto('custom_field_defs').values(fieldRows).execute();
   added.customFields = fieldRows.length;
 

@@ -58,6 +58,8 @@ export interface ContactsTable extends TenantScoped {
 export interface ContactIdentitiesTable extends TenantScoped { contact_id: string; kind: string; value: string; created_at: Generated<Date> }
 export interface TimelineEventsTable extends TenantScoped { contact_id: string; kind: string; ref_id: string | null; summary: string; actor_type: Generated<string>; actor_id: string | null; occurred_at: Generated<Date> }
 export interface LeadsTable extends TenantScoped {
+  /** Trường tùy chỉnh (migration 042) */
+  custom: Generated<Json>;
   contact_id: string; source: string; status: Generated<string>; score: number | null; score_reason: string | null; owner_id: string | null; created_at: Generated<Date>;
   need: Generated<string | null>; estimated_value_vnd: Generated<string | null>; branch_id: Generated<string | null>; score_breakdown: Generated<Json>; ai_score_delta: Generated<number>; ai_score_reason: Generated<string | null>; ai_scored_at: TsOpt;
   inquiry_count: Generated<number>; last_inquiry_at: Generated<Date>; assigned_at: TsOpt; assignment_rule_id: Generated<string | null>;
@@ -73,6 +75,8 @@ export interface LeadAssignmentRulesTable extends TenantScoped {
 export interface PipelinesTable extends TenantScoped { name: string; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
 export interface PipelineStagesTable extends TenantScoped { pipeline_id: string; name: string; position: number; is_won: Generated<boolean>; is_lost: Generated<boolean>; probability: Generated<number>; rot_days: Generated<number | null> }
 export interface DealsTable extends TenantScoped {
+  /** Trường tùy chỉnh (migration 042) */
+  custom: Generated<Json>;
   title: string; contact_id: string; pipeline_id: string; stage_id: string; amount_vnd: Generated<string>; owner_id: string | null; lost_reason: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
   status: Generated<'open' | 'won' | 'lost'>; expected_close_date: Generated<string | null>; probability: Generated<number | null>; lost_reason_id: Generated<string | null>; lost_note: Generated<string | null>;
   note: Generated<string | null>; lead_id: Generated<string | null>; branch_id: Generated<string | null>; order_id: Generated<string | null>; closed_at: TsOpt; stage_changed_at: Generated<Date>;
@@ -80,6 +84,8 @@ export interface DealsTable extends TenantScoped {
 export interface DealItemsTable extends TenantScoped { deal_id: string; product_id: string; quantity: number; unit_price_vnd: string | number; discount_pct: Generated<string | number>; created_at: Generated<Date> }
 export interface DealStageHistoryTable extends TenantScoped { deal_id: string; pipeline_id: string; from_stage_id: string | null; to_stage_id: string; seconds_in_from: number | string | null; actor_type: string; actor_id: string | null; changed_at: Generated<Date> }
 export interface ProductsTable extends TenantScoped {
+  /** Trường tùy chỉnh (migration 042) */
+  custom: Generated<Json>;
   sku: string; name: string; price_vnd: string | number; stock: Generated<number>; active: Generated<boolean>;
   category_id?: string | null; unit: Generated<string>; cost_vnd?: string | number | null; vat_rate: Generated<number>; image_url?: string | null; description?: string | null;
   track_stock: Generated<boolean>; created_at: Generated<Date>; updated_at: Generated<Date>; name_plain: Generated<string>;
@@ -92,6 +98,8 @@ export interface StockMovementsTable extends TenantScoped {
   actor_type: Generated<string>; actor_id?: string | null; created_at: Generated<Date>;
 }
 export interface OrdersTable extends TenantScoped {
+  /** Trường tùy chỉnh (migration 042) */
+  custom: Generated<Json>;
   code: string; contact_id: string; branch_id?: string | null; status: Generated<string>; total_vnd: Generated<string | number>; created_by_type: Generated<string>; created_at: Generated<Date>;
   payment_status: Generated<string>; paid_vnd: Generated<string | number>; subtotal_vnd: Generated<string | number>; discount_vnd: Generated<string | number>;
   shipping_fee_vnd: Generated<string | number>; vat_vnd: Generated<string | number>; prices_include_vat: Generated<boolean>;
@@ -127,6 +135,8 @@ export interface BankTransactionsTable extends TenantScoped {
   raw: Generated<Json>; created_at: Generated<Date>;
 }
 export interface TasksTable extends TenantScoped {
+  /** Trường tùy chỉnh (migration 042) */
+  custom: Generated<Json>;
   title: string; contact_id: string | null; assignee_id: string | null; due_at: Ts | null; status: Generated<string>; created_by_type: Generated<string>; created_at: Generated<Date>;
   kind?: string | null; ref_type?: string | null; ref_id?: string | null;
   type_id?: string | null; description?: string | null; priority?: Generated<string>; team_id?: string | null; branch_id?: string | null; source?: Generated<string>;
@@ -141,6 +151,8 @@ export interface TaskRecurrencesTable extends TenantScoped {
   rule: string; every_n: Generated<number>; template: Json; ends_at: TsOpt; active: Generated<boolean>; occurrences: Generated<number>; created_by: string | null; created_at: Generated<Date>;
 }
 export interface AppointmentsTable extends TenantScoped {
+  /** Trường tùy chỉnh (migration 042) */
+  custom: Generated<Json>;
   type_id: string | null; contact_id: string; staff_id: string | null; branch_id: string | null; title: string; starts_at: Ts; ends_at: Ts; status: Generated<string>;
   note: string | null; source: Generated<string>; ref_type: string | null; ref_id: string | null; outcome: string | null; cancel_reason: string | null;
   checked_in_at: TsOpt; completed_at: TsOpt; staff_reminded_at: TsOpt; customer_reminders: Generated<Json>; created_by: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
@@ -190,6 +202,8 @@ export interface SurveyResponsesTable extends TenantScoped {
 }
 /** M11 Ticket CSKH (migration 034) */
 export interface TicketsTable extends TenantScoped {
+  /** Trường tùy chỉnh (migration 042) */
+  custom: Generated<Json>;
   code: string; subject: string; description?: string | null; kind: Generated<string>; category?: string | null; priority: Generated<string>; status: Generated<string>;
   channel: Generated<string>; contact_id: string; order_id?: string | null; conversation_id?: string | null; assignee_id?: string | null; team_id?: string | null;
   first_response_due?: TsOpt; resolve_due?: TsOpt; first_responded_at?: TsOpt; resolved_at?: TsOpt; closed_at?: TsOpt; sla_breached: Generated<string[]>;
@@ -275,6 +289,11 @@ export interface DataAccessLogsTable extends TenantScoped { user_id: string; con
 export interface CustomFieldDefsTable extends TenantScoped {
   entity: string; key: string; label: string; type: string; options: Generated<Json>;
   required: Generated<boolean>; position: Generated<number>; updated_at: Generated<Date>; sensitive: Generated<boolean>;
+  /** BĐS 1 (migration 042) */
+  group_name: Generated<string | null>; help_text: Generated<string | null>; default_value: Generated<Json | null>;
+  min_value: Generated<string | number | null>; max_value: Generated<string | number | null>; max_length: Generated<number | null>;
+  required_at: Generated<Json>; view_roles: Generated<string[]>; edit_roles: Generated<string[]>; hidden: Generated<boolean>;
+  ref_entity: Generated<string | null>; formula: Generated<string | null>; source: Generated<string>;
 }
 export interface AttachmentsTable extends TenantScoped {
   entity: string; entity_id: string; file_name: string; content_type: string; size_bytes: number | string; sha256: string;

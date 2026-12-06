@@ -1,10 +1,10 @@
-import { Body, Controller, Get, HttpCode, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
 import { dataQaPrompt, decide } from '@crm/agent-core';
 import type { Principal } from '@crm/auth';
 import type { AutonomyLevel } from '@crm/contracts';
 import type { Db } from '@crm/db';
 import {
-  assertAgentBudget, detectInsights, DIMENSION_LABEL, finishRun, METRICS, parsePlanJson, parseQuestion, PERIODS, QueryPlan, queryCatalogText, runQueryPlan,
+  assertAgentBudget, breakdownFields, detectInsights, DIMENSION_LABEL, finishRun, METRICS, parsePlanJson, parseQuestion, PERIODS, QueryPlan, queryCatalogText, runQueryPlan,
   SAMPLE_QUESTIONS, startRun, vnNowText, type QueryPlan as Plan,
 } from '@crm/domain';
 import type { ChatGateway } from '@crm/llm';
@@ -14,6 +14,7 @@ import { TenantController } from './base.js';
 import { LLM } from '../tokens.js';
 
 export const ANALYTICS_AGENT_KEY = 'analytics';
+const FieldsQuery = z.object({ metric: z.enum(Object.keys(METRICS) as [keyof typeof METRICS, ...(keyof typeof METRICS)[]]) });
 const AskBody = z.object({ question: z.string().trim().min(3, 'Nhập câu hỏi').max(500) });
 
 /**
@@ -31,6 +32,13 @@ export class AnalyticsController extends TenantController {
       metrics: Object.entries(METRICS).map(([key, m]) => ({ key, label: m.label, unit: m.unit, dims: m.dims })),
       dimensions: DIMENSION_LABEL, periods: PERIODS, samples: SAMPLE_QUESTIONS,
     };
+  }
+
+  @Get('analytics/fields') @RequirePermission('report:read')
+  @ApiDoc({ summary: 'Trường tùy chỉnh dạng lựa chọn, có/không dùng để chia nhóm một chỉ số (theo quyền xem của người hỏi)', query: FieldsQuery })
+  fields(@Auth() p: Principal, @Query() q: unknown) {
+    const { metric } = FieldsQuery.parse(q);
+    return this.tx(p, (tx) => breakdownFields(tx, metric, accessOf(p)));
   }
 
   @Post('analytics/query') @RequirePermission('report:read') @HttpCode(200)

@@ -7,7 +7,7 @@ import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
 import { invalid, notFound } from './errors';
 import { audit, auditable } from './audit';
-import { redactCustom, resolveCustom, sensitiveKeys } from './custom-fields';
+import { customRedactor, listCustomFields, canViewField, resolveCustom, trustedWrite } from './custom-fields';
 import { normalizeVnPhone, removeVietnameseTones } from './phone';
 import { getSegment, SegmentFilter, segmentWhere } from './segments';
 
@@ -34,7 +34,7 @@ export type CreateContactInput = z.infer<typeof CreateContactInput>;
 export const phoneTakenMessage = (ownerName: string | null) =>
   `Khách có SĐT này đã có trong cửa hàng${ownerName ? `, đang do ${ownerName} phụ trách` : ', chưa ai phụ trách'}. Nhờ ${ownerName ?? 'quản lý'} hoặc quản lý chuyển khách cho bạn thay vì tạo hồ sơ mới.`;
 
-export async function createContact(tx: Tx, tenantId: string, input: CreateContactInput, actor: Actor, opts: { branchId?: string | null; skipRequired?: boolean; access?: DataAccess } = {}) {
+export async function createContact(tx: Tx, tenantId: string, input: CreateContactInput, actor: Actor, opts: { branchId?: string | null; skipRequired?: boolean; access?: DataAccess; trustedCustom?: boolean } = {}) {
   const id = newId();
   const phone = normalizeVnPhone(input.phone);
   // Người chỉ thấy khách của mình: không tạo trùng khách của người khác
@@ -42,7 +42,9 @@ export async function createContact(tx: Tx, tenantId: string, input: CreateConta
     const taken = await phoneOwnedElsewhere(tx, phone, opts.access);
     if (taken) throw invalid(phoneTakenMessage(taken.ownerName));
   }
-  const custom = await resolveCustom(tx, 'contact', input.custom, {}, { checkRequired: actor.type === 'user' && !opts.skipRequired });
+  const custom = await resolveCustom(tx, 'contact', input.custom, {}, {
+    checkRequired: actor.type === 'user' && !opts.skipRequired, creating: true, access: opts.access, trusted: opts.trustedCustom || trustedWrite(actor, opts.access),
+  });
   if (input.companyId) await assertCompany(tx, input.companyId);
   const row = await tx.insertInto('contacts').values({
     tenant_id: tenantId, id, full_name: input.fullName, phone, email: input.email?.toLowerCase() ?? null,
@@ -126,9 +128,9 @@ export async function getContact(tx: Tx, id: string, access?: DataAccess) {
   const company = c.company_id ? await tx.selectFrom('companies').select(['id', 'name', 'tax_code']).where('id', '=', c.company_id).executeTakeFirst() ?? null : null;
   const owner = c.owner_id ? await tx.selectFrom('users').select(['id', 'full_name']).where('id', '=', c.owner_id).executeTakeFirst() ?? null : null;
   // Trường nhạy cảm: ẩn khi không có quyền; có quyền thì trả danh sách trường đang hiện để ghi nhật ký truy cập
-  const keys = await sensitiveKeys(tx);
-  const shown = access?.sensitive ? keys.filter((k) => (c.custom as Record<string, unknown> | null)?.[k] !== undefined) : [];
-  const safe = access?.sensitive ? c : redactCustom(c, keys);
+  const defs = await listCustomFields(tx, 'contact', { includeHidden: true });
+  const shown = defs.filter((d) => d.sensitive && canViewField(d, access) && (c.custom as Record<string, unknown> | null)?.[d.key] !== undefined).map((d) => d.key);
+  const safe = (await customRedactor(tx, 'contact', access))(c);
   return { ...safe, identities, timeline, company, owner, stats: await contactStats(tx, id), consents: await consentStatus(tx, id), sensitive_shown: shown };
 }
 
@@ -152,9 +154,8 @@ export async function searchContacts(tx: Tx, q: { query?: string; limit?: number
   if (q.query) qb = qb.where(contactSearch(q.query));
   if (q.cursor) qb = qb.where('id', '<', q.cursor);
   const rows = await qb.orderBy('id', 'desc').limit(Math.min(q.limit ?? 50, 200)).execute();
-  if (access?.sensitive) return rows;
-  const keys = await sensitiveKeys(tx);
-  return rows.map((r) => redactCustom(r, keys));
+  const redact = await customRedactor(tx, 'contact', access);
+  return rows.map(redact);
 }
 
 export const ContactFilter = SegmentFilter.extend({
@@ -181,8 +182,8 @@ export async function listContacts(tx: Tx, query: ListQuery, filter: z.infer<typ
   // Đánh dấu khách mẫu (S01) để danh sách hiện nhãn "Mẫu"
   const ids = page.items.map((r) => r.id as string);
   const sample = new Set(ids.length ? (await tx.selectFrom('sample_records').select('record_id').where('table_name', '=', 'contacts').where('record_id', 'in', ids).execute()).map((r) => r.record_id) : []);
-  const keys = access?.sensitive ? [] : await sensitiveKeys(tx);
-  return { ...page, items: page.items.map((r) => ({ ...redactCustom(r, keys), is_sample: sample.has(r.id as string) })) };
+  const redact = await customRedactor(tx, 'contact', access);
+  return { ...page, items: page.items.map((r) => ({ ...redact(r), is_sample: sample.has(r.id as string) })) };
 }
 
 export const UpdateContactInput = z.object({
@@ -214,10 +215,8 @@ export async function updateContact(tx: Tx, tenantId: string, id: string, input:
     set.owner_id = input.ownerId ?? null;
   }
   if (input.custom !== undefined) {
-    // Không có quyền xem trường nhạy cảm thì cũng không sửa được: bỏ các khóa đó khỏi đầu vào, giữ giá trị cũ
-    const incoming = { ...input.custom };
-    if (!access?.sensitive) for (const k of await sensitiveKeys(tx)) delete incoming[k];
-    set.custom = json(await resolveCustom(tx, 'contact', incoming, (before.custom ?? {}) as Record<string, unknown>));
+    // Không được xem trường (nhạy cảm, giới hạn vai trò) thì cũng không sửa được: bỏ khóa đó, giữ giá trị cũ
+    set.custom = json(await resolveCustom(tx, 'contact', input.custom, (before.custom ?? {}) as Record<string, unknown>, { access, recordId: id, trusted: trustedWrite(actor, access) }));
   }
   if (input.address !== undefined) set.address = input.address || null;
   if (input.birthday !== undefined) set.birthday = input.birthday ?? null;
@@ -235,8 +234,7 @@ export async function updateContact(tx: Tx, tenantId: string, id: string, input:
   // Nhãn mới gắn thêm: trigger "Khách được gắn nhãn" của workflow (M18)
   const addedTags = (after.tags ?? []).filter((t) => !(before.tags ?? []).includes(t));
   await enqueue(tx, Topics.ContactChanged, createEvent({ type: Topics.ContactChanged, tenantId, actor, data: { contactId: id, change: 'updated', ...(addedTags.length ? { addedTags } : {}) } }));
-  // Người sửa không có quyền xem trường nhạy cảm: phản hồi không kèm giá trị đó (dữ liệu trong DB giữ nguyên)
-  return access && !access.sensitive ? redactCustom(after, await sensitiveKeys(tx)) : after;
+  return (await customRedactor(tx, 'contact', access))(after);
 }
 
 export async function addTimeline(tx: Tx, tenantId: string, contactId: string, kind: string, summary: string, actor: Actor, refId?: string) {

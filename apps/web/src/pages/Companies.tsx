@@ -8,8 +8,11 @@ import { useCrumbTail } from '../crumb'
 import { dt, num, vnd } from '../format'
 import { DetailPage, FormDrawer, ListPage, useServerList, type ListColumn } from '../templates'
 import { useLoad } from '../useLoad'
+import { useCustomListParts } from '../data/customFields'
+import { CustomFieldsCard } from '../data/customFields'
+import { CreateCustomInputs, customForCreate } from '../data/customFields'
 
-type Company = {
+type Company = { custom?: Record<string, unknown>;
   id: string; name: string; tax_code: string | null; phone: string | null; email: string | null; address: string | null; industry: string | null
   owner_name: string | null; contact_count: number; created_at: string
 }
@@ -32,7 +35,8 @@ const toApi = (v: any) => ({ name: v.name, taxCode: v.taxCode?.trim() || null, p
 /** Công ty (B2B, M2-07): một công ty nhiều người liên hệ. */
 export default function Companies() {
   const { me } = useAuth()
-  const list = useServerList<Company>('/companies')
+  const list = useServerList<Company>('/companies', { filters: ['cf'] })
+  const cfx = useCustomListParts<Company>('company', list)
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
   const columns: ListColumn<Company>[] = [
@@ -46,12 +50,13 @@ export default function Companies() {
   ]
   return (
     <>
-      <ListPage title="Công ty" sub="Khách doanh nghiệp: một công ty có nhiều người liên hệ" gridKey="companies" list={list} columns={columns}
+      <ListPage title="Công ty" sub="Khách doanh nghiệp: một công ty có nhiều người liên hệ" gridKey="companies" list={list} columns={[...columns, ...cfx.columns]} filters={cfx.filter}
         searchPlaceholder="Tìm tên hoặc mã số thuế"
         actions={can(me, 'contact:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Thêm công ty</Button>} />
       <FormDrawer title="Thêm công ty" open={open} onClose={() => setOpen(false)}
-        onSubmit={async (v: any) => { const r = await api.post('/companies', toApi(v)); nav(`/companies/${r.data.id}`) }}>
+        onSubmit={async (v: any) => { const r = await api.post('/companies', { ...toApi(v), custom: customForCreate(v.custom) }); nav(`/companies/${r.data.id}`) }}>
         <CompanyFields />
+        <CreateCustomInputs entity="company" />
       </FormDrawer>
     </>
   )
@@ -87,6 +92,7 @@ export function CompanyDetail() {
             { label: 'Phụ trách', children: data.owner_name ?? '—' },
             { label: 'Ngày tạo', children: dt(data.created_at) },
           ]} />
+          <CustomFieldsCard entity="company" recordId={data.id} values={data.custom} saveUrl={`/companies/${id}`} canWrite={!!(can(me, 'contact:write'))} onSaved={() => { void reload() }} extraBody={{ name: data.name }} />
         </Card>
       </Col>
       <Col xs={24} lg={15}>
