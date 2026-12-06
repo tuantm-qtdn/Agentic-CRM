@@ -142,10 +142,11 @@ export async function aiActive(tx: Tx, accountId: string | null) {
 }
 
 /** Khách đã xem tin: theo danh sách mã tin (Zalo) hoặc mốc thời gian (Messenger). */
-export async function markSeen(tx: Tx, p: { channel: string; externalUserId: string; externalMessageIds: string[]; at: string }) {
+export async function markSeen(tx: Tx, p: { channel: string; externalUserId: string; externalMessageIds: string[]; at: string; channelAccountId?: string }) {
   const ident = await tx.selectFrom('contact_identities').select('contact_id').where('kind', '=', p.channel).where('value', '=', p.externalUserId).executeTakeFirst();
   if (!ident) return 0;
-  const convs = tx.selectFrom('conversations').select('id').where('contact_id', '=', ident.contact_id).where('channel', '=', p.channel);
+  let convs = tx.selectFrom('conversations').select('id').where('contact_id', '=', ident.contact_id).where('channel', '=', p.channel);
+  if (p.channelAccountId) convs = convs.where('channel_account_id', '=', p.channelAccountId);
   let u = tx.updateTable('messages').set({ status: 'seen', seen_at: new Date(p.at) })
     .where('direction', '=', 'out').where('status', '=', 'sent').where('conversation_id', 'in', convs);
   u = p.externalMessageIds.length ? u.where('external_id', 'in', p.externalMessageIds) : u.where('sent_at', '<=', new Date(p.at));

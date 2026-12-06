@@ -8,6 +8,7 @@ export * from './secrets';
 export * from './safe-equal';
 export * from './adapters/generic';
 export * from './adapters/messaging';
+export * from './zalo-platform';
 export * from './adapters/messaging-more';
 export * from './adapters/commerce';
 export * from './adapters/invoice';
@@ -18,6 +19,7 @@ import { VietQrPayment } from './adapters/vietqr';
 import { VnpayPayment } from './adapters/vnpay';
 import { TingeePayment } from './adapters/tingee';
 import { GenericHttpSms, GenericWebhookVoice, SmtpEmail } from './adapters/generic';
+import { ZALO_PLATFORM_ADAPTER } from './zalo-platform';
 import { MessengerMessaging, WebchatMessaging, ZaloOaMessaging } from './adapters/messaging';
 import { InstagramMessaging, TelegramMessaging, WhatsAppMessaging } from './adapters/messaging-more';
 import { MockMarketplace, ShopeeMarketplace, TiktokShopMarketplace } from './adapters/commerce';
@@ -30,6 +32,7 @@ export function createDefaultRegistry(): IntegrationRegistry {
     .register(new MockMessaging('messenger'))
     .register(new WebchatMessaging())
     .register(new ZaloOaMessaging())
+    .register(new ZaloOaMessaging(ZALO_PLATFORM_ADAPTER))
     .register(new MessengerMessaging())
     .register(new MockMessaging('instagram'))
     .register(new MockMessaging('whatsapp'))
