@@ -61,8 +61,9 @@ export async function channelAdapter(tx: Tx, reg: IntegrationRegistry, tenantId:
   if (acc.status === 'disconnected') throw new Error(`Kênh ${acc.name} đã ngắt kết nối`);
   const adapter = reg.get<MessagingProvider>('messaging', acc.adapter);
   const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', acc.adapter).executeTakeFirst();
-  if (!cfg?.enabled) throw new Error('Adapter của tài khoản kênh chưa bật');
-  const base = integrationContext(tenantId, cfg);
+  // Webchat được bật theo widget, không có cấu hình app hoặc token nhà cung cấp.
+  if (adapter.channel !== 'webchat' && !cfg?.enabled) throw new Error('Adapter của tài khoản kênh chưa bật');
+  const base = cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
   let own = acc.secret_enc ? openSecrets(acc.secret_enc, channelSecretAad(tenantId, acc.id)) : {};
   const ctx: AdapterContext = { ...base, secrets: { ...base.secrets, ...own } };
   const exp = acc.token_expires_at ? new Date(acc.token_expires_at).getTime() : null;
