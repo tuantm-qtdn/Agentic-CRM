@@ -12,7 +12,7 @@ import { paginate, type ListQuery, type Page } from './list';
 import { normalizeVnPhone } from './phone';
 import { checkQuantity, defaultBranchId, getCommerceSettings, stockForOrder } from './products';
 import { contactScope, type DataAccess } from './scope';
-import { claimHoldsForOrder } from './unit-holds';
+import { assertSellable, claimHoldsForOrder } from './unit-holds';
 
 // ===================== Tính tiền (L01, L02) =====================
 
@@ -173,6 +173,8 @@ export async function createOrder(tx: Tx, tenantId: string, raw: z.input<typeof 
     orderDiscountVnd: input.discountVnd, shippingFeeVnd: input.shippingFeeVnd, pricesIncludeVat: s.pricesIncludeVat,
     maxDiscountPct: opts.fixedPrices ? null : await discountLimit(tx, opts.unlimitedDiscount), fixedPrices: opts.fixedPrices,
   });
+  // Căn Chưa mở bán, CĐT khoá: chặn ngay lúc tạo đơn, không đợi đến lúc xác nhận
+  await assertSellable(tx, lines.filter((l) => l.trackStock).map((l) => l.productId));
   const id = newId();
   const code = orderCode();
   const branchId = opts.branchId ?? contact.branch_id ?? null;
@@ -230,6 +232,7 @@ export async function updateOrder(tx: Tx, tenantId: string, id: string, raw: unk
       orderDiscountVnd: input.discountVnd ?? Number(o.discount_vnd), shippingFeeVnd: input.shippingFeeVnd ?? Number(o.shipping_fee_vnd), pricesIncludeVat: o.prices_include_vat,
       maxDiscountPct: fixed ? null : await discountLimit(tx, opts.unlimitedDiscount), fixedPrices: fixed, requireActive: !fixed,
     });
+    if (input.items) await assertSellable(tx, lines.filter((l) => l.trackStock).map((l) => l.productId));
     if (input.items || o.status === 'draft') await writePricedLines(tx, tenantId, 'order_items', id, lines);
     Object.assign(set, totalsColumns(totals), { payment_status: paymentStatus(Number(o.paid_vnd), totals.total) });
   }

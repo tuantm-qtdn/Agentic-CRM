@@ -121,14 +121,22 @@ test('sàn BĐS: bảng hàng lưới, xem nhanh căn, nhập bảng hàng từ 
 
   // Đợt 2: giá mới tạo phiên bản giá
   await page.locator('.open-board-import').click();
-  const file2 = await xlsx([['Mã căn', 'Block', 'Tầng', 'Tổng giá'], ['MN-A-0201', 'A', 2, 3_300_000_000], ['MN-B-0201', 'B', 2, 4_900_000_000]]);
+  const file2 = await xlsx([['Mã căn', 'Block', 'Tầng', 'Tổng giá'], ['MN-A-0201', 'A', 2, 3_300_000_000], ['MN-B-0201', 'B', 3, 4_900_000_000]]);
   await im.locator('input[type=file]').setInputFiles({ name: 'dot-2.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: file2 });
   await im.getByPlaceholder(/Tên đợt giá/).fill('Mở bán đợt 2');
   await im.getByRole('button', { name: 'Kiểm tra' }).click();
   await expect(im.locator('.board-import-rows')).toContainText('3.200.000.000 ₫ → 3.300.000.000 ₫');
+  // Đổi tầng của căn đã có hiện ở xem trước
+  await expect(im.locator('.board-import-rows .ant-table-row', { hasText: 'MN-B-0201' }).locator('.import-change')).toHaveText('Tầng 2 → 3');
   await im.locator('.board-import-commit').click();
   await expect(im).toContainText('Đã tạo phiên bản giá "Mở bán đợt 2"');
   await im.locator('.ant-modal-footer').getByRole('button', { name: 'Đóng' }).click();
   await page.getByRole('tab', { name: 'Phiên bản giá' }).click();
   await expect(page.locator('.price-versions')).toContainText('Mở bán đợt 2');
+
+  // Gắn căn có sẵn: mở được từ tab block, danh sách căn chưa thuộc dự án
+  await page.getByRole('tab', { name: /Block/ }).click();
+  await page.locator('.assign-units').click();
+  await expect(page.locator('.ant-modal', { hasText: 'Gắn căn có sẵn' })).toContainText('Lấy tầng từ mã căn');
+  await page.locator('.ant-modal', { hasText: 'Gắn căn có sẵn' }).getByRole('button', { name: 'Hủy' }).click();
 });

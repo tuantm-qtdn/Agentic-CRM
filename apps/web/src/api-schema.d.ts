@@ -4741,7 +4741,7 @@ export interface paths {
         put?: never;
         /**
          * Đặt trạng thái căn bằng tay (null: về tự động). Người đang giữ chỗ chỉ đặt được trạng thái giữ chỗ như Booking
-         * @description Quyền cần có: `order:write`
+         * @description Quyền cần có: `unit:hold`
          */
         post: operations["reProjects_unitStatus"];
         delete?: never;
@@ -5205,6 +5205,26 @@ export interface paths {
         patch: operations["reProjects_update"];
         trace?: never;
     };
+    "/api/v1/re/projects/{id}/assign-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gắn hàng loạt căn có sẵn vào dự án (tuỳ chọn block, lấy tầng từ mã căn)
+         * @description Quyền cần có: `product:manage`
+         */
+        post: operations["reProjects_assign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/re/projects/{id}/blocks": {
         parameters: {
             query?: never;
@@ -5325,6 +5345,26 @@ export interface paths {
          * @description Quyền cần có: `order:read`
          */
         get: operations["reProjects_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/unassigned-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Căn (hàng theo dõi tồn) chưa thuộc dự án nào
+         * @description Quyền cần có: `product:manage`
+         */
+        get: operations["reProjects_unassigned"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6427,7 +6467,7 @@ export interface paths {
         put?: never;
         /**
          * Giữ chỗ một căn cho khách (mặc định theo cấu hình, ví dụ 48 giờ)
-         * @description Quyền cần có: `order:write`
+         * @description Quyền cần có: `unit:hold`
          */
         post: operations["unitHolds_hold"];
         delete?: never;
@@ -6447,7 +6487,7 @@ export interface paths {
         put?: never;
         /**
          * Gia hạn giữ chỗ (cộng thêm giờ)
-         * @description Quyền cần có: `order:write`
+         * @description Quyền cần có: `unit:hold`
          */
         post: operations["unitHolds_extend"];
         delete?: never;
@@ -6467,7 +6507,7 @@ export interface paths {
         put?: never;
         /**
          * Trả căn trước hạn
-         * @description Quyền cần có: `order:write`
+         * @description Quyền cần có: `unit:hold`
          */
         post: operations["unitHolds_release"];
         delete?: never;
@@ -18093,6 +18133,43 @@ export interface operations {
             };
         };
     };
+    reProjects_assign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    productIds: string[];
+                    blockId?: string | null;
+                    floorFromSku?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     reProjects_addBlock: {
         parameters: {
             query?: never;
@@ -18347,6 +18424,33 @@ export interface operations {
                 id: string;
                 versionId: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reProjects_unassigned: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

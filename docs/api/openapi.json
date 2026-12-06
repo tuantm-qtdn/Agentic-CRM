@@ -19667,8 +19667,8 @@
           "ReProjects"
         ],
         "summary": "Đặt trạng thái căn bằng tay (null: về tự động). Người đang giữ chỗ chỉ đặt được trạng thái giữ chỗ như Booking",
-        "description": "Quyền cần có: `order:write`",
-        "x-permission": "order:write",
+        "description": "Quyền cần có: `unit:hold`",
+        "x-permission": "unit:hold",
         "parameters": [
           {
             "name": "id",
@@ -21936,6 +21936,82 @@
         }
       }
     },
+    "/api/v1/re/projects/{id}/assign-units": {
+      "post": {
+        "operationId": "reProjects_assign",
+        "tags": [
+          "ReProjects"
+        ],
+        "summary": "Gắn hàng loạt căn có sẵn vào dự án (tuỳ chọn block, lấy tầng từ mã căn)",
+        "description": "Quyền cần có: `product:manage`",
+        "x-permission": "product:manage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "productIds": {
+                    "minItems": 1,
+                    "maxItems": 2000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "blockId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "floorFromSku": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "productIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/re/projects/{id}/blocks": {
       "post": {
         "operationId": "reProjects_addBlock",
@@ -22406,6 +22482,32 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/re/unassigned-units": {
+      "get": {
+        "operationId": "reProjects_unassigned",
+        "tags": [
+          "ReProjects"
+        ],
+        "summary": "Căn (hàng theo dõi tồn) chưa thuộc dự án nào",
+        "description": "Quyền cần có: `product:manage`",
+        "x-permission": "product:manage",
         "responses": {
           "200": {
             "description": "Thành công"
@@ -28137,8 +28239,8 @@
           "UnitHolds"
         ],
         "summary": "Giữ chỗ một căn cho khách (mặc định theo cấu hình, ví dụ 48 giờ)",
-        "description": "Quyền cần có: `order:write`",
-        "x-permission": "order:write",
+        "description": "Quyền cần có: `unit:hold`",
+        "x-permission": "unit:hold",
         "requestBody": {
           "required": true,
           "content": {
@@ -28210,8 +28312,8 @@
           "UnitHolds"
         ],
         "summary": "Gia hạn giữ chỗ (cộng thêm giờ)",
-        "description": "Quyền cần có: `order:write`",
-        "x-permission": "order:write",
+        "description": "Quyền cần có: `unit:hold`",
+        "x-permission": "unit:hold",
         "parameters": [
           {
             "name": "id",
@@ -28266,8 +28368,8 @@
           "UnitHolds"
         ],
         "summary": "Trả căn trước hạn",
-        "description": "Quyền cần có: `order:write`",
-        "x-permission": "order:write",
+        "description": "Quyền cần có: `unit:hold`",
+        "x-permission": "unit:hold",
         "parameters": [
           {
             "name": "id",

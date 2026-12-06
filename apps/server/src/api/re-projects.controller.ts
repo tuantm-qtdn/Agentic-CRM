@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { FileInterceptor } from '@nestjs/platform-express';
 import { hasPermission, type Principal } from '@crm/auth';
 import {
-  AdjustPricesInput, adjustPrices, BlockInput, boardImportTemplate, createProject, deleteBlock, deleteProject, getPriceVersion, getProject, importBoard, invalid,
+  AdjustPricesInput, adjustPrices, AssignUnitsInput, assignUnitsToProject, BlockInput, listUnassignedUnits, boardImportTemplate, createProject, deleteBlock, deleteProject, getPriceVersion, getProject, importBoard, invalid,
   listPriceVersions, listProjects, listUnitStatuses, ProjectFilter, ProjectInput, projectBoard, saveBlock, saveUnitStatuses, SetUnitStatusInput, setUnitStatus, ShareUnitInput, shareUnit,
   UnitStatusDef, UpdateProjectInput, updateProject,
 } from '@crm/domain';
@@ -128,10 +128,22 @@ export class ReProjectsController extends TenantController {
     }));
   }
 
-  @Post('products/:id/unit-status') @RequirePermission('order:write') @HttpCode(200)
+  @Post('products/:id/unit-status') @RequirePermission('unit:hold') @HttpCode(200)
   @ApiDoc({ summary: 'Đặt trạng thái căn bằng tay (null: về tự động). Người đang giữ chỗ chỉ đặt được trạng thái giữ chỗ như Booking', body: SetUnitStatusInput })
   unitStatus(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
     return this.tx(p, (tx) => setUnitStatus(tx, p.tenantId, uuid.parse(id), body, actorOf(p), { manage: hasPermission(p, 'product:manage'), access: accessOf(p) }));
+  }
+
+  @Get('re/unassigned-units') @RequirePermission('product:manage')
+  @ApiDoc({ summary: 'Căn (hàng theo dõi tồn) chưa thuộc dự án nào' })
+  unassigned(@Auth() p: Principal) {
+    return this.tx(p, (tx) => listUnassignedUnits(tx));
+  }
+
+  @Post('re/projects/:id/assign-units') @RequirePermission('product:manage') @HttpCode(200)
+  @ApiDoc({ summary: 'Gắn hàng loạt căn có sẵn vào dự án (tuỳ chọn block, lấy tầng từ mã căn)', body: AssignUnitsInput })
+  assign(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
+    return this.tx(p, (tx) => assignUnitsToProject(tx, p.tenantId, uuid.parse(id), body, actorOf(p)));
   }
 
   @Post('re/units/:id/share') @RequirePermission('order:read') @HttpCode(200)

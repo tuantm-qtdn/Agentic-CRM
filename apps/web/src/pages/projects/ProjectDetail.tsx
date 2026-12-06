@@ -65,6 +65,7 @@ export default function ProjectDetail() {
 }
 
 function Blocks({ project, manage, onChanged }: { project: Project; manage: boolean; onChanged: () => void }) {
+  const [assigning, setAssigning] = useState(false)
   const [edit, setEdit] = useState<Partial<Block> | null>(null)
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
@@ -79,7 +80,11 @@ function Blocks({ project, manage, onChanged }: { project: Project; manage: bool
     } finally { setBusy(false) }
   }
   return <>
-    {manage && <Button icon={<PlusOutlined />} style={{ marginBottom: 12 }} onClick={() => setEdit({ kind: project.property_type === 'land' ? 'zone' : 'block' })} className="add-block">Thêm block / phân khu</Button>}
+    {manage && <Space style={{ marginBottom: 12 }}>
+      <Button icon={<PlusOutlined />} onClick={() => setEdit({ kind: project.property_type === 'land' ? 'zone' : 'block' })} className="add-block">Thêm block / phân khu</Button>
+      <Button onClick={() => setAssigning(true)} className="assign-units">Gắn căn có sẵn</Button>
+    </Space>}
+    <AssignUnitsModal open={assigning} project={project} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); onChanged() }} />
     <Table<Block> size="small" rowKey="id" pagination={false} dataSource={project.blocks ?? []} locale={{ emptyText: 'Chưa có block. Nhập bảng hàng sẽ tự tạo block theo cột Block.' }}
       columns={[
         { title: 'Tên', dataIndex: 'name' },
@@ -167,5 +172,42 @@ function AdjustModal({ open, project, onClose, onDone }: { open: boolean; projec
       </Space.Compact>
       <Form.Item name="note" label="Ghi chú"><Input maxLength={500} /></Form.Item>
     </Form>
+  </Modal>
+}
+
+type Unassigned = { id: string; sku: string; name: string; floor: string | null; price_vnd: number }
+
+/** L8: cửa hàng cũ lên gói v3, căn cũ chưa thuộc dự án: chọn nhiều căn gắn vào dự án, chọn block, tự lấy tầng từ mã căn. */
+function AssignUnitsModal({ open, project, onClose, onDone }: { open: boolean; project: Project; onClose: () => void; onDone: () => void }) {
+  const list = useLoad<Unassigned[]>(open ? '/re/unassigned-units' : null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [blockId, setBlockId] = useState<string | undefined>()
+  const [floorFromSku, setFloorFromSku] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const r = await call<{ assigned: number; floorsSet: number }>(api.post(`/re/projects/${project.id}/assign-units`, { productIds: selected, blockId: blockId ?? null, floorFromSku }))
+      if (r) { message.success(`Đã gắn ${r.assigned} căn vào dự án${r.floorsSet ? `, điền tầng cho ${r.floorsSet} căn` : ''}`); setSelected([]); onDone() }
+    } finally { setBusy(false) }
+  }
+  return <Modal open={open} title={`Gắn căn có sẵn vào ${project.name}`} width={760} onCancel={onClose} onOk={submit} okText={`Gắn ${selected.length} căn`}
+    okButtonProps={{ disabled: !selected.length }} confirmLoading={busy} cancelText="Hủy" destroyOnHidden>
+    <Alert type="info" showIcon style={{ marginBottom: 12 }} title="Căn theo dõi tồn chưa thuộc dự án nào (thường là căn nhập trước khi có dự án). Căn đã có tầng thì giữ nguyên tầng." />
+    <Space style={{ marginBottom: 12 }} wrap>
+      <Select allowClear placeholder="Block (tuỳ chọn)" style={{ width: 200 }} value={blockId} onChange={setBlockId} className="assign-block"
+        options={(project.blocks ?? []).map((b) => ({ value: b.id, label: b.name }))} />
+      <Select style={{ width: 260 }} value={floorFromSku} onChange={setFloorFromSku}
+        options={[{ value: true, label: 'Lấy tầng từ mã căn (A-1203 → tầng 12)' }, { value: false, label: 'Không điền tầng' }]} />
+    </Space>
+    <Table<Unassigned> size="small" rowKey="id" loading={list.loading} dataSource={list.data ?? []} pagination={{ pageSize: 10, showSizeChanger: false }}
+      rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
+      locale={{ emptyText: 'Không còn căn nào chưa thuộc dự án' }}
+      columns={[
+        { title: 'Mã căn', dataIndex: 'sku', width: 140 },
+        { title: 'Tên', dataIndex: 'name' },
+        { title: 'Tầng', dataIndex: 'floor', width: 70, render: (v) => v ?? '—' },
+        { title: 'Giá', dataIndex: 'price_vnd', width: 150, align: 'right', render: (v) => vnd(v) },
+      ]} />
   </Modal>
 }

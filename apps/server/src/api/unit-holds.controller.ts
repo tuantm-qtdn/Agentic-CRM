@@ -27,19 +27,19 @@ export class UnitHoldsController extends TenantController {
     return Object.fromEntries(m);
   }
 
-  @Post('unit-holds') @RequirePermission('order:write')
+  @Post('unit-holds') @RequirePermission('unit:hold')
   @ApiDoc({ summary: 'Giữ chỗ một căn cho khách (mặc định theo cấu hình, ví dụ 48 giờ)', body: HoldUnitInput })
   hold(@Auth() p: Principal, @Body() body: unknown) {
     return this.tx(p, (tx) => holdUnit(tx, p.tenantId, body as never, actorOf(p), { access: accessOf(p), unlimited: unlimited(p) }));
   }
 
-  @Post('unit-holds/:id/extend') @RequirePermission('order:write') @HttpCode(200)
+  @Post('unit-holds/:id/extend') @RequirePermission('unit:hold') @HttpCode(200)
   @ApiDoc({ summary: 'Gia hạn giữ chỗ (cộng thêm giờ)', body: ExtendHoldInput })
   extend(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
     return this.tx(p, (tx) => extendHold(tx, p.tenantId, uuid.parse(id), body as never, actorOf(p), { access: accessOf(p), unlimited: unlimited(p) }));
   }
 
-  @Post('unit-holds/:id/release') @RequirePermission('order:write') @HttpCode(200)
+  @Post('unit-holds/:id/release') @RequirePermission('unit:hold') @HttpCode(200)
   @ApiDoc({ summary: 'Trả căn trước hạn', body: ReleaseHoldInput })
   release(@Auth() p: Principal, @Param('id') id: string, @Body() body: unknown) {
     return this.tx(p, (tx) => releaseHold(tx, p.tenantId, uuid.parse(id), (body ?? {}) as never, actorOf(p), { access: accessOf(p), unlimited: unlimited(p) }));

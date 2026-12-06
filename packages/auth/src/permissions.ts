@@ -4,7 +4,7 @@ import type { Role } from '@crm/contracts';
 export const Permissions = [
   'contact:read', 'contact:write', 'contact:delete', 'contact:export', 'contact:import', 'contact:merge', 'contact:sensitive', 'segment:manage', 'campaign:manage',
   'lead:read', 'lead:write', 'deal:read', 'deal:write',
-  'order:read', 'order:write', 'product:manage', 'payment:read', 'payment:record', 'payment:refund', 'invoice:view', 'invoice:issue',
+  'order:read', 'order:write', 'unit:hold', 'product:manage', 'payment:read', 'payment:record', 'payment:refund', 'invoice:view', 'invoice:issue',
   'conversation:read', 'conversation:reply', 'conversation:manage',
   'task:read', 'task:write',
   'ticket:read', 'ticket:write', 'ticket:manage',
@@ -20,11 +20,11 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Quản lý: mời/sửa nhân viên vai trò thấp hơn mình (luật ở @crm/domain), không chỉnh cài đặt cửa hàng và vai trò,
   // không xử lý yêu cầu dữ liệu cá nhân của khách (Chủ giao riêng bằng vai trò tùy chỉnh).
   manager: all.filter((p) => p !== 'settings:manage' && p !== 'compliance:manage' && p !== 'privacy:handle'),
-  sales: ['workflow:run', 'contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'deal:write', 'order:read', 'order:write', 'payment:read', 'payment:record', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write', 'agent:approve', 'report:read'],
+  sales: ['workflow:run', 'contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'deal:write', 'order:read', 'order:write', 'unit:hold', 'payment:read', 'payment:record', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write', 'agent:approve', 'report:read'],
   support: ['workflow:run', 'contact:read', 'contact:write', 'order:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write', 'agent:approve'],
   accountant: ['contact:read', 'order:read', 'payment:read', 'payment:record', 'payment:refund', 'invoice:view', 'invoice:issue', 'ticket:read', 'report:read'],
   // Agent AI: thao tác nghiệp vụ, không cấu hình, không xóa, không hoàn tiền.
-  agent: ['contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'order:read', 'order:write', 'payment:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write'],
+  agent: ['contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'order:read', 'order:write', 'unit:hold', 'payment:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write'],
   // Workflow (M18, L01): workflow chạy với quyền của vai trò này, không theo người dựng. Chủ chỉnh được ở màn Vai trò.
   workflow: ['contact:read', 'contact:write', 'lead:read', 'lead:write', 'deal:read', 'deal:write', 'order:read', 'conversation:read', 'conversation:reply', 'task:read', 'task:write', 'ticket:read', 'ticket:write'],
 };
@@ -62,7 +62,7 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'contact:read': 'xem khách hàng', 'contact:write': 'thêm, sửa khách hàng', 'contact:delete': 'xoá khách hàng', 'contact:export': 'xuất Excel khách hàng',
   'contact:import': 'nhập Excel khách hàng', 'contact:merge': 'gộp hồ sơ trùng', 'contact:sensitive': 'xem trường nhạy cảm', 'segment:manage': 'quản lý phân khúc dùng chung',
   'campaign:manage': 'tạo, gửi chiến dịch', 'lead:read': 'xem lead', 'lead:write': 'thêm, sửa lead', 'deal:read': 'xem giao dịch, cơ hội', 'deal:write': 'thêm, sửa giao dịch, cơ hội',
-  'order:read': 'xem đơn hàng', 'order:write': 'tạo, sửa đơn hàng', 'product:manage': 'quản lý sản phẩm, kho, dự án', 'payment:read': 'xem thanh toán, công nợ',
+  'order:read': 'xem đơn hàng', 'order:write': 'tạo, sửa đơn hàng', 'unit:hold': 'giữ chỗ căn', 'product:manage': 'quản lý sản phẩm, kho, dự án', 'payment:read': 'xem thanh toán, công nợ',
   'payment:record': 'ghi nhận thu tiền', 'payment:refund': 'hoàn tiền', 'invoice:view': 'xem hoá đơn điện tử', 'invoice:issue': 'phát hành hoá đơn điện tử',
   'conversation:read': 'xem hội thoại', 'conversation:reply': 'trả lời khách', 'conversation:manage': 'điều phối hộp thư', 'task:read': 'xem công việc', 'task:write': 'thêm, sửa công việc',
   'ticket:read': 'xem ticket', 'ticket:write': 'tạo, xử lý ticket', 'ticket:manage': 'cài đặt SLA, xoá ticket', 'agent:configure': 'cấu hình AI agent', 'agent:approve': 'duyệt hành động AI',

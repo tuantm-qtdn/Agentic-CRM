@@ -9,7 +9,7 @@ type Result = {
   dryRun: boolean; headerRow: number; total: number; created: number; updated: number; errors: number
   columns: { index: number; header: string; target: string | null }[]; targets: { key: string; label: string }[]
   newBlocks: string[]; priceChanges: number; priceKept: number; version: { id: string; name: string } | null
-  rows: { row: number; action: 'create' | 'update' | 'error'; sku?: string; message?: string; price?: { from: number | null; to: number; kept?: string } }[]
+  rows: { row: number; action: 'create' | 'update' | 'error'; sku?: string; message?: string; price?: { from: number | null; to: number; kept?: string }; changes?: string[]; note?: string }[]
 }
 const ACTION: Record<string, [string, string]> = { create: ['Căn mới', 'green'], update: ['Cập nhật', 'blue'], error: ['Lỗi, bỏ qua', 'red'] }
 
@@ -104,7 +104,8 @@ export function BoardImport({ projectId, open, onClose, onDone }: { projectId: s
             { title: 'Mã căn', dataIndex: 'sku', width: 130 },
             { title: 'Kết quả', dataIndex: 'action', width: 120, render: (a) => <Tag color={ACTION[a]?.[1]}>{ACTION[a]?.[0]}</Tag> },
             { title: 'Giá', width: 260, render: (_, r) => r.price ? (r.price.from === null ? vnd(r.price.to) : <>{vnd(r.price.from)} → {vnd(r.price.to)}{r.price.kept && <Tag style={{ marginLeft: 4 }}>{r.price.kept}</Tag>}</>) : '—' },
-            { title: 'Ghi chú', dataIndex: 'message', render: (v) => v && <span style={{ color: '#cf1322' }}>{v}</span> },
+            { title: 'Thay đổi khác', width: 240, render: (_, r) => r.changes?.length ? r.changes.map((c) => <div key={c} className="import-change">{c}</div>) : '' },
+            { title: 'Ghi chú', render: (_, r) => <>{r.message && <span style={{ color: '#cf1322' }}>{r.message}</span>}{r.note && <span style={{ color: '#ad6800' }} className="import-note">{r.note}</span>}</> },
           ]} />
       </>}
     </Modal>
