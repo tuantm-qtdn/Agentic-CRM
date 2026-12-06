@@ -88,6 +88,9 @@ export const DEFAULT_EMAIL_TEMPLATES: z.input<typeof EmailTemplateInput>[] = [
     body: '<p>Chào {name},</p><p>{shop} đã xuất hoá đơn điện tử cho đơn <b>{order_code}</b>:</p><ul><li>Người mua: {buyer}</li><li>Ký hiệu: {series}, số hoá đơn: <b>{invoice_no}</b></li><li>Tổng tiền: <b>{total}</b></li><li>Mã tra cứu: <b>{lookup_code}</b></li></ul><p>Cảm ơn bạn đã mua hàng tại {shop}!</p>' },
   { code: 'thank_you', name: 'Cảm ơn khách hàng', subject: '{shop} cảm ơn bạn', purpose: 'care',
     body: '<p>Chào {name},</p><p>Cảm ơn bạn đã tin chọn {shop}. Nếu cần hỗ trợ, bạn chỉ cần trả lời email này.</p>' },
+  // Mẫu quảng cáo mặc định để chủ cửa hàng thử chiến dịch ngay
+  { code: 'promo', name: 'Ưu đãi cho khách quen (quảng cáo)', subject: '{shop}: ưu đãi riêng cho {name}', purpose: 'marketing',
+    body: '<p>Chào {name},</p><p>{shop} có ưu đãi riêng dành cho bạn trong tuần này. Trả lời email này hoặc ghé cửa hàng để nhận quà nhé!</p>' },
 ];
 
 export async function ensureEmailTemplates(tx: Tx, tenantId: string) {

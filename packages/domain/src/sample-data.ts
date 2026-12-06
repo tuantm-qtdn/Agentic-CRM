@@ -532,11 +532,11 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     if (labelId) await tx.insertInto('conversation_labels').values({ tenant_id: tenantId, conversation_id: id, label_id: labelId }).execute();
   }
 
-  // R4: một nửa khách mẫu có SĐT/email đồng ý nhận tin marketing để chủ cửa hàng chạy thử chiến dịch (chạy thử không gửi tin thật)
+  // R4: một nửa khách mẫu có SĐT/email đồng ý nhận tin marketing và chăm sóc để chủ cửa hàng chạy thử chiến dịch (chạy thử không gửi tin thật)
   const reach = await tx.selectFrom('contacts').select(['id', 'phone', 'email']).where('id', 'in', contactCreated.map((c) => c.id)).orderBy('id').execute();
   const consentRows = reach.filter((_, i) => i % 2 === 0).flatMap((c) => [
     ...(c.phone ? [{ channel: 'sms', id: c.id }] : []), ...(c.email ? [{ channel: 'email', id: c.id }] : []),
-  ]).map((x) => ({ tenant_id: tenantId, id: newId(), contact_id: x.id, channel: x.channel, purpose: 'marketing', granted: true, source: 'sample', evidence: json({ note: 'Dữ liệu mẫu' }), recorded_by: null }));
+  ]).flatMap((x) => ['marketing', 'care'].map((purpose) => ({ ...x, purpose }))).map((x) => ({ tenant_id: tenantId, id: newId(), contact_id: x.id, channel: x.channel, purpose: x.purpose, granted: true, source: 'sample', evidence: json({ note: 'Dữ liệu mẫu' }), recorded_by: null }));
   if (consentRows.length) await tx.insertInto('consents').values(consentRows).execute();
 
   // Ngày tạo khách lùi về quá khứ để báo cáo, phân hạng trông như đang dùng thật
