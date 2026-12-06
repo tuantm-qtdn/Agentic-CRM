@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common
 import type { Principal } from '@crm/auth';
 import {
   ContactFilter, createContact, CreateContactInput, listContacts, ListQuery, updateContact, UpdateContactInput, getContact,
-  contactInScope, notFound, recordConsent, searchContacts, logAccess, RecordConsentInput, consentHistory,
+  contactInScope, normalizeVnPhone, notFound, phoneOwnedElsewhere, phoneTakenMessage, recordConsent, searchContacts, logAccess, RecordConsentInput, consentHistory,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, PageOf, RequirePermission } from '@crm/nest-common';
 import { z } from 'zod';
@@ -49,7 +49,19 @@ export class CrmController extends TenantController {
   @Post('contacts') @RequirePermission('contact:write')
   @ApiDoc({ summary: 'Tạo khách hàng', body: CreateContactInput })
   createContact(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => createContact(tx, p.tenantId, CreateContactInput.parse(body), actorOf(p), { branchId: p.branchId }));
+    return this.tx(p, (tx) => createContact(tx, p.tenantId, CreateContactInput.parse(body), actorOf(p), { branchId: p.branchId, access: accessOf(p) }));
+  }
+
+  @Get('contacts/phone-owner') @RequirePermission('contact:read')
+  @ApiDoc({ summary: 'SĐT đã thuộc khách ngoài phạm vi của mình chưa (chỉ trả tên người phụ trách, không lộ hồ sơ) để tránh tạo trùng',
+    query: z.object({ phone: z.string() }), response: z.object({ taken: z.boolean(), ownerName: z.string().nullable(), message: z.string().nullable() }) })
+  phoneOwner(@Auth() p: Principal, @Query('phone') raw?: string) {
+    const phone = normalizeVnPhone(raw);
+    if (!phone) return { taken: false, ownerName: null, message: null };
+    return this.tx(p, async (tx) => {
+      const t = await phoneOwnedElsewhere(tx, phone, accessOf(p));
+      return t ? { taken: true, ownerName: t.ownerName, message: phoneTakenMessage(t.ownerName) } : { taken: false, ownerName: null, message: null };
+    });
   }
 
   @Get('contacts/:id') @RequirePermission('contact:read')

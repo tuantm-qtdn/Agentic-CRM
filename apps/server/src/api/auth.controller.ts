@@ -75,7 +75,7 @@ export class AuthController {
   @Get('me')
   async me(@Auth() p: Principal) {
     const u = p.kind === 'user' ? await withTenant(this.db, p.tenantId, (tx) => getUserProfile(tx, p.userId)) : undefined;
-    const tenant = await withSystem(this.db, (tx) => tx.selectFrom('tenants').select(['id', 'name', 'slug']).where('id', '=', p.tenantId).executeTakeFirst());
+    const tenant = await withSystem(this.db, (tx) => tx.selectFrom('tenants').select(['id', 'name', 'slug', 'timezone']).where('id', '=', p.tenantId).executeTakeFirst());
     const extra = p.kind === 'user' ? await withTenant(this.db, p.tenantId, async (tx) => ({
       roleInfo: await getRole(tx, p.role),
       branch: p.branchId ? await tx.selectFrom('branches').select(['id', 'name']).where('id', '=', p.branchId).executeTakeFirst() : undefined,

@@ -1,5 +1,5 @@
 import { json } from './json';
-import { contactScope, type DataAccess } from './scope';
+import { contactScope, phoneOwnedElsewhere, type DataAccess } from './scope';
 import { paginate, type ListQuery, type Page } from './list';
 import { createEvent, Topics, type Actor } from '@crm/contracts';
 import { newId, sql, type Tx } from '@crm/db';
@@ -30,9 +30,18 @@ export const CreateContactInput = z.object({
 });
 export type CreateContactInput = z.infer<typeof CreateContactInput>;
 
-export async function createContact(tx: Tx, tenantId: string, input: CreateContactInput, actor: Actor, opts: { branchId?: string | null; skipRequired?: boolean } = {}) {
+/** Thông báo khi SĐT đã thuộc khách người khác phụ trách (không lộ hồ sơ). */
+export const phoneTakenMessage = (ownerName: string | null) =>
+  `Khách có SĐT này đã có trong cửa hàng${ownerName ? `, đang do ${ownerName} phụ trách` : ', chưa ai phụ trách'}. Nhờ ${ownerName ?? 'quản lý'} hoặc quản lý chuyển khách cho bạn thay vì tạo hồ sơ mới.`;
+
+export async function createContact(tx: Tx, tenantId: string, input: CreateContactInput, actor: Actor, opts: { branchId?: string | null; skipRequired?: boolean; access?: DataAccess } = {}) {
   const id = newId();
   const phone = normalizeVnPhone(input.phone);
+  // Người chỉ thấy khách của mình: không tạo trùng khách của người khác
+  if (phone && opts.access) {
+    const taken = await phoneOwnedElsewhere(tx, phone, opts.access);
+    if (taken) throw invalid(phoneTakenMessage(taken.ownerName));
+  }
   const custom = await resolveCustom(tx, 'contact', input.custom, {}, { checkRequired: actor.type === 'user' && !opts.skipRequired });
   if (input.companyId) await assertCompany(tx, input.companyId);
   const row = await tx.insertInto('contacts').values({

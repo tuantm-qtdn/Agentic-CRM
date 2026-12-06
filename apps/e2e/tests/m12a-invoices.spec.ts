@@ -15,9 +15,11 @@ test('hoá đơn điện tử: thu đủ có nháp, kế toán phát hành, hoà
     const accEmail = `ketoan.${u}@shop-demo.vn`
     const saleEmail = `sale.${u}@shop-demo.vn`
     await owner.post('/admin/users', { email: accEmail, fullName: `Kế toán ${u}`, role: 'accountant' })
-    await owner.post('/admin/users', { email: saleEmail, fullName: `Sale ${u}`, role: 'sales' })
+    const sale = await owner.post('/admin/users', { email: saleEmail, fullName: `Sale ${u}`, role: 'sales' })
     const product = await owner.post('/products', { sku: `HD-${u}`, name: `Bàn ủi ${u}`, priceVnd: 400_000, vatRate: 10, openingStock: 20 })
     const contact = await owner.post('/contacts', { fullName: `Chị Ngọc ${u}`, phone: `07${String(Date.now()).slice(-8)}`, email: `ngoc.${u}@vidu.vn` })
+    // Sale mặc định chỉ thấy khách mình phụ trách: giao khách cho sale
+    await owner.patch(`/contacts/${contact.id}`, { ownerId: sale.user?.id ?? sale.id })
     const order = await owner.post('/orders', { contactId: contact.id, items: [{ productId: product.id, quantity: 2 }] })
     await owner.post(`/orders/${order.id}/confirm`, {})
     const o = await owner.get(`/orders/${order.id}`)
