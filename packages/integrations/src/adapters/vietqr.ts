@@ -1,3 +1,4 @@
+import { safeEqual } from '../safe-equal';
 import type { AdapterContext, CreatePaymentInput, PaymentProvider, PaymentResult } from '../types';
 
 /**
@@ -50,7 +51,7 @@ export class VietQrPayment implements PaymentProvider {
 
   /** Webhook dạng chuẩn hóa từ dịch vụ đối soát: { orderCode, amountVnd, txnId }. */
   verifyWebhook(ctx: AdapterContext, req: { headers: Record<string, string>; body: unknown }): PaymentResult | null {
-    if (!ctx.secrets.webhookSecret || req.headers['x-webhook-secret'] !== ctx.secrets.webhookSecret) return null;
+    if (!safeEqual(req.headers['x-webhook-secret'], ctx.secrets.webhookSecret)) return null;
     const b = req.body as { orderCode?: string; amountVnd?: number; txnId?: string; content?: string };
     if (!b.txnId || typeof b.amountVnd !== 'number') return null;
     return { orderCode: b.orderCode, amountVnd: b.amountVnd, providerTxnId: b.txnId, content: b.content ?? b.orderCode, success: true };

@@ -1,16 +1,20 @@
-import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withTenant, type Db, type Tx } from '@crm/db';
 import { logWebhook, type WebhookResult, applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, receiveMarketplaceOrder, recordCallEvent, recordInbound, shopByExternal, type MessageAttachment } from '@crm/domain';
 import type { AdapterContext, AnyProvider, CommerceProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
-import { DB, Public } from '@crm/nest-common';
+import { CONFIG, DB, Public, type AppConfig } from '@crm/nest-common';
 import { integrationContext } from '@crm/workers';
 import type { Request } from 'express';
 import { INTEGRATIONS } from '../tokens.js';
+import { mockWebhookPolicy } from './mock-policy.js';
 
 const KINDS: IntegrationKind[] = ['messaging', 'voice', 'sms', 'email', 'payment', 'commerce'];
 const UUID = /^[0-9a-f-]{36}$/i;
+/** Mã hub.challenge của Meta là chuỗi số; chỉ trả lại chuỗi an toàn để không phản chiếu nội dung tùy ý. */
+const CHALLENGE = /^[A-Za-z0-9._-]{1,128}$/;
+
 
 /**
  * Cổng nhận webhook từ Zalo OA, Messenger, Instagram, WhatsApp, Telegram, tổng đài, SMS, email, cổng thanh toán.
@@ -19,17 +23,20 @@ const UUID = /^[0-9a-f-]{36}$/i;
  */
 @Controller('webhooks')
 export class IngestController {
-  constructor(@Inject(DB) private readonly db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) {}
+  constructor(@Inject(DB) private readonly db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry, @Inject(CONFIG) private readonly cfg: AppConfig) {}
 
   /** Xác minh đăng ký webhook kiểu Facebook (hub.challenge). */
-  @Public() @Get(':kind/:adapter/:tenantId')
+  @Public() @Get(':kind/:adapter/:tenantId') @Header('Content-Type', 'text/plain; charset=utf-8') @Header('X-Content-Type-Options', 'nosniff')
   verify(@Query('hub.challenge') challenge?: string) {
-    return challenge ?? 'ok';
+    if (challenge === undefined) return 'ok';
+    if (!CHALLENGE.test(challenge)) throw new BadRequestException('hub.challenge không hợp lệ');
+    return challenge;
   }
 
   @Public() @Post(':kind/:adapter/:tenantId') @HttpCode(200)
   async receive(@Param('kind') kind: IntegrationKind, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string, @Req() req: Request & { rawBody?: Buffer }) {
     if (!KINDS.includes(kind) || !UUID.test(tenantId)) throw new NotFoundException();
+    if (mockWebhookPolicy(this.cfg.APP_ENV, adapterId, true) === 'not_found') throw new NotFoundException('Adapter không tồn tại');
     let adapter: AnyProvider;
     try { adapter = this.reg.get(kind, adapterId); } catch { throw new NotFoundException('Adapter không tồn tại'); }
     const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
@@ -52,7 +59,7 @@ export class IngestController {
   private handle(kind: IntegrationKind, adapter: AnyProvider, adapterId: string, tenantId: string, raw: RawWebhookInput) {
     return withTenant(this.db, tenantId, async (tx) => {
       const ctx = await contextFor(tx, tenantId, kind, adapterId);
-      if (!ctx && !adapterId.startsWith('mock')) throw new ForbiddenException('Tenant chưa bật tích hợp này');
+      if (mockWebhookPolicy(this.cfg.APP_ENV, adapterId, !!ctx) !== 'allow') throw new ForbiddenException('Tenant chưa bật tích hợp này');
       const c: AdapterContext = ctx ?? { tenantId, settings: {}, secrets: {} };
       switch (adapter.kind) {
         case 'messaging': return this.messaging(tx, tenantId, adapter, c, raw);

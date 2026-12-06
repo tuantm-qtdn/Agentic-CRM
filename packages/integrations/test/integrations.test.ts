@@ -130,8 +130,9 @@ describe('Secret tích hợp', () => {
 describe('M15: tổng đài SIP/webhook chung', () => {
   const v = new GenericWebhookVoice();
   const vctx = (secrets: Record<string, string> = {}) => ({ tenantId: 't', settings: { callUrl: 'https://pbx.test/call' }, secrets });
-  it('kiểm mã xác thực webhook khi đã cấu hình', () => {
-    expect(v.verifyWebhook(vctx(), { headers: {}, body: {} })).toBe(true);
+  it('bắt buộc mã xác thực webhook', () => {
+    expect(v.verifyWebhook(vctx(), { headers: {}, body: {} })).toBe(false);
+    expect(v.verifyWebhook(vctx(), { headers: { 'x-webhook-token': '' }, body: {} })).toBe(false);
     expect(v.verifyWebhook(vctx({ webhookToken: 'abc' }), { headers: { 'x-webhook-token': 'sai' }, body: {} })).toBe(false);
     expect(v.verifyWebhook(vctx({ webhookToken: 'abc' }), { headers: { 'x-webhook-token': 'abc' }, body: {} })).toBe(true);
   });
