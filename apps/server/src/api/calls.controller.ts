@@ -7,7 +7,7 @@ import {
 } from '@crm/domain';
 import type { IntegrationRegistry, VoiceProvider } from '@crm/integrations';
 import { accessOf, actorOf, ApiDoc, Auth, DB, RequirePermission } from '@crm/nest-common';
-import { resolveAdapter } from '@crm/workers';
+import { findAdapter, resolveAdapter } from '@crm/workers';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TenantController } from './base.js';
@@ -35,9 +35,10 @@ export class CallsController extends TenantController {
   @ApiDoc({ summary: 'Tổng đài đang dùng (giả lập hay thật) và máy nhánh của tôi' })
   setup(@Auth() p: Principal) {
     return this.tx(p, async (tx) => {
-      const { adapter } = await resolveAdapter<VoiceProvider>(tx, this.reg, p.tenantId, 'voice');
+      const connection = await findAdapter<VoiceProvider>(tx, this.reg, p.tenantId, 'voice');
+      const adapter = connection?.adapter;
       const me = await tx.selectFrom('users').select(['extension']).where('id', '=', p.userId).executeTakeFirst();
-      return { adapter: adapter.id, adapterName: adapter.displayName, mock: adapter.id.startsWith('mock'), extension: me?.extension ?? null };
+      return { adapter: adapter?.id ?? null, adapterName: adapter?.displayName ?? 'Chưa kết nối tổng đài', mock: adapter?.id.startsWith('mock') ?? false, extension: me?.extension ?? null };
     });
   }
 

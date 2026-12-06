@@ -23,13 +23,18 @@ describe('VietQR', () => {
 describe('VNPay', () => {
   it('tạo URL có chữ ký và xác minh được webhook', async () => {
     const vnp = new VnpayPayment();
-    const c = ctx({ payUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', tmnCode: 'DEMO' }, { hashSecret: 's3cret' });
-    const { payUrl } = await vnp.createPayment(c, { orderCode: 'DH0001', amountVnd: 189000, description: 'Thanh toan DH0001' });
+    const c = ctx({ payUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', tmnCode: 'DEMO', returnUrl: 'https://crm.example.com/return' }, { hashSecret: 's3cret' });
+    const { payUrl, billId } = await vnp.createPayment(c, { orderCode: 'DH0001', amountVnd: 189000, description: 'Thanh toan DH0001' });
     expect(payUrl).toContain('vnp_Amount=18900000');
-    const q: Record<string, string> = { vnp_TxnRef: 'DH0001', vnp_Amount: '18900000', vnp_ResponseCode: '00', vnp_TransactionNo: '123' };
+    expect(new URL(payUrl).searchParams.get('vnp_TxnRef')).toBe(billId);
+    const q: Record<string, string> = { vnp_TmnCode: 'DEMO', vnp_TxnRef: billId!, vnp_Amount: '18900000', vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: '123' };
     q.vnp_SecureHash = vnpSign(q, 's3cret');
-    expect(vnp.verifyWebhook(c, { headers: {}, body: q })).toMatchObject({ orderCode: 'DH0001', amountVnd: 189000, success: true });
+    expect(vnp.verifyWebhook(c, { headers: {}, body: q })).toMatchObject({ billId, amountVnd: 189000, success: true });
     expect(vnp.verifyWebhook(c, { headers: {}, body: { ...q, vnp_Amount: '1' } })).toBeNull();
+    const failed = { ...q, vnp_TransactionStatus: '04' };
+    expect(vnp.verifyWebhook(c, { headers: {}, body: { ...failed, vnp_SecureHash: vnpSign(failed, 's3cret') } })).toMatchObject({ success: false });
+    const otherMerchant = { ...q, vnp_TmnCode: 'OTHER' };
+    expect(vnp.verifyWebhook(c, { headers: {}, body: { ...otherMerchant, vnp_SecureHash: vnpSign(otherMerchant, 's3cret') } })).toBeNull();
   });
 });
 

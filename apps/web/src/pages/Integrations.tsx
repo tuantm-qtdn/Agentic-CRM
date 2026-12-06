@@ -13,7 +13,7 @@ type Field = { key: string; label: string; secret?: boolean; required?: boolean;
 type Adapter = { kind: string; id: string; name: string; fields: Field[] }
 type Cfg = { id: string; kind: string; adapter: string; enabled: boolean; settings: Record<string, unknown>; secret_ref: string | null; secret_hint: string | null }
 type Status = { kind: string; adapter: string; status: string; label: string; webhooks24h: number; failed24h: number; lastCheck: { ok: boolean; detail: string; at: string } | null }
-const STATUS_COLOR: Record<string, string> = { running: 'green', mock: 'default', recent_error: 'red', token_expiring: 'orange', off: 'default' }
+const STATUS_COLOR: Record<string, string> = { running: 'green', pending: 'blue', mock: 'default', recent_error: 'red', token_expiring: 'orange', off: 'default' }
 const RESULT: Record<string, [string, string]> = { processed: ['Đã xử lý', 'green'], duplicate: ['Trùng', 'default'], bad_signature: ['Sai chữ ký', 'red'], error: ['Lỗi', 'red'] }
 
 /** M12c: nhật ký webhook dùng chung (30 ngày, không lưu nội dung tin hay SĐT) */
@@ -65,7 +65,7 @@ export default function Integrations() {
     } catch (e) { message.error(errorText(e)) } finally { setChecking(undefined) }
   }
   const save = (a: Adapter, enabled: boolean, extra: Record<string, unknown> = {}) =>
-    call(api.put('/integrations', { kind: a.kind, adapter: a.id, enabled, settings: cfg(a)?.settings ?? {}, ...extra }), enabled ? 'Đã bật' : 'Đã tắt').then(configs.reload)
+    call(api.put('/integrations', { kind: a.kind, adapter: a.id, enabled, settings: cfg(a)?.settings ?? {}, ...extra }), enabled ? 'Đã bật' : 'Đã tắt').then(async () => { await Promise.all([configs.reload(), statuses.reload()]) })
   const toggle = (a: Adapter, enabled: boolean) => {
     if (!enabled || a.id.startsWith('mock')) return void save(a, enabled)
     if (a.fields.length) return setEdit(a)
@@ -76,7 +76,7 @@ export default function Integrations() {
   const c = edit && cfg(edit)
   return (
     <>
-      <PageTitle title="Tích hợp" sub="Mỗi loại có adapter giả lập để chạy demo. Bật adapter thật và nhập thông tin kết nối khi có hợp đồng với nhà cung cấp." />
+      <PageTitle title="Tích hợp" sub="Quản lý cấu hình nhà cung cấp và theo dõi kết quả kiểm tra kết nối." />
       {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
         title="Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY): chưa nhập được Client ID, Secret Token trên trang này." />}
       <div style={{ marginBottom: 16 }}>
@@ -116,7 +116,7 @@ export default function Integrations() {
           const settings = Object.fromEntries(edit!.fields.filter((f) => !f.secret).map((f) => [f.key, v[f.key] ?? '']))
           const secrets = Object.fromEntries(edit!.fields.filter((f) => f.secret && v[f.key]).map((f) => [f.key, v[f.key]]))
           await api.put('/integrations', { kind: edit!.kind, adapter: edit!.id, enabled: true, settings, ...(Object.keys(secrets).length ? { secrets } : {}) })
-          void configs.reload()
+          await Promise.all([configs.reload(), statuses.reload()])
         }}>
         {edit && <>
           {edit.fields.map((f) => f.secret
@@ -127,7 +127,7 @@ export default function Integrations() {
             : <Form.Item key={f.key} name={f.key} label={f.label} rules={[{ required: f.required, message: `Nhập ${f.label}` }]}>
                 {f.options ? <Select options={f.options} /> : <Input placeholder={f.placeholder} maxLength={200} />}
               </Form.Item>)}
-          <Typography.Paragraph type="secondary">Địa chỉ webhook khai báo ở {edit.name}:</Typography.Paragraph>
+          <Typography.Paragraph type="secondary">{edit.id === 'vnpay' ? 'URL IPN (GET) khai báo với VNPAY' : `Địa chỉ webhook khai báo ở ${edit.name}`}</Typography.Paragraph>
           <Typography.Text code copyable className="webhook-url">{webhook(edit)}</Typography.Text>
           {OAUTH_ADAPTERS[edit.id] && <>
             <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Địa chỉ callback (Redirect URI) khai báo trong ứng dụng {edit.name}:</Typography.Paragraph>

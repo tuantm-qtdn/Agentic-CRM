@@ -1,21 +1,35 @@
+import { invalid } from '@crm/domain';
 import type { Tx } from '@crm/db';
 import { openSecrets, sealSecrets, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 
 /**
- * Chọn adapter của tenant theo integration_configs; chưa cấu hình thì dùng adapter giả lập (dev/demo).
+ * Ưu tiên kết nối thật đã bật. Dev/demo có thể tự dùng adapter giả lập.
  * Secret: bản mã trong DB (chủ cửa hàng tự nhập, khóa chính ở INTEGRATION_SECRET_KEY) hoặc tên biến môi trường (secret_ref).
  */
-export async function resolveAdapter<T extends AnyProvider>(tx: Tx, reg: IntegrationRegistry, tenantId: string, kind: IntegrationKind, match?: (a: T) => boolean): Promise<{ adapter: T; ctx: AdapterContext }> {
-  const configs = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', kind).where('enabled', '=', true).execute();
+export async function findAdapter<T extends AnyProvider>(tx: Tx, reg: IntegrationRegistry, tenantId: string, kind: IntegrationKind, match?: (a: T) => boolean): Promise<{ adapter: T; ctx: AdapterContext } | null> {
+  const env = process.env.APP_ENV ?? 'dev';
+  const configs = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', kind).where('enabled', '=', true).orderBy('adapter').execute();
+  let configuredMock: { adapter: T; ctx: AdapterContext } | null = null;
   for (const c of configs) {
     let a: T;
     try { a = reg.get<T>(kind, c.adapter); } catch { continue; }
     if (match && !match(a)) continue;
+    if (a.id.startsWith('mock')) {
+      if (env !== 'production') configuredMock ??= { adapter: a, ctx: integrationContext(tenantId, c) };
+      continue;
+    }
     return { adapter: a, ctx: integrationContext(tenantId, c) };
   }
+  if (configuredMock) return configuredMock;
+  if (env !== 'dev' && env !== 'demo') return null;
   const fallback = reg.list(kind).find((a) => a.id.startsWith('mock') && (!match || match(a as T))) as T | undefined;
-  if (!fallback) throw new Error(`Tenant chưa cấu hình tích hợp ${kind}`);
-  return { adapter: fallback, ctx: { tenantId, settings: {}, secrets: {} } };
+  return fallback ? { adapter: fallback, ctx: { tenantId, settings: {}, secrets: {} } } : null;
+}
+
+export async function resolveAdapter<T extends AnyProvider>(tx: Tx, reg: IntegrationRegistry, tenantId: string, kind: IntegrationKind, match?: (a: T) => boolean) {
+  const connection = await findAdapter<T>(tx, reg, tenantId, kind, match);
+  if (!connection) throw invalid(`Chưa bật kết nối ${kind}. Mở trang Tích hợp để cấu hình.`);
+  return connection;
 }
 
 export const messagingFor = (channel: string) => (a: MessagingProvider) => a.channel === channel;
@@ -47,6 +61,8 @@ export async function channelAdapter(tx: Tx, reg: IntegrationRegistry, tenantId:
   if (acc.status === 'disconnected') throw new Error(`Kênh ${acc.name} đã ngắt kết nối`);
   const adapter = reg.get<MessagingProvider>('messaging', acc.adapter);
   const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', acc.adapter).executeTakeFirst();
+  // Webchat được bật theo widget, không có cấu hình app hoặc token nhà cung cấp.
+  if (adapter.channel !== 'webchat' && !cfg?.enabled) throw new Error('Adapter của tài khoản kênh chưa bật');
   const base = cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
   let own = acc.secret_enc ? openSecrets(acc.secret_enc, channelSecretAad(tenantId, acc.id)) : {};
   const ctx: AdapterContext = { ...base, secrets: { ...base.secrets, ...own } };
