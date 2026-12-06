@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, Get, Header, HttpCode, Inject, Logger, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withSystem, withTenant, type Db, type Tx } from '@crm/db';
 import { logWebhook, type WebhookResult, applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, receiveMarketplaceOrder, recordCallEvent, recordInbound, shopByExternal, type MessageAttachment } from '@crm/domain';
@@ -24,6 +24,8 @@ const CHALLENGE = /^[A-Za-z0-9._-]{1,128}$/;
  */
 @Controller('webhooks')
 export class IngestController {
+  private readonly logger = new Logger(IngestController.name);
+
   constructor(@Inject(DB) private readonly db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry, @Inject(CONFIG) private readonly cfg: AppConfig) {}
 
   @Public() @Get('zalo-oa')
@@ -84,6 +86,18 @@ export class IngestController {
       await log(resultOf(r), { event: eventOf(kind, r), ref: refOf(r) });
       return r;
     } catch (e) {
+      if (this.cfg.APP_ENV === 'demo' && kind === 'messaging' && adapter.id === 'zalo-oa' && e instanceof ForbiddenException) {
+        const body = raw.body as { event_name?: unknown; app_id?: unknown; timestamp?: unknown } | null;
+        this.logger.warn({
+          event: 'zalo_webhook_rejected_shape',
+          reason: e.message === 'Sai chữ ký webhook' ? 'signature' : 'integration',
+          signatureHeader: raw.headers['x-zevent-signature'] !== undefined,
+          eventName: typeof body?.event_name === 'string',
+          appId: typeof body?.app_id === 'string',
+          timestamp: typeof body?.timestamp,
+          conversationRecipient: zaloConversationRecipient(raw) !== null,
+        });
+      }
       const msg = e instanceof Error ? e.message : String(e);
       await log(e instanceof ForbiddenException && /chữ ký|xác thực/i.test(msg) ? 'bad_signature' : 'error', { event: kind, error: msg });
       throw e;
