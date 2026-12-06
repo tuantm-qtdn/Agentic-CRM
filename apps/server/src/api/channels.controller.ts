@@ -39,11 +39,6 @@ const ChannelRow = z.object({
 export class ChannelsController extends TenantController {
   constructor(@Inject(DB) db: Db, @Inject(CONFIG) private readonly cfg: AppConfig, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) { super(db); }
 
-  @Get('zalo-platform') @RequirePermission('integration:configure')
-  zaloPlatform() {
-    return { ready: secretKeyConfigured() && !!zaloPlatformContext('') };
-  }
-
   @Get() @RequirePermission('conversation:read')
   @ApiDoc({ summary: 'Tài khoản kênh chat (không trả token)', response: z.array(ChannelRow) })
   list(@Auth() p: Principal) {

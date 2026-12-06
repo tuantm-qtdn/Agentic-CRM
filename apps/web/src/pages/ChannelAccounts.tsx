@@ -28,10 +28,9 @@ const WINDOW_HINT: Record<string, string> = {
 export const oauthCallback = (adapter: string) => `${API_URL}/api/v1/channels/oauth/${adapter}/callback`
 
 /** M4: kênh chat của cửa hàng. Kết nối OA/Fanpage bằng nút ủy quyền (không dán token), gán chi nhánh, chỉnh cửa sổ gửi và webchat. */
-export default function ChannelAccounts({ ready }: { ready: Record<string, boolean> }) {
+export default function ChannelAccounts({ ready, platformReady }: { ready: Record<string, boolean>; platformReady: boolean }) {
   const { me } = useAuth()
   const list = useLoad<Account[]>('/channels')
-  const platform = useLoad<{ ready: boolean }>('/channels/zalo-platform')
   const branches = useLoad<{ id: string; name: string }[]>(can(me, 'user:manage') ? '/admin/branches' : null)
   const [params, setParams] = useSearchParams()
   const [edit, setEdit] = useState<Account>()
@@ -63,8 +62,8 @@ export default function ChannelAccounts({ ready }: { ready: Record<string, boole
   return (
     <Card size="small" title="Kênh chat của hộp thư" className="channel-accounts"
       extra={<Space wrap>
-        <Tooltip title={platform.data?.ready ? '' : 'Ứng dụng Zalo VNPT chưa sẵn sàng. Có thể chọn App riêng.'}>
-          <Button size="small" type="primary" icon={<LinkOutlined />} disabled={!platform.data?.ready}
+        <Tooltip title={platformReady ? '' : 'Ứng dụng Zalo VNPT chưa sẵn sàng. Có thể chọn App riêng.'}>
+          <Button size="small" type="primary" icon={<LinkOutlined />} disabled={!platformReady}
             onClick={() => connect('zalo-oa-shared')}>Kết nối Zalo OA</Button>
         </Tooltip>
         {Object.entries({ ...OAUTH_ADAPTERS, ...DIRECT_ADAPTERS }).map(([id, name]) => (

@@ -48,7 +48,7 @@ const KIND: Record<string, string> = { messaging: 'Nhắn tin (Zalo, Messenger)'
 export default function Integrations() {
   const { me } = useAuth()
   const adapters = useLoad<Adapter[]>('/integrations/adapters')
-  const configs = useLoad<{ secretStorage: boolean; items: Cfg[] }>('/integrations')
+  const configs = useLoad<{ secretStorage: boolean; zaloPlatformReady: boolean; items: Cfg[] }>('/integrations')
   const [ask, setAsk] = useState<Adapter>()
   const [edit, setEdit] = useState<Adapter>()
   const [secretRef, setSecretRef] = useState('')
@@ -80,7 +80,7 @@ export default function Integrations() {
       {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
         title="Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY): chưa nhập được Client ID, Secret Token trên trang này." />}
       <div style={{ marginBottom: 16 }}>
-        <ChannelAccounts ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
+        <ChannelAccounts platformReady={!!configs.data?.zaloPlatformReady} ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
       </div>
       <Row gutter={[16, 16]}>
         {kinds.map((k) => (

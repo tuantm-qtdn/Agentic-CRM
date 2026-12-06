@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Inject, Post, Put, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
 import { audit, connectionStatuses, json, ListQuery, listWebhookLogs, saveConnectionCheck, WebhookLogFilter } from '@crm/domain';
-import { ZALO_PLATFORM_ADAPTER, sealSecrets, secretHint, secretKeyConfigured, type IntegrationRegistry } from '@crm/integrations';
+import { ZALO_PLATFORM_ADAPTER, zaloPlatformContext, sealSecrets, secretHint, secretKeyConfigured, type IntegrationRegistry } from '@crm/integrations';
 import { integrationContext, secretAad } from '@crm/workers';
 import { BadRequestException } from '@nestjs/common';
 import { actorOf, ApiDoc, Auth, DB, RequirePermission } from '@crm/nest-common';
@@ -40,6 +40,7 @@ export class IntegrationsController extends TenantController {
   list(@Auth() p: Principal) {
     return this.tx(p, async (tx) => ({
       secretStorage: secretKeyConfigured(),
+      zaloPlatformReady: secretKeyConfigured() && !!zaloPlatformContext(p.tenantId),
       items: await tx.selectFrom('integration_configs').select(['id', 'kind', 'adapter', 'enabled', 'settings', 'secret_ref', 'secret_hint', 'updated_at']).execute(),
     }));
   }

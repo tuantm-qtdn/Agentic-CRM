@@ -168,7 +168,7 @@ export async function disconnectChannelAccount(tx: Tx, tenantId: string, id: str
 
 /** Kênh báo lỗi token hoặc gửi: đánh dấu để chủ cửa hàng kết nối lại. */
 export async function markChannelError(tx: Tx, id: string, error: string) {
-  await tx.updateTable('channel_accounts').set({ status: 'error', last_error: error.slice(0, 500), updated_at: new Date() }).where('id', '=', id).execute();
+  await tx.updateTable('channel_accounts').set({ status: 'error', last_error: error.slice(0, 500), updated_at: new Date() }).where('id', '=', id).where('status', '!=', 'disconnected').execute();
 }
 
 /** Webchat theo khóa nhúng (đã chạy trong tenant của mã nhúng). */
