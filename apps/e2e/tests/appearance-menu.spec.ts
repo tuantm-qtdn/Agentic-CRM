@@ -56,7 +56,7 @@ test('menu và bảng Lead giữ bố cục khi đổi kích thước cửa sổ
   await page.goto('/sales/leads');
   const sidebar = page.locator('.sidebar');
   const main = page.locator('main');
-  const sales = sidebar.getByRole('menuitem', { name: 'Bán hàng', exact: true });
+  const sales = sidebar.getByText('Bán hàng', { exact: true });
   const panel = page.getByRole('complementary', { name: 'Bán hàng', exact: true });
   const title = main.getByRole('heading', { name: 'Lead', exact: true });
 
