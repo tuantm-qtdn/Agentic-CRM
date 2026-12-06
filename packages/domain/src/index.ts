@@ -42,6 +42,7 @@ export * from './channels';
 export * from './inbox';
 export * from './industry';
 export * from './sample-data';
+export * from './demo-stores';
 export * from './unit-holds';
 export * from './inbox-ai';
 export * from './tasks';

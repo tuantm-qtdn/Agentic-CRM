@@ -35,7 +35,7 @@ const slugify = (name: string) => removeVietnameseTones(name).toLowerCase().repl
  * cấu hình agent mặc định; gói dùng thử 14 ngày. Phát `tenant.created` để gửi email chào mừng và các module tự khởi tạo.
  * Cùng `externalRef` thì trả về cửa hàng đã có, không tạo trùng.
  */
-export async function signupTenant(tx: Tx, input: SignupTenantInput, actor: Actor = { type: 'system', id: 'signup' }) {
+export async function signupTenant(tx: Tx, input: SignupTenantInput, actor: Actor = { type: 'system', id: 'signup' }, opts: { slug?: string } = {}) {
   if (input.externalRef) {
     const existing = await tx.selectFrom('tenants').select(['id', 'slug', 'name']).where('external_ref', '=', input.externalRef).executeTakeFirst();
     if (existing) {
@@ -44,7 +44,8 @@ export async function signupTenant(tx: Tx, input: SignupTenantInput, actor: Acto
     }
   }
   const tenantId = newId();
-  const slug = `${slugify(input.name)}-${randomBytes(3).toString('hex')}`;
+  // Mã cố định chỉ dùng cho cửa hàng demo nạp sẵn (seedDemoStores); đăng ký thường sinh mã ngẫu nhiên
+  const slug = opts.slug ?? `${slugify(input.name)}-${randomBytes(3).toString('hex')}`;
   const tenant = await tx.insertInto('tenants').values({
     id: tenantId, slug, name: input.name, plan: input.plan ?? 'trial', external_ref: input.externalRef ?? null,
     industry: toIndustryKey(input.industry), phone: input.phone ?? null, trial_ends_at: new Date(Date.now() + TRIAL_DAYS * 86400_000),

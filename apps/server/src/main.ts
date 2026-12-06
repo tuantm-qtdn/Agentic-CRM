@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { migrate, seedDemo, type Db } from '@crm/db';
 import type { EventBus } from '@crm/kafka';
 import { AuthGuard, bootstrap, BUS, CoreModule, DB, HealthController, ObservabilityController } from '@crm/nest-common';
+import { seedDemoStores } from '@crm/domain';
 import { createLogger } from '@crm/observability';
 import { startRoles, type Role } from '@crm/workers';
 import { ApiModule } from './api/api.module.js';
@@ -47,7 +48,11 @@ await bootstrap(name, rootModule(), {
     if (process.env.MIGRATE_ON_START === 'true') {
       const applied = await migrate(db, { citus: process.env.CITUS_ENABLED === 'true' });
       log.info({ applied }, 'migration');
-      if (process.env.SEED_DEMO === 'true') await seedDemo(db);
+      if (process.env.SEED_DEMO === 'true') {
+        await seedDemo(db);
+        // Cửa hàng demo theo ngành (mã cố định); lỗi nạp mẫu không chặn server khởi động
+        try { log.info({ created: await seedDemoStores(db) }, 'seed cửa hàng demo'); } catch (err) { log.error({ err }, 'seed cửa hàng demo lỗi'); }
+      }
     }
     if (process.env.EMBED_WORKERS === 'true') {
       const roles = (process.env.WORKER_ROLES ?? 'relay,sender,agent,scheduler,workflow').split(',') as Role[];
