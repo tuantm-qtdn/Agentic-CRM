@@ -1,5 +1,15 @@
 import { Tag, Tooltip, Typography } from 'antd'
 import dayjs from 'dayjs'
+import utc from 'dayjs/plugin/utc'
+import timezone from 'dayjs/plugin/timezone'
+
+dayjs.extend(utc)
+dayjs.extend(timezone)
+
+/** Múi giờ cửa hàng (từ /auth/me): giờ hiển thị theo cửa hàng, không theo múi giờ trình duyệt. */
+let tenantTz: string | undefined
+export const setTenantTimezone = (tz: string | null | undefined) => { tenantTz = tz || undefined }
+export const tenantTimezone = () => tenantTz ?? 'Asia/Ho_Chi_Minh'
 
 /** Định dạng số người dùng chọn: 'vi' = 1.234.567,89 ; 'en' = 1,234,567.89 (lưu trên trình duyệt) */
 export type NumFmt = 'vi' | 'en'
@@ -32,7 +42,7 @@ export const money = (v: any, digits = 0) => (v === null || v === undefined ? '�
 export const pct1 = (v: any) => (v === null || v === undefined ? '—' : `${num(v, 1)}%`)
 export const pct = (v: any) => (v === null || v === undefined ? '—' : `${num(v, 2)}%`)
 export const d = (v: any) => (v ? dayjs(v).format('DD/MM/YYYY') : '—')
-export const dt = (v: any) => (v ? dayjs(v).format('DD/MM/YYYY HH:mm') : '—')
+export const dt = (v: any) => (v ? (tenantTz ? dayjs(v).tz(tenantTz) : dayjs(v)).format('DD/MM/YYYY HH:mm') : '—')
 
 /** Hiển thị tiền VNĐ. */
 export const vnd = (v: any) => (v === null || v === undefined ? '—' : `${num(v)} ₫`)

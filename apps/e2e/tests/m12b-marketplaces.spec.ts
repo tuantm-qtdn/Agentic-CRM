@@ -47,7 +47,9 @@ test('sàn TMĐT: bật shop Shopee giả lập, đơn sàn về Đơn hàng nh�
   // Khớp tay sản phẩm sàn với sản phẩm CRM: đơn đang chờ được tạo
   await page.getByRole('link', { name: 'Khớp sản phẩm' }).click();
   await page.getByRole('tab', { name: 'Khớp sản phẩm' }).click();
-  const item = page.locator('.mp-items .ant-table-row', { hasText: 'Combo quà tặng (chỉ có trên sàn)' });
+  // Lọc "Chưa khớp" cho gọn (DB dùng lại nhiều lần có thể có nhiều sản phẩm sàn)
+  await page.locator('.mp-items-unmatched').click();
+  const item = page.locator('.mp-items .ant-table-row', { hasText: 'Combo quà tặng (chỉ có trên sàn)' }).filter({ hasText: 'Shop Shopee giả lập' });
   await item.locator('.mp-product-picker').click();
   await page.keyboard.type(sku);
   await page.locator('.ant-select-item-option', { hasText: `Bình giữ nhiệt ${u}` }).click();

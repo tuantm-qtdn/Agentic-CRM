@@ -173,7 +173,7 @@ function ItemsTab({ shops, onChanged }: { shops: Shop[]; onChanged: () => void }
     <>
       <Space wrap style={{ marginBottom: 12 }}>
         <Select allowClear placeholder="Shop" style={{ width: 200 }} value={f.shopId} options={shops.map((s) => ({ value: s.id, label: s.name }))} onChange={(shopId) => setF({ ...f, shopId, page: 1 })} />
-        <Button type={f.unmatched ? 'primary' : 'default'} onClick={() => setF({ ...f, unmatched: f.unmatched ? undefined : '1', page: 1 })}>Chưa khớp</Button>
+        <Button type={f.unmatched ? 'primary' : 'default'} className="mp-items-unmatched" onClick={() => setF({ ...f, unmatched: f.unmatched ? undefined : '1', page: 1 })}>Chưa khớp</Button>
       </Space>
       <Table size="small" rowKey="id" loading={loading} dataSource={data?.items ?? []} className="mp-items"
         pagination={{ current: f.page, pageSize: 20, total: data?.total ?? 0, onChange: (page) => setF({ ...f, page }) }}

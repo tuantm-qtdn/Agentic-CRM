@@ -8,6 +8,8 @@ type Opt = { value: string; label: string }
 export function ContactSelect(props: Omit<SelectProps<string>, 'options' | 'onSearch' | 'showSearch' | 'filterOption'>) {
   const [opts, setOpts] = useState<Opt[]>([])
   const [loading, setLoading] = useState(false)
+  // Gõ SĐT không ra khách trong phạm vi của mình: hỏi xem SĐT đã thuộc khách người khác phụ trách chưa
+  const [taken, setTaken] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const seq = useRef(0)
 
@@ -18,7 +20,13 @@ export function ContactSelect(props: Omit<SelectProps<string>, 'options' | 'onSe
       setLoading(true)
       try {
         const r = await api.get<any[]>('/contacts/lookup', { params: q ? { q } : {} })
-        if (my === seq.current) setOpts(r.data.map((c) => ({ value: c.id, label: c.phone ? `${c.full_name} · ${c.phone}` : c.full_name })))
+        if (my !== seq.current) return
+        setOpts(r.data.map((c) => ({ value: c.id, label: c.phone ? `${c.full_name} · ${c.phone}` : c.full_name })))
+        setTaken(null)
+        if (!r.data.length && /^[+\d\s.-]{9,}$/.test(q.trim())) {
+          const t = await api.get<{ taken: boolean; message: string | null }>('/contacts/phone-owner', { params: { phone: q.trim() } }).catch(() => undefined)
+          if (my === seq.current && t?.data.taken) setTaken(t.data.message)
+        }
       } finally { if (my === seq.current) setLoading(false) }
     }, 250)
   }
@@ -31,5 +39,5 @@ export function ContactSelect(props: Omit<SelectProps<string>, 'options' | 'onSe
     api.get(`/contacts/${v}`).then((r) => setOpts((o) => [{ value: v, label: r.data.full_name }, ...o])).catch(() => undefined)
   }, [props.value]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <Select showSearch={{ filterOption: false, onSearch: search }} loading={loading} options={opts} placeholder="Gõ tên, SĐT hoặc email" notFoundContent={loading ? 'Đang tìm…' : 'Không có khách phù hợp'} {...props} />
+  return <Select showSearch={{ filterOption: false, onSearch: search }} loading={loading} options={opts} placeholder="Gõ tên, SĐT hoặc email" notFoundContent={loading ? 'Đang tìm…' : taken ? <span className="contact-phone-taken">{taken}</span> : 'Không có khách phù hợp'} {...props} />
 }

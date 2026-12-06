@@ -37,7 +37,7 @@ export const DataScopes: readonly DataScope[] = ['all', 'branch', 'team', 'own']
 export const SYSTEM_ROLES: Record<Role, { name: string; dataScope: DataScope }> = {
   owner: { name: 'Chủ cửa hàng', dataScope: 'all' },
   manager: { name: 'Quản lý', dataScope: 'all' },
-  sales: { name: 'Nhân viên bán hàng', dataScope: 'all' },
+  sales: { name: 'Nhân viên bán hàng', dataScope: 'own' },
   support: { name: 'Chăm sóc khách hàng', dataScope: 'all' },
   accountant: { name: 'Kế toán', dataScope: 'all' },
   agent: { name: 'AI Agent', dataScope: 'all' },

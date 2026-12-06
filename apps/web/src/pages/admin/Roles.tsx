@@ -58,7 +58,7 @@ export default function Roles() {
               </Space>}>
               <Form layout="vertical">
                 {!draft.isSystem && <Form.Item label="Tên vai trò"><Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} style={{ maxWidth: 360 }} /></Form.Item>}
-                <Form.Item label="Phạm vi dữ liệu" extra="Áp cho khách hàng và mọi thứ gắn với khách: lead, cơ hội, đơn hàng, hội thoại; công việc theo người được giao.">
+                <Form.Item label="Phạm vi dữ liệu" extra={<>Áp cho khách hàng và mọi thứ gắn với khách: lead, cơ hội, đơn hàng, báo giá, lịch hẹn, hội thoại; công việc theo người được giao. "Khách mình phụ trách" gồm cả khách mình đang được giao hội thoại hoặc lead.<br />Mặc định: Nhân viên bán hàng chỉ thấy khách mình phụ trách; Chủ cửa hàng, Quản lý, Chăm sóc khách hàng, Kế toán thấy toàn cửa hàng.</>}>
                   <Radio.Group value={draft.dataScope} onChange={(e) => setDraft({ ...draft, dataScope: e.target.value })}
                     options={Object.entries(SCOPE_LABEL).map(([value, label]) => ({ value, label }))} />
                 </Form.Item>

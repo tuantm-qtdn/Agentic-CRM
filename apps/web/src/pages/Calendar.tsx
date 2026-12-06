@@ -9,7 +9,7 @@ import { api, API_URL, call } from '../api'
 import { can, useAuth } from '../auth'
 import { PageTitle } from '../components/common'
 import { ContactSelect, FormDrawer } from '../templates'
-import { dt, StatusTag } from '../format'
+import { dt, StatusTag, tenantTimezone } from '../format'
 import { useLoad } from '../useLoad'
 import { message } from '../feedback'
 import { useTaskMeta } from './tasks/shared'
@@ -39,7 +39,7 @@ export default function Calendar() {
   const [sp, setSp] = useSearchParams()
   const settings = useLoad<Settings>('/work-settings')
   // N2: lịch theo múi giờ cửa hàng (nhân viên mở trình duyệt ở múi giờ khác vẫn thấy đúng giờ hẹn)
-  const tz = settings.data?.timezone ?? 'Asia/Ho_Chi_Minh'
+  const tz = settings.data?.timezone ?? tenantTimezone()
   const at = (v?: string | Dayjs) => dayjs(v).tz(tz)
   const day = sp.get('d') ? dayjs.tz(sp.get('d')!, tz) : at()
   const view = sp.get('v') === 'week' ? 'week' : 'day'
@@ -105,14 +105,14 @@ export default function Calendar() {
         {!columns.length ? <Empty description="Chưa có nhân viên" /> : (
           <div className="cal-grid" style={{ display: 'flex', overflowX: 'auto', border: '1px solid var(--border, #f0f0f0)', borderRadius: 8 }}>
             <div style={{ width: 56, flex: 'none', borderRight: '1px solid var(--border, #f0f0f0)' }}>
-              <div style={{ height: 36 }} />
+              <div style={{ height: 36, borderBottom: '1px solid transparent', boxSizing: 'border-box' }} />
               <div style={{ position: 'relative', height }}>
-                {hours.map((m) => <div key={m} style={{ position: 'absolute', top: ((m - startMin) / 60) * HOUR_PX - 7, right: 6, fontSize: 11, color: 'var(--muted)' }}>{String(Math.floor(m / 60)).padStart(2, '0')}:00</div>)}
+                {hours.map((m) => <div key={m} style={{ position: 'absolute', top: ((m - startMin) / 60) * HOUR_PX + 2, right: 6, fontSize: 11, color: 'var(--muted)' }}>{String(Math.floor(m / 60)).padStart(2, '0')}:00</div>)}
               </div>
             </div>
             {columns.map((c) => (
               <div key={c.key} className="cal-col" data-col={c.label} style={{ flex: 1, minWidth: 150, borderRight: '1px solid var(--border, #f0f0f0)' }}>
-                <div style={{ height: 36, padding: '8px 6px', fontWeight: 600, textAlign: 'center', borderBottom: '1px solid var(--border, #f0f0f0)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.label}</div>
+                <div style={{ height: 36, boxSizing: 'border-box', padding: '8px 6px', fontWeight: 600, textAlign: 'center', borderBottom: '1px solid var(--border, #f0f0f0)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.label}</div>
                 <div style={{ position: 'relative', height, cursor: edit ? 'copy' : undefined }}
                   onClick={(e) => {
                     if (!edit || (e.target as HTMLElement).closest('.cal-appt')) return

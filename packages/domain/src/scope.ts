@@ -25,9 +25,29 @@ export function contactScope(a: DataAccess | undefined, table = 'contacts'): Whe
         eb.exists((eb.selectFrom('orders') as any).select(eb.lit(1).as('x')).whereRef('orders.contact_id', '=', 'contacts.id').where('orders.branch_id', '=', a.branchId)),
       ]);
     }
-    if (a.scope === 'team' && a.teamId) return eb(`${table}.owner_id`, 'in', teamMembers(eb, a.teamId));
-    return eb(`${table}.owner_id`, '=', a.userId);
+    const team = a.scope === 'team' && a.teamId ? a.teamId : null;
+    const owner = team ? eb(`${table}.owner_id`, 'in', teamMembers(eb, team)) : eb(`${table}.owner_id`, '=', a.userId);
+    if (table !== 'contacts') return owner;
+    // Khách chưa là của mình nhưng mình (nhóm mình) đang được giao hội thoại hoặc lead của khách: vẫn mở được hồ sơ để trả lời, chăm sóc
+    const assigned = (col: string) => team ? eb(col, 'in', teamMembers(eb, team)) : eb(col, '=', a.userId);
+    return eb.or([
+      owner,
+      eb.exists((eb.selectFrom('conversations') as any).select(eb.lit(1).as('x')).whereRef('conversations.contact_id', '=', 'contacts.id').where(assigned('conversations.assignee_id'))),
+      eb.exists((eb.selectFrom('leads') as any).select(eb.lit(1).as('x')).whereRef('leads.contact_id', '=', 'contacts.id').where(assigned('leads.owner_id'))),
+    ]);
   };
+}
+
+/**
+ * Tìm khách theo SĐT ngoài phạm vi của người đang thao tác: không lộ hồ sơ, chỉ báo ai đang phụ trách để tránh tạo trùng.
+ * Trả null nếu không có khách nào khác dùng SĐT này, hoặc người thao tác thấy được khách đó.
+ */
+export async function phoneOwnedElsewhere(tx: Tx, phone: string, a: DataAccess | undefined): Promise<{ ownerName: string | null } | null> {
+  if (!limited(a)) return null;
+  const c = await tx.selectFrom('contacts').leftJoin('users', 'users.id', 'contacts.owner_id').select(['contacts.id', 'users.full_name'])
+    .where('contacts.phone', '=', phone).where('contacts.deleted_at', 'is', null).executeTakeFirst();
+  if (!c || (await contactInScope(tx, c.id, a))) return null;
+  return { ownerName: c.full_name ?? null };
 }
 
 /** Id người dùng thuộc một nhóm (truy vấn con). */

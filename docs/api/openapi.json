@@ -7161,6 +7161,72 @@
         }
       }
     },
+    "/api/v1/contacts/phone-owner": {
+      "get": {
+        "operationId": "crm_phoneOwner",
+        "tags": [
+          "Crm"
+        ],
+        "summary": "SĐT đã thuộc khách ngoài phạm vi của mình chưa (chỉ trả tên người phụ trách, không lộ hồ sơ) để tránh tạo trùng",
+        "description": "Quyền cần có: `contact:read`",
+        "x-permission": "contact:read",
+        "parameters": [
+          {
+            "name": "phone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "taken": {
+                      "type": "boolean"
+                    },
+                    "ownerName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "taken",
+                    "ownerName",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conversations": {
       "get": {
         "operationId": "conversations_list",
