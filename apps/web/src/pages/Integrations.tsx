@@ -5,6 +5,7 @@ import { message } from '../feedback'
 import { dt } from '../format'
 import { useAuth } from '../auth'
 import { PageTitle } from '../components/common'
+import { BrandLabel, BrandLogo } from '../components/BrandLogo'
 import { FormDrawer } from '../templates'
 import { useLoad } from '../useLoad'
 import ChannelAccounts, { DIRECT_ADAPTERS, OAUTH_ADAPTERS, oauthCallback } from './ChannelAccounts'
@@ -30,7 +31,7 @@ function WebhookLogs() {
         locale={{ emptyText: 'Chưa có webhook nào trong 30 ngày qua' }}
         columns={[
           { key: 'at', title: 'Thời điểm', dataIndex: 'received_at', width: 150, render: (v) => dt(v) },
-          { key: 'kind', title: 'Kênh', dataIndex: 'adapter', render: (v, r: any) => <>{KIND[r.kind] ?? r.kind} · <Typography.Text type="secondary">{v}</Typography.Text></> },
+          { key: 'kind', title: 'Kênh', dataIndex: 'adapter', render: (v, r: any) => <><BrandLogo id={v} fallback={r.kind} style={{ marginInlineEnd: 6 }} />{KIND[r.kind] ?? r.kind} · <Typography.Text type="secondary">{v}</Typography.Text></> },
           { key: 'event', title: 'Sự kiện', dataIndex: 'event', width: 110 },
           { key: 'result', title: 'Kết quả', dataIndex: 'result', width: 110, render: (v) => <Tag color={RESULT[v]?.[1]}>{RESULT[v]?.[0] ?? v}</Tag> },
           { key: 'detail', title: 'Chi tiết', render: (_, r: any) => r.error ?? <Typography.Text type="secondary">{r.ref}</Typography.Text> },
@@ -85,10 +86,10 @@ export default function Integrations() {
       <Row gutter={[16, 16]}>
         {kinds.map((k) => (
           <Col key={k} xs={24} xl={12}>
-            <Card size="small" title={KIND[k] ?? k}>
+            <Card size="small" title={<BrandLabel id={k}>{KIND[k] ?? k}</BrandLabel>}>
               <Table size="small" rowKey="id" pagination={false} showHeader={false} dataSource={adapters.data?.filter((a) => a.kind === k)} className={`integrations-${k}`}
                 columns={[
-                  { dataIndex: 'name', render: (v, a) => <>{a.id === 'zalo-oa' ? 'Zalo OA (App riêng)' : v} {stOf(a) && stOf(a)!.status !== 'off' && <Tag color={STATUS_COLOR[stOf(a)!.status]} className="conn-status">{stOf(a)!.label}</Tag>}
+                  { dataIndex: 'name', render: (v, a) => <><BrandLabel id={a.id} fallback={a.kind} size={18} gap={8}>{a.id === 'zalo-oa' ? 'Zalo OA (App riêng)' : v}</BrandLabel> {stOf(a) && stOf(a)!.status !== 'off' && <Tag color={STATUS_COLOR[stOf(a)!.status]} className="conn-status">{stOf(a)!.label}</Tag>}
                     {cfg(a)?.secret_hint && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Đã lưu {cfg(a)!.secret_hint}</div>}
                     {stOf(a)?.lastCheck && <div style={{ fontSize: 12, color: stOf(a)!.lastCheck!.ok ? 'var(--muted)' : '#cf1322' }}>Kiểm tra {dt(stOf(a)!.lastCheck!.at)}: {stOf(a)!.lastCheck!.detail}</div>}</> },
                   { dataIndex: 'id', width: 90, render: (v) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{v}</Typography.Text> },
@@ -110,7 +111,7 @@ export default function Integrations() {
         <Col span={24}><WebhookLogs /></Col>
       </Row>
 
-      <FormDrawer title={edit ? `Cấu hình ${edit.name}` : ''} open={!!edit} onClose={() => setEdit(undefined)} width={560} okText="Lưu và bật"
+      <FormDrawer title={edit ? <BrandLabel id={edit.id} fallback={edit.kind} size={18} gap={8}>Cấu hình {edit.name}</BrandLabel> : ''} open={!!edit} onClose={() => setEdit(undefined)} width={560} okText="Lưu và bật"
         initialValues={edit ? Object.fromEntries(edit.fields.filter((f) => !f.secret).map((f) => [f.key, c?.settings?.[f.key] ?? f.options?.[0]?.value])) : {}}
         onSubmit={async (v: any) => {
           const settings = Object.fromEntries(edit!.fields.filter((f) => !f.secret).map((f) => [f.key, v[f.key] ?? '']))

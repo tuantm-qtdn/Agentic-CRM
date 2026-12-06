@@ -8,6 +8,7 @@ import {
 import { api, call } from '../api'
 import { can, useAuth } from '../auth'
 import { PageTitle } from '../components/common'
+import { BrandLabel, BrandLogo } from '../components/BrandLogo'
 import { CHANNEL_LABEL, CONV_STATUS, dt, StatusTag } from '../format'
 import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
@@ -114,7 +115,7 @@ export default function Inbox() {
           <Select size="small" style={{ width: 120 }} value={filters.status} onChange={(status) => setFilters((f) => ({ ...f, status }))} aria-label="Trạng thái"
             options={[{ value: 'active', label: 'Đang xử lý' }, { value: 'open', label: 'Đang mở' }, { value: 'pending', label: 'Chờ nhân viên' }, { value: 'closed', label: 'Đã đóng' }]} />
           <Select size="small" style={{ width: 110 }} allowClear placeholder="Kênh" value={filters.channel} onChange={(channel) => setFilters((f) => ({ ...f, channel }))}
-            options={['zalo', 'messenger', 'instagram', 'whatsapp', 'telegram', 'webchat'].map((v) => ({ value: v, label: LABEL[v] ?? v }))} />
+            options={['zalo', 'messenger', 'instagram', 'whatsapp', 'telegram', 'webchat'].map((v) => ({ value: v, label: <BrandLabel id={v} size={14}>{LABEL[v] ?? v}</BrandLabel> }))} />
           {(labels.data?.length ?? 0) > 0 && <Select size="small" style={{ width: 120 }} allowClear placeholder="Nhãn" value={filters.labelId} onChange={(labelId) => setFilters((f) => ({ ...f, labelId }))}
             options={labels.data!.map((l) => ({ value: l.id, label: l.name }))} />}
           <span style={{ fontSize: 12 }}><Switch size="small" checked={!!filters.unread} onChange={(unread) => setFilters((f) => ({ ...f, unread }))} aria-label="Chỉ chưa đọc" /> Chưa đọc</span>
@@ -131,7 +132,7 @@ export default function Inbox() {
                 <Space size={6} style={{ minWidth: 0 }}>
                   {c.unread > 0 ? <Badge count={c.unread} size="small" className="conv-unread" /> : null}
                   <b style={{ fontWeight: c.unread ? 700 : 500 }}>{c.full_name}</b>
-                  <Tag style={{ marginInlineEnd: 0 }}>{c.account_name ?? LABEL[c.channel] ?? c.channel}</Tag>
+                  <Tag style={{ marginInlineEnd: 0 }} icon={<BrandLogo id={c.channel} size={13} title={LABEL[c.channel]} />} className="conv-channel">{c.account_name ?? LABEL[c.channel] ?? c.channel}</Tag>
                 </Space>
                 <small style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{dt(c.last_message_at).slice(0, 16)}</small>
               </div>
@@ -155,6 +156,7 @@ export default function Inbox() {
     <Card size="small" className="inbox-chat" styles={{ title: { whiteSpace: 'normal', overflow: 'visible' }, body: { display: 'flex', flexDirection: 'column', height: narrow ? 'calc(100vh - 200px)' : 'calc(100vh - 250px)' } }}
       title={cur && <Space wrap size={6}>
         {narrow && <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => setSel()} aria-label="Về danh sách" />}
+        <BrandLogo id={cur.channel} size={18} title={LABEL[cur.channel]} />
         <Link to={`/contacts/${cur.contact_id}`}>{list.find((c) => c.id === sel)?.full_name ?? 'Khách'}</Link>
         <StatusTag map={CONV_STATUS} value={cur.status} />
         {cur.mode === 'human' ? <Tag icon={<UserOutlined />} color="blue" className="conv-mode">Nhân viên xử lý</Tag>

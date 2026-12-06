@@ -15,6 +15,7 @@ import { message } from '../feedback'
 import { useTaskMeta } from './tasks/shared'
 import { CustomFieldsCard } from '../data/customFields'
 import { CreateCustomInputs, customForCreate } from '../data/customFields'
+import { BrandLabel } from '../components/BrandLogo'
 
 dayjs.extend(utc)
 dayjs.extend(timezone)
@@ -253,7 +254,7 @@ function ShopSettings({ open, value, onClose, onDone }: { open: boolean; value: 
       <Typography.Title level={5}>Nhắc khách trước giờ hẹn</Typography.Title>
       <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="ZNS chưa kết nối kênh thật: tin được ghi là đã gửi (giả lập), không tới khách. SMS dùng nhà cung cấp SMS ở trang Tích hợp nếu đã cấu hình." />
       <Form.Item name={['customerReminders', 'enabled']} label="Bật nhắc khách" valuePropName="checked"><Switch /></Form.Item>
-      <Form.Item name={['customerReminders', 'channel']} label="Kênh"><Radio.Group options={[{ value: 'zns', label: 'Zalo ZNS' }, { value: 'sms', label: 'SMS' }]} /></Form.Item>
+      <Form.Item name={['customerReminders', 'channel']} label="Kênh"><Radio.Group options={[{ value: 'zns', label: <BrandLabel id="zns" size={14}>Zalo ZNS</BrandLabel> }, { value: 'sms', label: <BrandLabel id="sms" size={14}>SMS</BrandLabel> }]} /></Form.Item>
       <Form.Item name={['customerReminders', 'beforeMinutes']} label="Nhắc trước (phút)" extra="Loại lịch có mốc nhắc riêng thì theo loại">
         <Select mode="tags" tokenSeparators={[',', ' ']} options={['60', '120', '1440'].map((x) => ({ value: x, label: x }))} />
       </Form.Item>

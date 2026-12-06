@@ -6,6 +6,7 @@ import dayjs from 'dayjs'
 import { api, errorText } from '../api'
 import { can, useAuth } from '../auth'
 import { message } from '../feedback'
+import { BrandLabel } from '../components/BrandLogo'
 import { dt, ORDER_SOURCE, ORDER_STATUS, PAYMENT_STATUS, PLATFORM, StatusTag, vnd } from '../format'
 import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
@@ -86,7 +87,7 @@ export default function Orders() {
     { key: 'payment_status', title: 'Thanh toán', dataIndex: 'payment_status', width: 170, render: (v, r: any) => r.status === 'draft' || r.status === 'cancelled' ? '—' : <>
       <StatusTag map={PAYMENT_STATUS} value={v} />{v === 'partial' && <div style={{ fontSize: 12, color: 'var(--muted)' }}>còn {vnd(Number(r.total_vnd) - Number(r.paid_vnd))}</div>}{r.cod && <Tag>COD</Tag>}
     </> },
-    { key: 'source', title: 'Nguồn', dataIndex: 'source', width: 110, render: (v) => v === 'chat' ? <Tag color="purple">AI chat</Tag> : PLATFORM[v] ? <Tag color={PLATFORM[v][1]}>{PLATFORM[v][0]}</Tag> : ORDER_SOURCE[v] ?? v },
+    { key: 'source', title: 'Nguồn', dataIndex: 'source', width: 110, render: (v) => v === 'chat' ? <Tag color="purple">AI chat</Tag> : PLATFORM[v] ? <BrandLabel id={v}>{PLATFORM[v][0]}</BrandLabel> : ORDER_SOURCE[v] ?? v },
     { key: 'owner_name', title: 'Phụ trách', dataIndex: 'owner_name', width: 140 },
     { key: 'branch_name', title: 'Kho bán', dataIndex: 'branch_name', width: 130 },
     { key: 'created_at', title: 'Ngày tạo', dataIndex: 'created_at', width: 150, sortable: true, render: (v) => dt(v) },
@@ -114,7 +115,7 @@ export default function Orders() {
             options={[{ value: 'open', label: 'Đang xử lý' }, ...Object.entries(ORDER_STATUS).map(([value, [label]]) => ({ value, label }))]} onChange={(status) => list.set({ status })} />
           <Select allowClear placeholder="Thanh toán" style={{ width: 150 }} value={p.paymentStatus}
             options={[{ value: 'due', label: 'Còn nợ' }, ...Object.entries(PAYMENT_STATUS).map(([value, [label]]) => ({ value, label }))]} onChange={(paymentStatus) => list.set({ paymentStatus })} />
-          <Select allowClear placeholder="Nguồn" style={{ width: 130 }} value={p.source} options={Object.entries(ORDER_SOURCE).map(([value, label]) => ({ value, label }))} onChange={(source) => list.set({ source })} />
+          <Select allowClear placeholder="Nguồn" style={{ width: 130 }} value={p.source} options={Object.entries(ORDER_SOURCE).map(([value, label]) => ({ value, label: PLATFORM[value] ? <BrandLabel id={value} size={14}>{label}</BrandLabel> : label }))} onChange={(source) => list.set({ source })} />
           <Select allowClear placeholder="Phụ trách" style={{ width: 130 }} value={p.owner} options={[{ value: 'me', label: 'Của tôi' }]} onChange={(owner) => list.set({ owner })} />
           <DatePicker.RangePicker style={{ width: 240 }} format="DD/MM/YYYY" value={p.from && p.to ? [dayjs(p.from), dayjs(p.to)] : null}
             onChange={(r) => list.set({ from: r?.[0]?.format('YYYY-MM-DD'), to: r?.[1]?.format('YYYY-MM-DD') })} />

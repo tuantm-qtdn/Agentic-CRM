@@ -6,6 +6,7 @@ import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
 import { PageTitle } from '../../components/common'
 import { GridTable } from '../../components/GridTable'
+import { BrandLogo } from '../../components/BrandLogo'
 import { dt, num, RUN_STATUS, StatusTag, vnd } from '../../format'
 import { useLoad } from '../../useLoad'
 import { useRealtime } from '../../realtime'
@@ -85,7 +86,7 @@ export default function Runs() {
           { key: 'agent_key', title: 'Agent', dataIndex: 'agent_key', render: (v) => AGENT_NAME[v] ?? v },
           { key: 'trigger', title: 'Kích hoạt', dataIndex: 'trigger', width: 170, render: (v) => v === 'studio.test' ? <Tag color="cyan">Chạy thử</Tag> : v },
           { key: 'status', title: 'Kết quả', dataIndex: 'status', width: 130, render: (v) => <StatusTag map={RUN_STATUS} value={v} /> },
-          { key: 'provider', title: 'LLM', dataIndex: 'provider', width: 140, render: (v) => v ? <Tag>{v}</Tag> : '—' },
+          { key: 'provider', title: 'LLM', dataIndex: 'provider', width: 140, render: (v) => v ? <Tag icon={<BrandLogo id={v} size={13} />}>{v}</Tag> : '—' },
           { key: 'tokens', title: 'Token vào/ra', width: 130, align: 'right', render: (_, r: any) => `${num(r.tokens_in)} / ${num(r.tokens_out)}` },
           { key: 'cost', title: 'Chi phí', dataIndex: 'cost', width: 100, align: 'right', render: vnd },
         ]} />

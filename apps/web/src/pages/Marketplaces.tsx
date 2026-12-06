@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Empty, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd'
-import { ReloadOutlined, ShopOutlined } from '@ant-design/icons'
+import { ReloadOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, errorText } from '../api'
 import { can, useAuth } from '../auth'
 import { message } from '../feedback'
 import { dt, PLATFORM, vnd } from '../format'
+import { BrandLogo } from '../components/BrandLogo'
 import { useLoad } from '../useLoad'
 import { useRealtime } from '../realtime'
 
 const MO_STATUS: Record<string, [string, string]> = {
   pending: ['Chờ xác nhận', 'default'], confirmed: ['Chờ lấy hàng', 'blue'], shipping: ['Đang giao', 'cyan'], completed: ['Hoàn thành', 'green'], cancelled: ['Đã huỷ', 'red'], returned: ['Trả hàng', 'volcano'],
 }
-const PlatformTag = ({ v }: { v: string }) => <Tag color={PLATFORM[v]?.[1]}>{PLATFORM[v]?.[0] ?? v}</Tag>
+const PlatformTag = ({ v }: { v: string }) => <Tag icon={<BrandLogo id={v} size={13} />} className="platform-tag">{PLATFORM[v]?.[0] ?? v}</Tag>
 
 type Shop = {
   id: string; platform: string; adapter: string; name: string; branch_id: string | null; owner_id: string | null; push_stock: boolean; status: string
@@ -53,7 +54,7 @@ function ShopCard({ s, onChanged }: { s: Shop; onChanged: () => void }) {
     if (r.needsMatching) message.warning(`Đơn ${r.externalOrderId} có sản phẩm chưa khớp, chưa trừ kho`)
   }, ok)
   return (
-    <Card size="small" className="mp-shop" title={<Space><ShopOutlined /><PlatformTag v={s.platform} />{s.name}{mock && <Tag>Giả lập</Tag>}{s.status === 'error' && <Tag color="red">Lỗi đồng bộ</Tag>}</Space>}
+    <Card size="small" className="mp-shop" title={<Space><PlatformTag v={s.platform} />{s.name}{mock && <Tag>Giả lập</Tag>}{s.status === 'error' && <Tag color="red">Lỗi đồng bộ</Tag>}</Space>}
       extra={<Space>
         {can(me, 'order:write') && <Button size="small" icon={<ReloadOutlined />} loading={busy === 'sync'} onClick={() => run('sync', () => api.post(`/marketplaces/${s.id}/sync`, {}), 'Đã đồng bộ')}>Đồng bộ</Button>}
         {admin && <Popconfirm title="Ngắt kết nối shop? Đơn đã về vẫn giữ nguyên." onConfirm={() => run('del', () => api.delete(`/marketplaces/${s.id}`), 'Đã ngắt kết nối')}><Button size="small" danger>Ngắt</Button></Popconfirm>}
@@ -102,10 +103,10 @@ function ShopsTab({ shops, reload }: { shops: Shop[]; reload: () => void }) {
       {result === 'error' && <Alert type="error" showIcon title={sp.get('message') ?? 'Kết nối thất bại'} />}
       {can(me, 'integration:configure') && <Card size="small" title="Kết nối shop">
         <Space wrap>
-          <Button onClick={() => connectReal('shopee')}>Kết nối Shopee</Button>
-          <Button onClick={() => connectReal('tiktok-shop')}>Kết nối TikTok Shop</Button>
-          <Button className="mp-connect-mock-shopee" loading={busy === 'shopee'} onClick={() => connectMock('shopee')}>Bật shop Shopee giả lập</Button>
-          <Button loading={busy === 'tiktok_shop'} onClick={() => connectMock('tiktok_shop')}>Bật shop TikTok giả lập</Button>
+          <Button icon={<BrandLogo id="shopee" />} onClick={() => connectReal('shopee')}>Kết nối Shopee</Button>
+          <Button icon={<BrandLogo id="tiktok" />} onClick={() => connectReal('tiktok-shop')}>Kết nối TikTok Shop</Button>
+          <Button className="mp-connect-mock-shopee" icon={<BrandLogo id="shopee" />} loading={busy === 'shopee'} onClick={() => connectMock('shopee')}>Bật shop Shopee giả lập</Button>
+          <Button icon={<BrandLogo id="tiktok" />} loading={busy === 'tiktok_shop'} onClick={() => connectMock('tiktok_shop')}>Bật shop TikTok giả lập</Button>
         </Space>
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
           Kết nối thật cần nhập app đối tác (Partner ID/Key của Shopee, App Key/Secret của TikTok Shop) ở trang <Link to="/integrations">Tích hợp</Link>. Shop giả lập dùng để thử luồng đơn sàn.

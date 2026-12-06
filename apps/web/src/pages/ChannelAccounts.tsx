@@ -7,6 +7,7 @@ import { can, useAuth } from '../auth'
 import { message } from '../feedback'
 import { FormDrawer } from '../templates'
 import { useLoad } from '../useLoad'
+import { BrandLogo } from '../components/BrandLogo'
 
 type Settings = { sendWindowHours?: number | null; humanWindowHours?: number | null; greeting?: string; aiEnabled?: boolean; widgetTitle?: string; widgetColor?: string; askPhone?: boolean }
 type Account = {
@@ -68,7 +69,7 @@ export default function ChannelAccounts({ ready, platformReady }: { ready: Recor
         </Tooltip>
         {Object.entries({ ...OAUTH_ADAPTERS, ...DIRECT_ADAPTERS }).map(([id, name]) => (
           <Tooltip key={id} title={ready[id] ? '' : `Nhập thông tin ứng dụng ${name} ở bảng Nhắn tin bên dưới trước`}>
-            <Button size="small" icon={<LinkOutlined />} disabled={!ready[id]} onClick={() => connect(id)}>Kết nối {id === 'zalo-oa' ? 'Zalo bằng App riêng' : name}</Button>
+            <Button size="small" icon={<BrandLogo id={id} size={14} />} disabled={!ready[id]} onClick={() => connect(id)}>Kết nối {id === 'zalo-oa' ? 'Zalo bằng App riêng' : name}</Button>
           </Tooltip>
         ))}
         <Button size="small" icon={<PlusOutlined />} onClick={() => setAddWeb(true)}>Thêm webchat</Button>
@@ -77,7 +78,7 @@ export default function ChannelAccounts({ ready, platformReady }: { ready: Recor
         locale={{ emptyText: 'Chưa có kênh. Kết nối Zalo OA, Fanpage, Instagram, WhatsApp, Telegram hoặc thêm webchat để khách nhắn vào hộp thư.' }}
         columns={[
           { title: 'Kênh', dataIndex: 'name', render: (v, a) => <Space orientation="vertical" size={0}>
-            <Space size={6}><Tag color={CHANNEL[a.channel]?.[1]}>{CHANNEL[a.channel]?.[0] ?? a.channel}</Tag><b>{v}</b>{a.channel === 'zalo' && <Tag>{a.adapter === 'zalo-oa-shared' ? 'App VNPT' : 'App riêng'}</Tag>}</Space>
+            <Space size={6}><Tag icon={<BrandLogo id={a.channel} size={14} />} className="channel-tag">{CHANNEL[a.channel]?.[0] ?? a.channel}</Tag><b>{v}</b>{a.channel === 'zalo' && <Tag>{a.adapter === 'zalo-oa-shared' ? 'App VNPT' : 'App riêng'}</Tag>}</Space>
             {a.status === 'error' && a.last_error && <Typography.Text type="danger" style={{ fontSize: 12 }}>{a.last_error}</Typography.Text>}
           </Space> },
           { title: 'Chi nhánh', dataIndex: 'branch_id', width: 200, render: (v, a) => branchOpts.length

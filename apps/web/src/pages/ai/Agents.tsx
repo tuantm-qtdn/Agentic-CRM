@@ -4,6 +4,7 @@ import { ExperimentOutlined, RobotOutlined, SendOutlined } from '@ant-design/ico
 import { api, call } from '../../api'
 import { can, useAuth } from '../../auth'
 import { PageTitle } from '../../components/common'
+import { BrandLabel } from '../../components/BrandLogo'
 import { num, RISK, StatusTag } from '../../format'
 import { useLoad } from '../../useLoad'
 import { AGENT_NAME, AUTONOMY } from './names'
@@ -122,7 +123,7 @@ function TestDrawer({ agentKey, onClose }: { agentKey?: string; onClose: () => v
       </Space.Compact>
       {last && <>
         <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-          {last.provider ? `LLM: ${last.provider} · ` : ''}Token vào/ra: {num(last.usage.inputTokens)} / {num(last.usage.outputTokens)}
+          {last.provider ? <>LLM: <BrandLabel id={last.provider} size={13} gap={4}>{last.provider}</BrandLabel> · </> : ''}Token vào/ra: {num(last.usage.inputTokens)} / {num(last.usage.outputTokens)}
         </Typography.Paragraph>
         {last.actions.length > 0 && <Card size="small" title="Công cụ agent đã gọi" style={{ marginBottom: 12 }}>
           {last.actions.map((a, i) => <div key={i} style={{ marginBottom: 6 }}><Tag color={a.kind === 'approval' ? 'gold' : 'blue'}>{a.label}</Tag>
