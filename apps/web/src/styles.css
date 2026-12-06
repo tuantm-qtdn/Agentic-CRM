@@ -33,7 +33,7 @@ body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smooth
 .av { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-weight: 700; font-size: 12px; background: var(--p-solid, var(--p2)); flex: none; }
 
 /* ---------- Sidebar ---------- */
-.sidebar { position: fixed !important; top: var(--tb); left: 0; bottom: 0; border-right: 1px solid var(--menu-line, var(--line)); z-index: 40; }
+.sidebar { box-sizing: border-box; position: fixed !important; top: var(--tb); left: 0; bottom: 0; border-right: 1px solid var(--menu-line, var(--line)); z-index: 40; }
 .sidebar .ant-layout-sider-children { display: flex; flex-direction: column; }
 .sb-scroll { overflow: auto; padding: 12px 0 16px; flex: 1; }
 .sb-foot { border-top: 1px solid var(--menu-line, var(--line)); padding: 10px 14px; font-size: 11px; color: var(--menu-muted, var(--muted)); white-space: nowrap; }
@@ -50,7 +50,7 @@ body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smooth
 .sidebar .sb-grp-open .sb-chev { color: var(--menu-text, var(--p)); transform: translateX(2px); }
 
 /* ---------- Panel cấp 2–3 gắn liền mép phải sidebar ---------- */
-.sb-panel { position: fixed; top: var(--tb); bottom: 0; left: var(--sb); width: var(--sb-panel); z-index: 42; background: var(--menu-bg, var(--surface)); border-right: 1px solid var(--menu-line, var(--line));
+.sb-panel { box-sizing: border-box; position: fixed; top: var(--tb); bottom: 0; left: var(--sb); width: var(--sb-panel); z-index: 42; background: var(--menu-bg, var(--surface)); border-right: 1px solid var(--menu-line, var(--line));
   box-shadow: 10px 0 24px -14px rgba(16, 38, 67, .35); display: flex; flex-direction: column; animation: sb-panel-in .16s ease-out; }
 @keyframes sb-panel-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 .sb-panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 8px 10px 16px; border-bottom: 1px solid var(--menu-line, var(--line2)); }

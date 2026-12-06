@@ -87,3 +87,22 @@ test('menu và bảng Lead giữ bố cục khi đổi kích thước cửa sổ
   const table = main.locator('.list-table-scroll .ant-table-content');
   await expect.poll(() => table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 });
+
+test('Email giữ bộ lọc và thao tác cùng hàng, Hộp thư hiện đủ nội dung giả lập', async ({ page, request, consoleErrors: _ }) => {
+  await loginPage(page, await tokenFor(request));
+  await page.goto('/email');
+  const search = page.getByPlaceholder('Tìm theo email, tên khách, tiêu đề');
+  const settings = page.getByRole('button', { name: 'Kiểm tra tên miền gửi' });
+  await expect(search).toBeVisible();
+  await expect(settings).toBeVisible();
+  await expect.poll(async () => {
+    const searchBox = await search.boundingBox();
+    const settingsBox = await settings.boundingBox();
+    return !!searchBox && !!settingsBox && Math.abs(searchBox.y - settingsBox.y) < 4;
+  }).toBe(true);
+
+  await page.goto('/inbox');
+  const example = page.getByRole('textbox', { name: 'Tin giả lập' });
+  await expect(example).toHaveValue('Shop ơi kem chống nắng giá bao nhiêu?');
+  await expect.poll(() => example.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
