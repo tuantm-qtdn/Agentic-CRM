@@ -8,6 +8,7 @@ import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { removeVietnameseTones } from './phone';
 import { applyIndustryPack, toIndustryKey } from './industry';
+import { InboxSettings } from './inbox';
 
 /** Số ngày dùng thử của cửa hàng mới. */
 export const TRIAL_DAYS = 14;
@@ -70,6 +71,8 @@ async function seedTenantDefaults(tx: Tx, tenantId: string) {
   await tx.insertInto('agent_configs').values(
     ['sales_chat', 'lead_nurture', 'collections', 'copilot', 'support', 'analytics'].map((agent_key) => ({ tenant_id: tenantId, id: newId(), agent_key, autonomy: 'off' })),
   ).execute();
+  // Cửa hàng mới: hội thoại của khách chưa ai phụ trách chia xoay vòng cho nhân viên bán hàng đang trực (cửa hàng cũ giữ cài đặt cũ)
+  await tx.insertInto('inbox_settings').values({ tenant_id: tenantId, id: newId(), branch_id: null, settings: json(InboxSettings.parse({ assignment: { mode: 'round_robin', teamId: null } })) }).execute();
 }
 
 /** Agent bật sẵn ở mức nháp (người duyệt) cho cửa hàng tạo kèm dữ liệu mẫu, để thử ngay Trợ lý nhân viên và Hỏi đáp số liệu */

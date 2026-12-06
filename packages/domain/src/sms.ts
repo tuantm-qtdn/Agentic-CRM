@@ -62,6 +62,8 @@ export const DEFAULT_SMS_TEMPLATES: z.input<typeof SmsTemplateInput>[] = [
   { code: 'payment_reminder', name: 'Nhắc thanh toán', body: '{shop}: Don {order_code} con {amount} chua thanh toan. Quy khach vui long thanh toan som. Xin cam on!', purpose: 'transactional' },
   { code: 'appointment_reminder', name: 'Nhắc lịch hẹn', body: '{shop}: Nhac lich {service} luc {time}. Can doi lich vui long goi {hotline}.', purpose: 'transactional' },
   { code: 'after_sale', name: 'Hỏi thăm sau bán', body: '{shop} cam on {name} da mua hang. Moi gop y xin nhan lai tin nay. Tu choi nhan tin: soan TC.', purpose: 'care' },
+  // Mẫu quảng cáo mặc định để chủ cửa hàng thử chiến dịch ngay (tin QC theo quy định phải có chữ QC và cách từ chối)
+  { code: 'promo', name: 'Ưu đãi cho khách quen (quảng cáo)', body: 'QC {shop}: Uu dai rieng cho {name} trong tuan nay, lien he shop de nhan qua. Tu choi nhan tin: soan TC.', purpose: 'marketing' },
 ];
 
 export async function ensureSmsTemplates(tx: Tx, tenantId: string) {

@@ -97,10 +97,10 @@ function SlaSettings() {
         <Form.Item name={['assignment', 'ownerEvenIfAway']} label="Giao cho người phụ trách khách cả khi họ đang vắng (giữ quan hệ khách quen)" valuePropName="checked"
           extra="Xoay vòng và ít việc nhất chỉ chọn người Đang trực; cả nhóm vắng thì hội thoại để trống chờ nhận."><Switch /></Form.Item>
         <Form.Item name={['assignment', 'mode']} label="Cách giao">
-          <Select options={[{ value: 'none', label: 'Không tự giao, nhân viên tự nhận' }, { value: 'round_robin', label: 'Xoay vòng trong nhóm' }, { value: 'least_loaded', label: 'Người đang ít hội thoại nhất' }]} />
+          <Select options={[{ value: 'none', label: 'Không tự giao, nhân viên tự nhận' }, { value: 'round_robin', label: 'Xoay vòng' }, { value: 'least_loaded', label: 'Người đang ít hội thoại nhất' }]} />
         </Form.Item>
-        {mode && mode !== 'none' && <Form.Item name={['assignment', 'teamId']} label="Nhóm nhận" rules={[{ required: true, message: 'Chọn nhóm' }]}>
-          <Select options={(people.data?.teams ?? []).map((t) => ({ value: t.id, label: t.name }))} />
+        {mode && mode !== 'none' && <Form.Item name={['assignment', 'teamId']} label="Nhóm nhận" extra="Để trống: chia cho nhân viên bán hàng đang trực (cùng chi nhánh). Không ai trực thì hội thoại chờ nhân viên tự nhận.">
+          <Select allowClear placeholder="Mọi nhân viên bán hàng đang trực" options={(people.data?.teams ?? []).map((t) => ({ value: t.id, label: t.name }))} />
         </Form.Item>}
         <Typography.Title level={5}>Hạn phản hồi (SLA)</Typography.Title>
         <Form.Item name={['sla', 'enabled']} label="Bật hạn phản hồi" valuePropName="checked"><Switch /></Form.Item>
