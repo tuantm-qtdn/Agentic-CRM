@@ -152,7 +152,7 @@ export default function Inbox() {
   )
 
   const chatCol = !sel ? <Card size="small"><Empty style={{ margin: 48 }} description="Chọn một hội thoại" /></Card> : (
-    <Card size="small" className="inbox-chat" styles={{ body: { display: 'flex', flexDirection: 'column', height: narrow ? 'calc(100vh - 200px)' : 'calc(100vh - 250px)' } }}
+    <Card size="small" className="inbox-chat" styles={{ title: { whiteSpace: 'normal', overflow: 'visible' }, body: { display: 'flex', flexDirection: 'column', height: narrow ? 'calc(100vh - 200px)' : 'calc(100vh - 250px)' } }}
       title={cur && <Space wrap size={6}>
         {narrow && <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => setSel()} aria-label="Về danh sách" />}
         <Link to={`/contacts/${cur.contact_id}`}>{list.find((c) => c.id === sel)?.full_name ?? 'Khách'}</Link>
