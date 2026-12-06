@@ -101,6 +101,26 @@ export interface ReProjectsTable extends TenantScoped {
 export interface ReBlocksTable extends TenantScoped { project_id: string; name: string; kind: Generated<string>; floors: number | null; position: Generated<number>; note: string | null; created_at: Generated<Date> }
 export interface RePriceVersionsTable extends TenantScoped { project_id: string; name: string; note: string | null; changed: Generated<number>; skipped: Generated<number>; created_by: string | null; created_at: Generated<Date> }
 export interface RePriceItemsTable { tenant_id: string; version_id: string; product_id: string; old_price_vnd: string | number | null; new_price_vnd: string | number; applied: Generated<boolean>; skip_reason: string | null }
+/** BĐS 3 (migration 045): phương án thanh toán, chiết khấu, phiếu tính giá */
+type Num = ColumnType<string, number | string, number | string>;
+type NumOpt = ColumnType<string | null, number | string | null | undefined, number | string | null>;
+type DateOnly = ColumnType<string, string, string>;
+export interface RePaymentPlansTable extends TenantScoped {
+  project_id: string; name: string; kind: Generated<string>; installments: Generated<Json>; loan: Generated<Json | null>; note: Generated<string | null>;
+  active: Generated<boolean>; position: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface ReDiscountsTable extends TenantScoped {
+  project_id: string; name: string; kind: string; value: Num; stackable: Generated<boolean>; conditions: Generated<Json>; needs_approval: Generated<boolean>;
+  active: Generated<boolean>; position: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface RePriceSheetsTable extends TenantScoped {
+  code: string; project_id: string; product_id: string; contact_id: string | null; plan_id: string | null; discount_ids: Generated<string[]>;
+  extra_discount_vnd: Generated<string | number>; extra_reason: string | null; units_count: Generated<number>; returning_customer: Generated<boolean>; deposit_date: DateOnly;
+  loan_pct: NumOpt; loan_rate_pct: NumOpt; loan_months: number | null;
+  price_vnd: string | number; discount_vnd: string | number; net_vnd: string | number; discount_pct: Num; snapshot: Json;
+  status: Generated<string>; approval_level: string | null; approval_reason: string | null; decided_by: Generated<string | null>; decided_at: TsOpt; decision_note: Generated<string | null>;
+  sent_at: TsOpt; valid_until: ColumnType<string | null, string | null | undefined, string | null>; created_by: string | null; created_at: Generated<Date>;
+}
 export interface ProductCategoriesTable extends TenantScoped { name: string; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
 export interface StockLevelsTable { tenant_id: string; product_id: string; branch_id: string; on_hand: Generated<number>; reserved: Generated<number>; updated_at: Generated<Date> }
 export interface StockMovementsTable extends TenantScoped {
@@ -364,6 +384,9 @@ export interface Database {
   re_blocks: ReBlocksTable;
   re_price_versions: RePriceVersionsTable;
   re_price_items: RePriceItemsTable;
+  re_payment_plans: RePaymentPlansTable;
+  re_discounts: ReDiscountsTable;
+  re_price_sheets: RePriceSheetsTable;
   accounts: AccountsTable;
   service_keys: ServiceKeysTable;
   branches: BranchesTable;

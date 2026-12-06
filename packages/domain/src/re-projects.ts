@@ -490,6 +490,8 @@ function headerKeys(h: string): string[] {
   return [...new Set([a, norm(h.replace(/[()[\]]/g, ' ')), b, strip(a), strip(b)].filter(Boolean))];
 }
 
+const PHASE_SHORT: Record<UnitPhase, string> = { open: 'đang mở bán', held: 'đang được giữ chỗ', deposited: 'đã cọc', sold: 'đã bán' };
+
 const BOARD_TARGETS: { key: string; label: string; synonyms: string[] }[] = [
   { key: 'sku', label: 'Mã căn', synonyms: ['ma can', 'can', 'ma can ho', 'ma lo', 'lo', 'can so', 'so can', 'unit', 'unit code', 'ma sp', 'ma san pham', 'ma can ho', 'ma bds', 'ma', 'sku', 'can ho', 'so can ho', 'ky hieu can', 'ky hieu'] },
   { key: 'block', label: 'Block / phân khu', synonyms: ['block', 'toa', 'thap', 'tower', 'phan khu', 'khu', 'zone', 'toa nha'] },
@@ -573,7 +575,7 @@ export async function importBoard(tx: Tx, tenantId: string, projectId: string, f
   }
 
   const blocks = new Map((await tx.selectFrom('re_blocks').select(['id', 'name']).where('project_id', '=', projectId).execute()).map((b) => [norm(b.name), b.id as string]));
-  const existing = new Map((await tx.selectFrom('products').select(['id', 'sku', 'name', 'project_id', 'price_vnd', 'floor', 'block_id']).execute()).map((p) => [p.sku.toLowerCase(), p as typeof p & { block_id: string | null }]));
+  const existing = new Map((await tx.selectFrom('products').select(['id', 'sku', 'name', 'project_id', 'price_vnd', 'floor', 'block_id', 'unit_status']).execute()).map((p) => [p.sku.toLowerCase(), p as typeof p & { block_id: string | null; unit_status: string | null }]));
   const blockNames = new Map((await tx.selectFrom('re_blocks').select(['id', 'name']).where('project_id', '=', projectId).execute()).map((b) => [b.id as string, b.name]));
   const states = await unitStates(tx, [...existing.values()].filter((p) => p.project_id === projectId).map((p) => p.id));
   const statuses = (await getCommerceSettings(tx)).unitStatuses;
@@ -634,20 +636,25 @@ export async function importBoard(tx: Tx, tenantId: string, projectId: string, f
       const notes: string[] = [];
       if (str('status')) {
         status = statuses.find((s) => norm(s.label) === norm(str('status')) || s.key === norm(str('status')).replace(/ /g, '_'));
-        if (!status) throw invalid(`Trạng thái "${str('status')}" không có trong cấu hình trạng thái căn (${statuses.map((s) => s.label).join(', ')})`);
-        if (!status.phases.includes('open')) {
+        // Chữ chủ đầu tư hay ghi cho căn đã giao dịch ("Đã bán", "Đã cọc", "Đã ký HĐ") mà cấu hình không có: coi như trạng thái tự động
+        const soldLike = !status && /\b(da ban|ban roi|da coc|dat coc|da ky|hdmb|giu cho|booking|da giao dich)\b/.test(norm(str('status')));
+        if (!status && !soldLike) throw invalid(`Trạng thái "${str('status')}" không có trong cấu hình trạng thái căn (${statuses.map((s) => s.label).join(', ')})`);
+        if (soldLike || !status!.phases.includes('open')) {
+          const label = status?.label ?? str('status');
           const openLabels = statuses.filter((s) => s.phases.includes('open')).map((s) => s.label).join(', ');
           const locked = statuses.find((s) => s.key === 'locked' && s.phases.includes('open'));
           // Căn đã có: bỏ qua cột trạng thái (giữ chỗ, cọc, bán do hệ thống tự cập nhật), vẫn nhập các cột khác
-          if (cur) { notes.push(`Bỏ qua trạng thái "${status.label}": trạng thái này tự cập nhật theo giữ chỗ, đơn cọc`); status = undefined; }
-          else throw invalid(`Căn mới không nhập được trạng thái "${status.label}" (tự cập nhật theo giữ chỗ, đơn cọc). ${locked ? `Căn sàn khác đã bán thì ghi "${locked.label}"` : `Khi nhập chỉ dùng: ${openLabels}`}`);
+          if (cur) { notes.push(`Bỏ qua trạng thái "${label}": trạng thái này tự cập nhật theo giữ chỗ, đơn cọc`); status = undefined; }
+          else throw invalid(`Căn mới không nhập được trạng thái "${label}" (tự cập nhật theo giữ chỗ, đơn cọc). ${locked ? `Căn sàn khác đã bán thì ghi "${locked.label}"` : `Khi nhập chỉ dùng: ${openLabels}`}`);
         }
       }
       const name = str('name') || `${project.name} ${sku}`;
       if (cur) {
         out.action = 'update';
         const phase = states.get(cur.id)?.phase ?? 'open';
-        if (status && phase !== 'open') { notes.push(`Bỏ qua trạng thái "${status.label}": căn đang ${UNIT_PHASE_LABEL[phase].toLowerCase()}`); status = undefined; }
+        if (status && phase !== 'open') { notes.push(`Bỏ qua trạng thái "${status.label}": căn ${PHASE_SHORT[phase]}`); status = undefined; }
+        // Trạng thái trùng hiện tại (vd căn đang Còn tự động mà tệp ghi "Còn") thì coi là không đổi
+        if (status && (status.key === SYSTEM_UNIT_STATUS.open ? null : status.key) === (cur.unit_status ?? null)) status = undefined;
         const changes: string[] = [];
         if (floor !== undefined && (cur.floor ?? '') !== floor) changes.push(`Tầng ${cur.floor ?? '(trống)'} → ${floor}`);
         if (blockName && (blockId === null || (blockId && blockId !== cur.block_id))) changes.push(`Block ${cur.block_id ? blockNames.get(cur.block_id) ?? '?' : '(trống)'} → ${blockName}`);
@@ -683,7 +690,7 @@ export async function importBoard(tx: Tx, tenantId: string, projectId: string, f
             ...(Object.keys(custom).length ? { custom } : {}),
           }, actor, { access: rawOpts.access, branchId: rawOpts.branchId });
           if (status && status.key !== SYSTEM_UNIT_STATUS.open) await tx.updateTable('products').set({ unit_status: status.key }).where('id', '=', p.id).execute();
-          existing.set(sku.toLowerCase(), { id: p.id, sku, name, project_id: projectId, price_vnd: price, floor: floor ?? null, block_id: blockId ?? null });
+          existing.set(sku.toLowerCase(), { id: p.id, sku, name, project_id: projectId, price_vnd: price, floor: floor ?? null, block_id: blockId ?? null, unit_status: status && status.key !== SYSTEM_UNIT_STATUS.open ? status.key : null });
         }
         result.created++;
       }

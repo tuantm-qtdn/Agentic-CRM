@@ -14,6 +14,7 @@ import { receiveBankTransaction, recordPayment } from './payments';
 import { createInvoiceDraft, issueInvoice, updateInvoiceBuyer, type InvoiceIssuer } from './invoices';
 import { createProduct, receiveStock, updateProduct } from './products';
 import { createProject, saveBlock } from './re-projects';
+import { createPriceSheet, listDiscounts, seedSamplePricing } from './re-pricing';
 import { ensureTaskTypes } from './tasks';
 import { createQuote, rejectQuote } from './quotes';
 import { removeVietnameseTones } from './phone';
@@ -142,6 +143,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
   const unitSkus: string[] = [];
   // BĐS 2: căn gắn dự án, block, tầng; thông tin căn ghi vào trường căn chuẩn của gói (loại căn, diện tích, hướng, giá trước VAT...)
   const unitPlace: Record<string, { project: string; block: string; floor: number }> = {};
+  const samplePlans: Record<string, { standardId: string; fastId: string }> = {};
   if (s.productsGenerator) {
     const g = s.productsGenerator;
     const productKeys = new Set((await listCustomFields(tx, 'product')).map((f) => f.key));
@@ -156,6 +158,7 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
         salesPolicy: 'Đặt cọc 50 triệu giữ căn. Thanh toán theo tiến độ hoặc thanh toán nhanh chiết khấu 5% (mẫu).',
       }, actor);
       rec('re_projects', project.id);
+      samplePlans[project.id] = await seedSamplePricing(tx, tenantId, project.id, actor);
       const blockIds: Record<string, string> = {};
       for (const b of pj.blocks) blockIds[b] = (await saveBlock(tx, tenantId, project.id, null, { name: b, kind: 'block', floors: Math.max(...pj.floors) }, actor)).id;
       for (const block of pj.blocks) for (const floor of pj.floors) for (const u of pj.unitsPerFloor) {
@@ -431,6 +434,23 @@ export async function loadSampleData(tx: Tx, tenantId: string, actor: Actor) {
     }
     for (const sku of free.splice(0, n(mix.held))) {
       await addHold(sku, r.pick(generated), r.int(4, 48), sales.length ? r.pick(sales) : undefined);
+    }
+  }
+
+  // Phiếu tính giá mẫu (BĐS 3): sale giữ chỗ lập phiếu cho khách đang giữ; một phiếu chiết khấu thêm đang chờ quản lý duyệt
+  if (s.productsGenerator && unitSkus.length) {
+    const holds = await tx.selectFrom('unit_holds as h').innerJoin('products as p', 'p.id', 'h.product_id').select(['h.product_id', 'h.contact_id', 'h.held_by', 'p.project_id', 'p.price_vnd'])
+      .where('h.status', '=', 'active').where('p.project_id', 'is not', null).where('h.held_by', 'is not', null).orderBy('p.sku').limit(2).execute();
+    for (const [i, h] of holds.entries()) {
+      const plans = samplePlans[h.project_id!];
+      if (!plans) continue;
+      const open = (await listDiscounts(tx, h.project_id!, { activeOnly: true })).find((d) => d.name === 'Mở bán đợt 1');
+      const extra = i === 1 ? Math.round(Number(h.price_vnd) * 0.015 / 1_000_000) * 1_000_000 : 0;
+      const sheet = await createPriceSheet(tx, tenantId, {
+        productId: h.product_id, contactId: h.contact_id, planId: i === 0 ? plans.standardId : plans.fastId, discountIds: open ? [open.id] : [],
+        extraDiscountVnd: extra, extraReason: extra ? 'Khách so sánh với dự án lân cận, xin thêm 1,5% để chốt cọc trong tuần (mẫu)' : null,
+      }, { type: 'user', id: h.held_by! });
+      rec('re_price_sheets', sheet.id);
     }
   }
 
@@ -713,6 +733,9 @@ export async function clearSampleData(tx: Tx, tenantId: string, expectedTotal: n
     const left = await tx.selectFrom('products').select('id').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
     // Căn thật cửa hàng tự thêm vào dự án mẫu: giữ căn, bỏ gắn dự án
     if (left.length) await tx.updateTable('products').set({ project_id: null, block_id: null }).where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
+    await tx.deleteFrom('re_price_sheets').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
+    await tx.deleteFrom('re_discounts').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
+    await tx.deleteFrom('re_payment_plans').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
     await tx.deleteFrom('re_price_items').where('tenant_id', '=', tenantId).where('version_id', 'in', tx.selectFrom('re_price_versions').select('id').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds)).execute();
     await tx.deleteFrom('re_price_versions').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();
     await tx.deleteFrom('re_blocks').where('tenant_id', '=', tenantId).where('project_id', 'in', projectIds).execute();

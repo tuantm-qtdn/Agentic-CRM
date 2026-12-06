@@ -63,7 +63,7 @@ describe.skipIf(!url)('Sửa sau thử BĐS 2 (cần TEST_DATABASE_URL)', () => 
       expect(r.columns[0]!.target).toBe(h === 'Mã căn hộ' ? 'sku' : 'price');
     }
     // Căn mới ghi "Đã bán": báo lỗi kèm gợi ý CĐT khoá
-    expect(dry.rows.find((r) => r.sku === 'RP-R1-0102')!.message).toMatch(/Chủ đầu tư khoá|CĐT khoá/);
+    expect(dry.rows.find((r) => r.sku === 'RP-R1-0102')!.message).toMatch(/Căn mới không nhập được trạng thái "Đã bán".*Chủ đầu tư khoá/);
     await run((tx) => importBoard(tx, t, pj.id, file, owner, { dryRun: false }));
     const board = await run((tx) => projectBoard(tx, pj.id));
     const bySku = Object.fromEntries(Object.values(board.units).map((x) => [x.sku, x]));
@@ -72,9 +72,11 @@ describe.skipIf(!url)('Sửa sau thử BĐS 2 (cần TEST_DATABASE_URL)', () => 
     expect(board.blocks[0]!.stacks).not.toContain('0303');
 
     // Căn đã có: cột trạng thái "Đã cọc" bị bỏ qua, cột khác vẫn cập nhật; đổi tầng hiện ở xem trước
-    const file2 = await xlsx([['Mã căn', 'Tầng', 'Trạng thái', 'Tổng giá'], ['RP-R1-0101', 2, 'Đã cọc', 2_000_000_000]]);
+    const file2 = await xlsx([['Mã căn', 'Tầng', 'Trạng thái', 'Tổng giá'], ['RP-R1-0101', 2, 'Đã cọc', 2_000_000_000], ['RP-R1-0303', 3, 'Còn', 3_000_000_000]]);
     const d2 = await run((tx) => importBoard(tx, t, pj.id, file2, owner, { dryRun: true }));
-    expect(d2).toMatchObject({ errors: 0, updated: 1 });
+    expect(d2).toMatchObject({ errors: 0, updated: 2 });
+    // Căn đang Còn (tự động) mà tệp ghi "Còn": không đổi gì
+    expect(d2.rows[1]!.changes).toBeUndefined();
     expect(d2.rows[0]!.changes).toEqual(['Tầng 1 → 2']);
     expect(d2.rows[0]!.note).toMatch(/Bỏ qua trạng thái "Đã cọc"/);
     await run((tx) => importBoard(tx, t, pj.id, file2, owner, { dryRun: false }));
