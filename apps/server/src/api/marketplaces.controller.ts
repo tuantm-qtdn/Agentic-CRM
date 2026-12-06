@@ -4,7 +4,7 @@ import type { Principal } from '@crm/auth';
 import { withTenant, type Db } from '@crm/db';
 import {
   connectShop, disconnectShop, getShop, invalid, listMarketplaceItems, listMarketplaceOrders, listShops, ListQuery, marketplaceCounts, MarketplaceOrderFilter, MatchFilter,
-  matchMarketplaceItem, mockMarketplaceOrder, receiveMarketplaceOrder, ShopSettingsInput, updateShop,
+  matchMarketplaceItem, mockMarketplaceOrder, receiveMarketplaceOrder, retryMarketplaceOrder, ShopSettingsInput, updateShop,
 } from '@crm/domain';
 import { openSecrets, sealSecrets, secretKeyConfigured, type CommerceProvider, type IntegrationRegistry } from '@crm/integrations';
 import { actorOf, ApiDoc, Auth, CONFIG, DB, Public, RequirePermission, type AppConfig } from '@crm/nest-common';
@@ -32,7 +32,7 @@ export class MarketplacesController extends TenantController {
   constructor(@Inject(DB) db: Db, @Inject(CONFIG) private readonly cfg: AppConfig, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry) { super(db); }
 
   @Get('marketplaces') @RequirePermission('order:read')
-  @ApiDoc({ summary: 'Shop sàn đã kết nối (kho sàn, người phụ trách, số đơn cần khớp sản phẩm)' })
+  @ApiDoc({ summary: 'Shop sàn đã kết nối (kho sàn, người phụ trách, số đơn cần khớp sản phẩm, số đơn chưa cập nhật được)' })
   list(@Auth() p: Principal) {
     return this.tx(p, async (tx) => ({ shops: await listShops(tx), counts: await marketplaceCounts(tx) }));
   }
@@ -96,9 +96,15 @@ export class MarketplacesController extends TenantController {
   }
 
   @Get('marketplaces/orders') @RequirePermission('order:read')
-  @ApiDoc({ summary: 'Đơn sàn đã nhận (lọc shop, cần khớp sản phẩm, trạng thái sàn)', query: listQueryWith(MarketplaceOrderFilter.shape) })
+  @ApiDoc({ summary: 'Đơn sàn đã nhận (lọc shop, cần khớp sản phẩm, chưa cập nhật được, trạng thái sàn)', query: listQueryWith(MarketplaceOrderFilter.shape) })
   orders(@Auth() p: Principal, @Query() query: Record<string, string>) {
     return this.tx(p, (tx) => listMarketplaceOrders(tx, ListQuery.parse(query), MarketplaceOrderFilter.parse(query)));
+  }
+
+  @Post('marketplaces/orders/:id/retry') @RequirePermission('order:write')
+  @ApiDoc({ summary: 'Thử cập nhật lại đơn sàn chưa cập nhật được (thiếu hàng, ...)' })
+  retry(@Auth() p: Principal, @Param('id') id: string) {
+    return this.tx(p, (tx) => retryMarketplaceOrder(tx, p.tenantId, uuid.parse(id), actorOf(p)));
   }
 
   @Get('marketplaces/items') @RequirePermission('order:read')

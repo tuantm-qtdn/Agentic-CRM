@@ -212,7 +212,7 @@ export interface MarketplaceOrdersTable extends TenantScoped {
   shop_id: string; external_order_id: string; status: string; buyer: Generated<Json>; lines: Generated<Json>;
   total_vnd: ColumnType<string, number | undefined, number>; shipping_fee_vnd: ColumnType<string, number | undefined, number>;
   platform_fee_vnd: ColumnType<string | null, number | null | undefined, number | null>; subsidy_vnd: ColumnType<string | null, number | null | undefined, number | null>;
-  ship_address: string | null; order_id: string | null; contact_id: string | null; needs_matching: Generated<boolean>; note: string | null; returned_at: TsOpt; placed_at: TsOpt;
+  ship_address: string | null; order_id: string | null; contact_id: string | null; needs_matching: Generated<boolean>; note: string | null; sync_error: Generated<string | null>; sync_failed_at: TsOpt; returned_at: TsOpt; placed_at: TsOpt;
   created_at: Generated<Date>; updated_at: Generated<Date>;
 }
 type Money = ColumnType<string, number | undefined, number>;

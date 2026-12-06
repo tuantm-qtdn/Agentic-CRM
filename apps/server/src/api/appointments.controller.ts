@@ -61,9 +61,13 @@ export class AppointmentsController extends TenantController {
   }
 
   @Get('work-settings') @RequirePermission('task:read')
-  @ApiDoc({ summary: 'Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa (để vẽ khung lịch)', response: WorkSettings.extend({ businessHours: z.record(z.string(), z.tuple([z.string(), z.string()])) }) })
+  @ApiDoc({ summary: 'Cài đặt lịch hẹn, nhắc khách, tóm tắt buổi sáng của cửa hàng, kèm giờ mở cửa và múi giờ (để vẽ khung lịch)', response: WorkSettings.extend({ businessHours: z.record(z.string(), z.tuple([z.string(), z.string()])), timezone: z.string() }) })
   settings(@Auth() p: Principal) {
-    return this.tx(p, async (tx) => ({ ...(await getWorkSettings(tx)), businessHours: await businessHours(tx) }));
+    return this.tx(p, async (tx) => ({
+      ...(await getWorkSettings(tx)), businessHours: await businessHours(tx),
+      // Múi giờ cửa hàng: lịch vẽ theo giờ cửa hàng, không theo múi giờ trình duyệt
+      timezone: (await tx.selectFrom('tenants').select('timezone').where('id', '=', p.tenantId).executeTakeFirst())?.timezone ?? 'Asia/Ho_Chi_Minh',
+    }));
   }
 
   @Put('work-settings') @RequirePermission('settings:manage')

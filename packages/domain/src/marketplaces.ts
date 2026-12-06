@@ -11,6 +11,7 @@ import { cancelOrder, completeOrder, confirmOrder, createOrder, shipOrder } from
 import { recordPayment } from './payments';
 import { stockForOrder } from './products';
 import { createTicket } from './tickets';
+import { notifyUsers, usersWithRole } from './workflow-engine';
 
 /**
  * M12b Sàn TMĐT. Đơn sàn về M5 để chung khách, kho, báo cáo; không thay phần mềm quản lý sàn.
@@ -52,13 +53,22 @@ export async function listShops(tx: Tx) {
     .select(['s.id', 's.platform', 's.adapter', 's.external_shop_id', 's.name', 's.branch_id', 's.owner_id', 's.push_stock', 's.status', 's.last_synced_at', 's.last_error', 's.created_at',
       'b.name as branch_name', 'u.full_name as owner_name',
       sql<number>`(select count(*)::int from marketplace_orders mo where mo.shop_id = s.id and mo.needs_matching)`.as('needs_matching'),
+      sql<number>`(select count(*)::int from marketplace_orders mo where mo.shop_id = s.id and mo.sync_error is not null)`.as('sync_failed'),
       sql<number>`(select count(*)::int from marketplace_products mp where mp.shop_id = s.id and mp.product_id is null)`.as('unmatched_products')])
     .where('s.status', '!=', 'disconnected').orderBy('s.created_at').execute();
 }
 
-/** Lưu shop sau khi uỷ quyền (OAuth) hoặc bật shop giả lập. Kho mặc định: chi nhánh đầu tiên. */
+/** Kho mặc định cho shop sàn: chi nhánh còn nhiều hàng nhất (hoà thì chi nhánh tạo trước). */
+export async function stockiestBranchId(tx: Tx): Promise<string | null> {
+  const b = await tx.selectFrom('branches as b').leftJoin('stock_levels as sl', 'sl.branch_id', 'b.id')
+    .select(['b.id', sql<number>`coalesce(sum(greatest(sl.on_hand - sl.reserved, 0)), 0)::bigint`.as('free')])
+    .groupBy(['b.id', 'b.created_at']).orderBy(sql`2`, 'desc').orderBy('b.created_at').orderBy('b.id').executeTakeFirst();
+  return b?.id ?? null;
+}
+
+/** Lưu shop sau khi uỷ quyền (OAuth) hoặc bật shop giả lập. Kho mặc định: chi nhánh còn nhiều hàng nhất. */
 export async function connectShop(tx: Tx, tenantId: string, p: { platform: 'shopee' | 'tiktok_shop'; adapter: string; externalShopId: string; name: string; secretEnc?: string | null; tokenExpiresAt?: string | null }, actor: Actor) {
-  const branch = await tx.selectFrom('branches').select('id').orderBy('created_at').executeTakeFirst();
+  const branch = { id: await stockiestBranchId(tx) };
   const existing = await tx.selectFrom('marketplace_shops').select('id').where('platform', '=', p.platform).where('external_shop_id', '=', p.externalShopId).executeTakeFirst();
   const id = existing?.id ?? newId();
   if (existing) {
@@ -250,13 +260,48 @@ export async function processMarketplaceOrder(tx: Tx, tenantId: string, id: stri
   return { id, orderId, needsMatching: false };
 }
 
-async function advanceOrder(tx: Tx, tenantId: string, orderId: string, mo: { id: string; status: string; external_order_id: string; returned_at: Date | null; shop_id: string }, label: string, actor: Actor) {
+/** Thử cập nhật lại đơn sàn (sau khi nhập thêm hàng, đổi kho sàn...). Trả lỗi còn lại nếu vẫn chưa được. */
+export async function retryMarketplaceOrder(tx: Tx, tenantId: string, id: string, actor: Actor) {
+  const mo = await tx.selectFrom('marketplace_orders').select('id').where('id', '=', id).executeTakeFirst();
+  if (!mo) throw notFound('đơn sàn');
+  const r = await processMarketplaceOrder(tx, tenantId, id, actor);
+  const after = await tx.selectFrom('marketplace_orders').select('sync_error').where('id', '=', id).executeTakeFirstOrThrow();
+  return { ...r, syncError: after.sync_error };
+}
+
+type MoRow = { id: string; status: string; external_order_id: string; returned_at: Date | null; shop_id: string; sync_error: string | null };
+
+async function advanceOrder(tx: Tx, tenantId: string, orderId: string, mo: MoRow, label: string, actor: Actor) {
+  let failed = false;
+  await advanceSteps(tx, tenantId, orderId, mo, label, actor, () => { failed = true; });
+  // Cập nhật được hết thì xoá lỗi cũ
+  if (!failed && mo.sync_error) await tx.updateTable('marketplace_orders').set({ sync_error: null, sync_failed_at: null, updated_at: new Date() }).where('id', '=', mo.id).execute();
+}
+
+/** Ghi lỗi đồng bộ lên đơn sàn; lần đầu lỗi (hoặc lỗi khác lần trước) thì báo người phụ trách shop và chủ cửa hàng. */
+async function markSyncError(tx: Tx, tenantId: string, mo: MoRow, orderCode: string, label: string, message: string) {
+  const reason = message.slice(0, 500);
+  await tx.updateTable('marketplace_orders').set({ sync_error: reason, sync_failed_at: new Date(), updated_at: new Date() }).where('id', '=', mo.id).execute();
+  if (mo.sync_error === reason) return;
+  mo.sync_error = reason;
+  const shop = await tx.selectFrom('marketplace_shops').select('owner_id').where('id', '=', mo.shop_id).executeTakeFirst();
+  const to = [...(shop?.owner_id ? [shop.owner_id] : []), ...(await usersWithRole(tx, 'owner'))];
+  await notifyUsers(tx, tenantId, to, {
+    title: `Đơn ${label} ${mo.external_order_id} (${orderCode}) chưa cập nhật được`,
+    body: `Lý do: ${reason}. Xử lý xong (ví dụ nhập thêm hàng, đổi kho sàn) rồi bấm "Thử lại" ở trang Sàn TMĐT.`,
+    link: '/marketplaces?tab=orders&syncFailed=1',
+  });
+}
+
+async function advanceSteps(tx: Tx, tenantId: string, orderId: string, mo: MoRow, label: string, actor: Actor, onFail: () => void) {
   const target = ORDER_TARGET[mo.status as MarketplaceStatus];
   const o = await tx.selectFrom('orders').select(['id', 'code', 'status', 'contact_id', 'branch_id', 'paid_vnd', 'total_vnd']).where('id', '=', orderId).executeTakeFirstOrThrow();
   const step = async (fn: () => Promise<unknown>) => {
     try { await fn(); return true; } catch (e) {
       if (!(e instanceof DomainError)) throw e;
+      onFail();
       await addTimeline(tx, tenantId, o.contact_id, 'order.marketplace_sync', `Đơn ${label} ${mo.external_order_id} (${o.code}) chưa cập nhật được: ${e.message}`.slice(0, 500), actor, orderId);
+      await markSyncError(tx, tenantId, mo, o.code, label, e.message);
       return false;
     }
   };
@@ -291,20 +336,24 @@ async function advanceOrder(tx: Tx, tenantId: string, orderId: string, mo: { id:
   }
 }
 
-export const MarketplaceOrderFilter = z.object({ shopId: z.string().uuid().optional(), needsMatching: z.enum(['1', 'true']).optional(), status: z.enum(MARKETPLACE_STATUSES).optional() });
+export const MarketplaceOrderFilter = z.object({
+  shopId: z.string().uuid().optional(), needsMatching: z.enum(['1', 'true']).optional(), syncFailed: z.enum(['1', 'true']).optional(), status: z.enum(MARKETPLACE_STATUSES).optional(),
+});
 export async function listMarketplaceOrders(tx: Tx, query: ListQuery, f: z.infer<typeof MarketplaceOrderFilter>) {
   let qb = tx.selectFrom('marketplace_orders as mo').innerJoin('marketplace_shops as s', 's.id', 'mo.shop_id').leftJoin('orders as o', 'o.id', 'mo.order_id').leftJoin('contacts as c', 'c.id', 'mo.contact_id')
-    .select(['mo.id', 'mo.external_order_id', 'mo.status', 'mo.total_vnd', 'mo.needs_matching', 'mo.note', 'mo.placed_at', 'mo.order_id', 'mo.lines', 's.name as shop_name', 's.platform', 'o.code as order_code', 'c.full_name as contact_name', 'mo.contact_id']);
+    .select(['mo.id', 'mo.external_order_id', 'mo.status', 'mo.total_vnd', 'mo.needs_matching', 'mo.note', 'mo.sync_error', 'mo.sync_failed_at', 'mo.placed_at', 'mo.order_id', 'mo.lines', 's.name as shop_name', 's.platform', 'o.code as order_code', 'c.full_name as contact_name', 'mo.contact_id']);
   if (f.shopId) qb = qb.where('mo.shop_id', '=', f.shopId);
   if (f.needsMatching) qb = qb.where('mo.needs_matching', '=', true);
+  if (f.syncFailed) qb = qb.where('mo.sync_error', 'is not', null);
   if (f.status) qb = qb.where('mo.status', '=', f.status);
   if (query.q) { const q = `%${query.q.replace(/[%_\\]/g, '\\$&')}%`; qb = qb.where((eb) => eb.or([eb('mo.external_order_id', 'ilike', q), eb('o.code', 'ilike', q)])); }
   return paginate(qb, query, { placed_at: 'mo.placed_at', total_vnd: 'mo.total_vnd' }, { defaultSort: 'placed_at:desc', tiebreak: 'mo.id' });
 }
 
 export async function marketplaceCounts(tx: Tx) {
-  const r = await tx.selectFrom('marketplace_orders').select(sql<number>`count(*) filter (where needs_matching)::int`.as('needs_matching')).executeTakeFirst();
-  return { needsMatching: r?.needs_matching ?? 0 };
+  const r = await tx.selectFrom('marketplace_orders')
+    .select([sql<number>`count(*) filter (where needs_matching)::int`.as('needs_matching'), sql<number>`count(*) filter (where sync_error is not null)::int`.as('sync_failed')]).executeTakeFirst();
+  return { needsMatching: r?.needs_matching ?? 0, syncFailed: r?.sync_failed ?? 0 };
 }
 
 /** Đơn giả cho shop giả lập: sản phẩm sàn đã có (hoặc chưa khớp nếu chọn), giá theo giá bán trong CRM làm "giá sàn" */

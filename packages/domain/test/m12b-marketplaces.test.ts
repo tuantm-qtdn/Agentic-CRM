@@ -76,7 +76,7 @@ describe.skipIf(!url)('M12b: đơn sàn TMĐT (cần TEST_DATABASE_URL)', () => 
   it('đơn có sản phẩm chưa khớp: báo cần khớp, chưa trừ kho; khớp tay xong thì tạo đơn', async () => {
     const r = await receive(mo('SP002', 'confirmed', [{ item: 'i-b', sku: 'KHONG-CO', qty: 1, price: 380_000 }]));
     expect(r).toMatchObject({ orderId: null, needsMatching: true });
-    expect(await run((tx) => marketplaceCounts(tx))).toEqual({ needsMatching: 1 });
+    expect(await run((tx) => marketplaceCounts(tx))).toEqual({ needsMatching: 1, syncFailed: 0 });
     expect(await stock(pB, branch2)).toEqual({ onHand: 10, reserved: 0 });
     const list = await run((tx) => listMarketplaceOrders(tx, ListQuery.parse({}), { needsMatching: '1' })) as { items: any[] };
     expect(list.items[0]).toMatchObject({ external_order_id: 'SP002', needs_matching: true });
@@ -84,7 +84,7 @@ describe.skipIf(!url)('M12b: đơn sàn TMĐT (cần TEST_DATABASE_URL)', () => 
 
     const item = (await run((tx) => listMarketplaceItems(tx, ListQuery.parse({}), { unmatched: '1' })) as { items: any[] }).items.find((i) => i.external_item_id === 'i-b')!;
     await run((tx) => matchMarketplaceItem(tx, tenantId, item.id, { productId: pB }, owner));
-    expect(await run((tx) => marketplaceCounts(tx))).toEqual({ needsMatching: 0 });
+    expect(await run((tx) => marketplaceCounts(tx))).toEqual({ needsMatching: 0, syncFailed: 0 });
     const after = (await run((tx) => listMarketplaceOrders(tx, ListQuery.parse({}), {})) as { items: any[] }).items.find((i) => i.external_order_id === 'SP002')!;
     expect(after.order_id).toBeTruthy();
     expect(await stock(pB, branch2)).toEqual({ onHand: 10, reserved: 1 });

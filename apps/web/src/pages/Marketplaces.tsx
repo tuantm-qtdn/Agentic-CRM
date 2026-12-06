@@ -16,7 +16,7 @@ const PlatformTag = ({ v }: { v: string }) => <Tag color={PLATFORM[v]?.[1]}>{PLA
 
 type Shop = {
   id: string; platform: string; adapter: string; name: string; branch_id: string | null; owner_id: string | null; push_stock: boolean; status: string
-  last_synced_at: string | null; last_error: string | null; branch_name: string | null; owner_name: string | null; needs_matching: number; unmatched_products: number
+  last_synced_at: string | null; last_error: string | null; branch_name: string | null; owner_name: string | null; needs_matching: number; unmatched_products: number; sync_failed: number
 }
 type Paged<T> = { items: T[]; total: number }
 
@@ -73,6 +73,8 @@ function ShopCard({ s, onChanged }: { s: Shop; onChanged: () => void }) {
       </Space>
       {(s.needs_matching > 0 || s.unmatched_products > 0) && <Alert type="warning" showIcon style={{ marginTop: 8 }} className="mp-unmatched"
         title={`${s.unmatched_products} sản phẩm sàn chưa khớp với sản phẩm CRM, ${s.needs_matching} đơn đang chờ khớp (chưa trừ kho). Khớp ở tab "Khớp sản phẩm".`} />}
+      {s.sync_failed > 0 && <Alert type="error" showIcon style={{ marginTop: 8 }} className="mp-shop-sync-failed"
+        title={`${s.sync_failed} đơn chưa cập nhật được theo sàn (thường do kho "${s.branch_name ?? 'chưa chọn'}" không đủ hàng). Xem và bấm "Thử lại" ở tab "Đơn sàn".`} />}
       {mock && can(me, 'order:write') && <Space wrap style={{ marginTop: 12 }}>
         <Typography.Text type="secondary">Thử luồng đơn sàn:</Typography.Text>
         <Button size="small" className="mp-mock-order" loading={busy === 'mock'} onClick={() => mockOrder({}, 'Đã nhận một đơn sàn giả')}>Tạo đơn giả</Button>
@@ -115,15 +117,28 @@ function ShopsTab({ shops, reload }: { shops: Shop[]; reload: () => void }) {
 }
 
 function OrdersTab({ shops, onChanged }: { shops: Shop[]; onChanged: () => void }) {
-  const [f, setF] = useState<{ shopId?: string; needsMatching?: string; status?: string; page: number }>({ page: 1 })
+  const { me } = useAuth()
+  const [params] = useSearchParams()
+  const [f, setF] = useState<{ shopId?: string; needsMatching?: string; syncFailed?: string; status?: string; page: number }>(() => ({ page: 1, syncFailed: params.get('syncFailed') ? '1' : undefined }))
   const { data, loading, reload } = useLoad<Paged<any>>('/marketplaces/orders', { ...f, pageSize: 20 })
+  const [retrying, setRetrying] = useState<string>()
   useRealtime((e) => { if (e.type.startsWith('order.')) { void reload(); onChanged() } })
+  const retry = async (id: string) => {
+    setRetrying(id)
+    try {
+      const r = (await api.post(`/marketplaces/orders/${id}/retry`, {})).data
+      if (r.syncError) message.warning(`Vẫn chưa cập nhật được: ${r.syncError}`)
+      else message.success('Đã cập nhật đơn theo trạng thái sàn')
+      void reload(); onChanged()
+    } catch (e) { message.error(errorText(e)) } finally { setRetrying(undefined) }
+  }
   return (
     <>
       <Space wrap style={{ marginBottom: 12 }}>
         <Select allowClear placeholder="Shop" style={{ width: 200 }} value={f.shopId} options={shops.map((s) => ({ value: s.id, label: s.name }))} onChange={(shopId) => setF({ ...f, shopId, page: 1 })} />
         <Select allowClear placeholder="Trạng thái sàn" style={{ width: 160 }} value={f.status} options={Object.entries(MO_STATUS).map(([value, [label]]) => ({ value, label }))} onChange={(status) => setF({ ...f, status, page: 1 })} />
         <Button type={f.needsMatching ? 'primary' : 'default'} className="mp-filter-unmatched" onClick={() => setF({ ...f, needsMatching: f.needsMatching ? undefined : '1', page: 1 })}>Chờ khớp sản phẩm</Button>
+        <Button type={f.syncFailed ? 'primary' : 'default'} className="mp-filter-sync-failed" onClick={() => setF({ ...f, syncFailed: f.syncFailed ? undefined : '1', page: 1 })}>Chưa cập nhật được</Button>
       </Space>
       <Table size="small" rowKey="id" loading={loading} dataSource={data?.items ?? []} className="mp-orders"
         pagination={{ current: f.page, pageSize: 20, total: data?.total ?? 0, onChange: (page) => setF({ ...f, page }) }}
@@ -132,6 +147,13 @@ function OrdersTab({ shops, onChanged }: { shops: Shop[]; onChanged: () => void 
           { key: 'shop', title: 'Shop', dataIndex: 'shop_name' },
           { key: 'status', title: 'Trạng thái sàn', dataIndex: 'status', render: (v) => <Tag color={MO_STATUS[v]?.[1]}>{MO_STATUS[v]?.[0] ?? v}</Tag> },
           { key: 'order', title: 'Đơn CRM', dataIndex: 'order_code', render: (v, r: any) => r.needs_matching ? <Tag color="warning">Chờ khớp sản phẩm</Tag> : v ? <Link to={`/orders?open=${r.order_id}`}>{v}</Link> : '—' },
+          { key: 'sync', title: 'Đồng bộ', dataIndex: 'sync_error', render: (v, r: any) => v
+            ? <Space orientation="vertical" size={4} className="mp-sync-error">
+                <Tag color="error">Chưa cập nhật được</Tag>
+                <Typography.Text type="danger" style={{ fontSize: 12 }}>{v}</Typography.Text>
+                {can(me, 'order:write') && <Button size="small" loading={retrying === r.id} onClick={() => retry(r.id)}>Thử lại</Button>}
+              </Space>
+            : r.order_id ? <Tag color="success">Đã khớp trạng thái</Tag> : '—' },
           { key: 'contact', title: 'Người mua', dataIndex: 'contact_name', render: (v, r: any) => r.contact_id ? <Link to={`/contacts/${r.contact_id}`}>{v}</Link> : '—' },
           { key: 'total', title: 'Tổng tiền', dataIndex: 'total_vnd', align: 'right', render: (v) => vnd(v) },
           { key: 'placed', title: 'Đặt lúc', dataIndex: 'placed_at', render: (v) => dt(v) },
@@ -169,8 +191,9 @@ function ItemsTab({ shops, onChanged }: { shops: Shop[]; onChanged: () => void }
 
 /** M12b: shop sàn TMĐT, đơn sàn và khớp sản phẩm sàn với sản phẩm CRM. */
 export default function Marketplaces() {
-  const { data, reload } = useLoad<{ shops: Shop[]; counts: { needsMatching: number } }>('/marketplaces')
-  const [tab, setTab] = useState('shops')
+  const { data, reload } = useLoad<{ shops: Shop[]; counts: { needsMatching: number; syncFailed: number } }>('/marketplaces')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => ['shops', 'orders', 'items'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'shops')
   const shops = data?.shops ?? []
   return (
     <div>
@@ -178,7 +201,7 @@ export default function Marketplaces() {
       <Typography.Paragraph type="secondary">Đơn Shopee, TikTok Shop tự về mục Đơn hàng, trừ kho đúng chi nhánh của shop. Giá theo giá sàn, sàn thu hộ tiền nên không nhắc công nợ.</Typography.Paragraph>
       <Tabs activeKey={tab} onChange={setTab} items={[
         { key: 'shops', label: 'Shop', children: <ShopsTab shops={shops} reload={reload} /> },
-        { key: 'orders', label: <>Đơn sàn{data?.counts.needsMatching ? <Tag color="warning" style={{ marginLeft: 6 }}>{data.counts.needsMatching} chờ khớp</Tag> : null}</>, children: <OrdersTab shops={shops} onChanged={reload} /> },
+        { key: 'orders', label: <>Đơn sàn{data?.counts.needsMatching ? <Tag color="warning" style={{ marginLeft: 6 }}>{data.counts.needsMatching} chờ khớp</Tag> : null}{data?.counts.syncFailed ? <Tag color="error" style={{ marginLeft: 6 }} className="mp-sync-failed-count">{data.counts.syncFailed} chưa cập nhật được</Tag> : null}</>, children: <OrdersTab shops={shops} onChanged={reload} /> },
         { key: 'items', label: 'Khớp sản phẩm', children: <ItemsTab shops={shops} onChanged={reload} /> },
       ]} />
     </div>

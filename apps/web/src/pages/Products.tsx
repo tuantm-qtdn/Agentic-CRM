@@ -37,7 +37,8 @@ export default function Products() {
   const word = view?.unitWord ?? 'sản phẩm'
   const unitColumns: ListColumn<any>[] = [
     { key: 'sku', title: `Mã ${word}`, dataIndex: 'sku', width: 150, sortable: true },
-    { key: 'name', title: `Tên ${word}`, dataIndex: 'name', sortable: true, render: (v, r: any) => <>{v}{!r.active && <Tag style={{ marginLeft: 6 }}>Ngừng bán</Tag>}</> },
+    // N1: cột tên đủ rộng (nhiều cột thuộc tính cố định độ rộng làm cột tên bị ép, chữ xuống dòng từng từ)
+    { key: 'name', title: `Tên ${word}`, dataIndex: 'name', width: 260, sortable: true, render: (v, r: any) => <div style={{ minWidth: 240 }} className="unit-name">{v}{!r.active && <Tag style={{ marginLeft: 6 }}>Ngừng bán</Tag>}</div> },
     ...(view?.attributes ?? []).map((a) => ({ key: `attr_${a.key}`, title: a.label, width: a.key === 'project' ? 180 : 120, render: (_: unknown, r: any) => r.attrs?.[a.key] ?? '—' })),
     { key: 'price_vnd', title: 'Giá bán', dataIndex: 'price_vnd', align: 'right', width: 150, sortable: true, render: vnd },
     { key: 'unit_state', title: 'Trạng thái', width: 230, render: (_: unknown, r: any) => <UnitStateTag s={units.states[r.id]} /> },
