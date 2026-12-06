@@ -4,7 +4,7 @@ import { newId, type Tx } from '@crm/db';
 import { audit } from './audit';
 import { invalid, notFound } from './errors';
 
-export const AttachmentEntities = ['contact', 'company', 'lead', 'deal', 'order', 'task', 'conversation'] as const;
+export const AttachmentEntities = ['contact', 'company', 'lead', 'deal', 'order', 'task', 'conversation', 'product', 'ticket', 'appointment'] as const;
 export type AttachmentEntity = (typeof AttachmentEntities)[number];
 
 /** Kho tệp. 'db' lưu trong Postgres (demo, tệp nhỏ); 's3' (S3/MinIO/Supabase Storage) dùng cho staging/production. */

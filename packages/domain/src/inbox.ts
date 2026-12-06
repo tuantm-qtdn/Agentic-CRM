@@ -2,6 +2,7 @@ import { conversationKey, createEvent, Topics, type Actor } from '@crm/contracts
 import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
+import { CONTACT_PARAM_PREFIX, contactCustomParams } from './custom-fields';
 import { audit } from './audit';
 import { channelSettings } from './channels';
 import { contactSearch } from './contacts';
@@ -447,8 +448,11 @@ export async function renderCanned(tx: Tx, convId: string, body: string, userId:
       .orderBy('payment_requests.created_at', 'desc').executeTakeFirst();
     vars.link_thanh_toan = pr?.pay_url ?? '';
   }
+  // Trường tùy chỉnh của khách: {khach.ma_truong} (không nhạy cảm)
+  if (body.includes(`{${CONTACT_PARAM_PREFIX}`)) Object.assign(vars, await contactCustomParams(tx, conv.contact_id));
   const missing: string[] = [];
-  const text = body.replace(/\{([a-z_]+)\}/g, (m, k: string) => {
+  const text = body.replace(/\{([a-z_]+(?:\.[a-z0-9_]+)?)\}/g, (m, k: string) => {
+    if (k.startsWith(CONTACT_PARAM_PREFIX)) return vars[k] ?? '';
     if (!(CANNED_VARIABLES as readonly string[]).includes(k)) return m;
     if (!vars[k]) missing.push(k);
     return vars[k] ?? '';

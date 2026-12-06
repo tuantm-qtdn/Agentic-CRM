@@ -4,7 +4,9 @@ import { enqueue } from '@crm/kafka';
 import { z } from 'zod';
 import { audit } from './audit';
 import { addTimeline, contactSearch, likeEsc } from './contacts';
+import { assertStageFields, carryCustom, checkCustomFilter, customRedactor, customWhere, CustomFilter, resolveCustom, type CustomEntity, trustedWrite } from './custom-fields';
 import { DomainError, invalid, notFound } from './errors';
+import { json } from './json';
 import { getSalesSettings } from './leads';
 import { paginate, type ListQuery, type Page } from './list';
 import { normalizeVnPhone } from './phone';
@@ -116,6 +118,8 @@ export const CreateOrderInput = z.object({
   shippingFeeVnd: z.number().int().min(0).max(100_000_000).optional(),
   ownerId: z.string().uuid().optional().nullable(),
   ...ShippingFields,
+  /** Trường tùy chỉnh của đơn (hợp đồng): số HĐ, CCCD người mua... */
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** Mã đơn ngắn, dễ đọc qua điện thoại, không cần đếm bảng (tránh khóa/quét toàn bảng khi scale). */
@@ -153,8 +157,14 @@ const fmt = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
 export async function createOrder(tx: Tx, tenantId: string, raw: z.input<typeof CreateOrderInput>, actor: Actor, opts: {
   branchId?: string | null; unlimitedDiscount?: boolean; source?: (typeof ORDER_SOURCES)[number];
   dealId?: string | null; leadId?: string | null; quoteId?: string | null; fixedPrices?: Map<string, number>; access?: DataAccess;
+  /** Chép trường cùng mã từ lead hoặc cơ hội (A4) */
+  carryFrom?: { entity: CustomEntity; custom: unknown };
 } = {}) {
   const input = CreateOrderInput.parse(raw);
+  // Đơn do kênh/agent tạo không bị chặn vì thiếu trường; nhân viên tạo tay thì kiểm trường bắt buộc
+  let custom = await resolveCustom(tx, 'order', input.custom, {}, { creating: true, checkRequired: !!opts.access && actor.type === 'user' && !opts.carryFrom && !opts.quoteId, access: opts.access, trusted: trustedWrite(actor, opts.access) });
+  if (opts.carryFrom) custom = await carryCustom(tx, opts.carryFrom.entity, 'order', opts.carryFrom.custom, custom);
+  if (opts.access && actor.type === 'user') await assertStageFields(tx, 'order', custom, 'draft');
   const contact = await tx.selectFrom('contacts').select(['id', 'full_name', 'phone', 'address', 'branch_id', 'owner_id']).where('id', '=', input.contactId).where('deleted_at', 'is', null)
     .where(contactScope(opts.access)).executeTakeFirst();
   if (!contact) throw notFound('khách hàng');
@@ -171,6 +181,7 @@ export async function createOrder(tx: Tx, tenantId: string, raw: z.input<typeof 
     recipient_name: input.recipientName || contact.full_name, recipient_phone: input.recipientPhone ?? contact.phone ?? null, ship_address: input.shipAddress || contact.address || null,
     note: input.note ?? null, cod: input.cod ?? false, owner_id: input.ownerId ?? (actor.type === 'user' ? actor.id : contact.owner_id) ?? null,
     source: opts.source ?? (actor.type === 'agent' ? 'chat' : 'manual'), deal_id: opts.dealId ?? null, lead_id: opts.leadId ?? null, quote_id: opts.quoteId ?? null,
+    custom: json(custom),
   }).returningAll().executeTakeFirstOrThrow();
   await writePricedLines(tx, tenantId, 'order_items', id, lines);
   await history(tx, tenantId, id, null, 'draft', actor);
@@ -195,6 +206,7 @@ export const UpdateOrderInput = z.object({
   shippingFeeVnd: z.number().int().min(0).max(100_000_000).optional(),
   ownerId: z.string().uuid().optional().nullable(),
   ...ShippingFields,
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** L05: nháp sửa tự do; đã xác nhận chỉ sửa giao hàng, ghi chú, phí ship; đang giao trở đi chỉ sửa ghi chú. */
@@ -227,6 +239,11 @@ export async function updateOrder(tx: Tx, tenantId: string, id: string, raw: unk
   if (input.note !== undefined) set.note = input.note || null;
   if (input.cod !== undefined) set.cod = input.cod;
   if (input.ownerId !== undefined) set.owner_id = input.ownerId;
+  if (input.custom !== undefined) {
+    const custom = await resolveCustom(tx, 'order', input.custom, (o.custom ?? {}) as Record<string, unknown>, { access: opts.access, recordId: id, trusted: trustedWrite(actor, opts.access) });
+    await assertStageFields(tx, 'order', custom, o.status);
+    set.custom = json(custom);
+  }
   if (!Object.keys(set).length) return getOrder(tx, id, opts.access);
   await tx.updateTable('orders').set({ ...set, updated_at: sql`now()` }).where('id', '=', id).execute();
   await audit(tx, tenantId, actor, 'order.update', 'order', id, { total: Number(o.total_vnd) }, { ...set, items: input.items?.length });
@@ -252,6 +269,9 @@ async function warehouseOf(tx: Tx, o: { branch_id?: string | null }) {
 }
 
 async function transition(tx: Tx, tenantId: string, o: { id: string; code: string; contact_id: string; status: string }, to: string, actor: Actor, set: Record<string, unknown> = {}, note?: string | null) {
+  // Bắt buộc theo giai đoạn (A3): ví dụ số hợp đồng bắt buộc khi đơn sang "Đã xác nhận"
+  const cur = await tx.selectFrom('orders').select('custom').where('id', '=', o.id).executeTakeFirst();
+  if (actor.type !== 'system') await assertStageFields(tx, 'order', cur?.custom, to);
   await tx.updateTable('orders').set({ status: to, ...set, updated_at: sql`now()` }).where('id', '=', o.id).execute();
   await history(tx, tenantId, o.id, o.status, to, actor, note);
   await addTimeline(tx, tenantId, o.contact_id, `order.${to}`, `Đơn ${o.code}: ${STATUS_LABEL[to] ?? to}${note ? ` (${note})` : ''}`, actor, o.id);
@@ -334,6 +354,8 @@ export const OrderFilter = z.object({
   branchId: z.string().uuid().optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** Lọc theo trường tùy chỉnh (JSON) */
+  cf: CustomFilter,
 });
 
 /** Danh sách đơn phân trang phía server; `q` tìm theo mã đơn hoặc tên/SĐT khách. */
@@ -341,7 +363,7 @@ export async function listOrders(tx: Tx, query: ListQuery, f: z.infer<typeof Ord
   let qb = tx.selectFrom('orders').innerJoin('contacts', 'contacts.id', 'orders.contact_id').leftJoin('users as o', 'o.id', 'orders.owner_id')
     .leftJoin('branches as b', 'b.id', 'orders.branch_id').where(contactScope(access))
     .select(['orders.id', 'orders.code', 'orders.status', 'orders.payment_status', 'orders.total_vnd', 'orders.paid_vnd', 'orders.source', 'orders.cod', 'orders.created_by_type',
-      'orders.created_at', 'orders.confirmed_at', 'contacts.full_name', 'contacts.phone', 'orders.contact_id', 'o.full_name as owner_name', 'b.name as branch_name',
+      'orders.created_at', 'orders.confirmed_at', 'contacts.full_name', 'contacts.phone', 'orders.contact_id', 'o.full_name as owner_name', 'b.name as branch_name', 'orders.custom',
       sql<number>`(select count(*)::int from order_items i where i.order_id = orders.id)`.as('item_count')]);
   if (f.status === 'open') qb = qb.where('orders.status', 'in', ['draft', 'confirmed', 'shipping']);
   else if (f.status) qb = qb.where('orders.status', '=', f.status);
@@ -355,7 +377,10 @@ export async function listOrders(tx: Tx, query: ListQuery, f: z.infer<typeof Ord
   if (f.from) qb = qb.where(sql`(orders.created_at at time zone 'Asia/Ho_Chi_Minh')::date`, '>=', f.from);
   if (f.to) qb = qb.where(sql`(orders.created_at at time zone 'Asia/Ho_Chi_Minh')::date`, '<=', f.to);
   if (query.q) { const q = query.q; qb = qb.where((eb) => eb.or([eb('orders.code', 'ilike', `%${likeEsc(q)}%`), contactSearch(q)(eb)])); }
-  return paginate(qb, query, { created_at: 'orders.created_at', total_vnd: 'orders.total_vnd', code: 'orders.code' }, { defaultSort: 'created_at:desc', tiebreak: 'orders.id' });
+  if (f.cf) qb = qb.where(customWhere('orders', await checkCustomFilter(tx, 'order', f.cf, access)));
+  const redact = await customRedactor(tx, 'order', access);
+  const page = await paginate<Record<string, unknown>>(qb, query, { created_at: 'orders.created_at', total_vnd: 'orders.total_vnd', code: 'orders.code' }, { defaultSort: 'created_at:desc', tiebreak: 'orders.id' });
+  return { ...page, items: page.items.map(redact) };
 }
 
 /** Số đơn theo nhóm cho các nút lọc nhanh. */
@@ -387,7 +412,7 @@ export async function getOrder(tx: Tx, id: string, access?: DataAccess) {
   const num = (v: unknown) => Number(v ?? 0);
   const { tenant_id: _t, ...rest } = o;
   return {
-    ...rest, total_vnd: num(o.total_vnd), paid_vnd: num(o.paid_vnd), subtotal_vnd: num(o.subtotal_vnd), discount_vnd: num(o.discount_vnd), shipping_fee_vnd: num(o.shipping_fee_vnd),
+    ...(await customRedactor(tx, 'order', access))(rest), total_vnd: num(o.total_vnd), paid_vnd: num(o.paid_vnd), subtotal_vnd: num(o.subtotal_vnd), discount_vnd: num(o.discount_vnd), shipping_fee_vnd: num(o.shipping_fee_vnd),
     vat_vnd: num(o.vat_vnd), due_vnd: Math.max(num(o.total_vnd) - num(o.paid_vnd), 0),
     contact, owner: owner ?? null, branch: branch ?? null, cancel_reason_label: reason?.label ?? null, quote: quote ?? null, deal: deal ?? null,
     items: items.map(({ tenant_id: _x, ...i }) => ({ ...i, unit_price_vnd: num(i.unit_price_vnd), discount_pct: num(i.discount_pct), discount_vnd: num(i.discount_vnd), vat_vnd: num(i.vat_vnd), line_total_vnd: num(i.line_total_vnd) })),

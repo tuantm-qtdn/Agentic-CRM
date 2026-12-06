@@ -1,6 +1,7 @@
 import type { Actor } from '@crm/contracts';
 import type { Tx } from '@crm/db';
 import { audit } from './audit';
+import { customFactsForAi } from './custom-fields';
 import { invalid, notFound } from './errors';
 import { getSalesSettings, rescore, SOURCE_LABEL } from './leads';
 
@@ -28,14 +29,14 @@ export async function scoreLead(tx: Tx, leadId: string, delta: number, reason: s
 /** Ngữ cảnh cho A2: thông tin lead và tin khách nhắn gần đây. Trả null nếu lead đã đóng hoặc chưa có gì để đọc. */
 export async function leadAiContext(tx: Tx, leadId: string, now = new Date()) {
   const l = await tx.selectFrom('leads as l').innerJoin('contacts as c', 'c.id', 'l.contact_id')
-    .select(['l.id', 'l.status', 'l.source', 'l.need', 'l.estimated_value_vnd', 'l.inquiry_count', 'l.ai_scored_at', 'l.contact_id', 'c.full_name'])
+    .select(['l.id', 'l.status', 'l.source', 'l.need', 'l.estimated_value_vnd', 'l.inquiry_count', 'l.ai_scored_at', 'l.contact_id', 'c.full_name', 'l.custom'])
     .where('l.id', '=', leadId).executeTakeFirst();
   if (!l || !['new', 'working', 'qualified'].includes(l.status)) return null;
   if (l.ai_scored_at && now.getTime() - new Date(l.ai_scored_at).getTime() < AI_RESCORE_MIN_INTERVAL_MS) return null;
   const msgs = await tx.selectFrom('messages as m').innerJoin('conversations as cv', 'cv.id', 'm.conversation_id')
     .select(['m.direction', 'm.text', 'm.created_at']).where('cv.contact_id', '=', l.contact_id).where('m.status', '!=', 'draft')
     .where('m.created_at', '>', new Date(now.getTime() - 30 * 86_400_000)).orderBy('m.created_at', 'desc').limit(20).execute();
-  if (!msgs.length && !(l.need && l.need.trim().length >= 5)) return null;
+  if (!msgs.length && !(l.need && l.need.trim().length >= 5) && !Object.keys((l.custom ?? {}) as object).length) return null;
   return {
     leadId: l.id, contactId: l.contact_id,
     facts: [
@@ -43,6 +44,8 @@ export async function leadAiContext(tx: Tx, leadId: string, now = new Date()) {
       `Số lần hỏi: ${l.inquiry_count}`,
       l.need ? `Nhu cầu ghi nhận: ${l.need.slice(0, 500)}` : 'Chưa ghi nhu cầu',
       l.estimated_value_vnd ? `Giá trị dự kiến: ${Number(l.estimated_value_vnd).toLocaleString('vi-VN')}đ` : '',
+      // Trường tùy chỉnh không nhạy cảm (ngân sách, khu vực...): AI đọc được, trường nhạy cảm không bao giờ vào đây
+      ...await customFactsForAi(tx, 'lead', l.custom),
     ].filter(Boolean),
     messages: msgs.reverse().map((m) => ({ from: m.direction === 'in' ? 'Khách' as const : 'Shop' as const, text: m.text.slice(0, 400) })),
   };

@@ -30,7 +30,7 @@ const StatusBody = z.object({ status: z.enum(['active', 'paused', 'archived']) }
 export class AutomationController extends TenantController {
   @Get('workflows/catalog') @RequirePermission('workflow:read')
   @ApiDoc({ summary: 'Danh mục cho trình dựng: trigger, loại bước, trường điều kiện, biến chèn, 10 mẫu' })
-  catalog() { return workflowCatalog(); }
+  catalog(@Auth() p: Principal) { return this.tx(p, (tx) => workflowCatalog(tx)); }
 
   @Get('workflows/pickers') @RequirePermission('workflow:manage')
   @ApiDoc({ summary: 'Người, nhóm, vai trò, giai đoạn, phân khúc để chọn trong trình dựng' })

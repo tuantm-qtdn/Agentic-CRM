@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { canContact } from './consent';
 import { addTimeline } from './contacts';
+import { assertStageFields, customRedactor, resolveCustom, trustedWrite } from './custom-fields';
 import { DomainError, invalid, notFound } from './errors';
 import { leadersFor } from './inbox';
 import { json } from './json';
@@ -87,6 +88,8 @@ export const AppointmentInput = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   note: z.string().trim().max(2000).nullish(),
   ref: z.object({ type: z.enum(['lead', 'deal', 'order', 'conversation']), id: z.string().uuid() }).nullish(),
+  /** Trường tùy chỉnh (người dẫn xem nhà, căn đi xem...) */
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 export type AppointmentInput = z.input<typeof AppointmentInput>;
 
@@ -109,8 +112,9 @@ function apptScope(access?: DataAccess) {
 export async function getAppointment(tx: Tx, id: string, access?: DataAccess) {
   const a = await apptSelect(tx).where('a.id', '=', id).where((eb) => apptScope(access)(eb)).executeTakeFirst();
   if (!a) throw notFound('lịch hẹn');
-  return a;
+  return (await customRedactor(tx, 'appointment', access))(a);
 }
+const rawCustom = async (tx: Tx, id: string) => ((await tx.selectFrom('appointments').select('custom').where('id', '=', id).executeTakeFirst())?.custom ?? {}) as Record<string, unknown>;
 
 /** Nhân viên đã có lịch khác chồng giờ chưa. */
 async function assertFree(tx: Tx, staffId: string, starts: Date, ends: Date, exceptId?: string) {
@@ -140,9 +144,11 @@ export async function createAppointment(tx: Tx, tenantId: string, raw: Appointme
   const minutes = b.durationMinutes ?? type?.default_minutes ?? 60;
   const ends = new Date(b.startsAt.getTime() + minutes * 60_000);
   if (staffId) await assertFree(tx, staffId, b.startsAt, ends);
+  const custom = await resolveCustom(tx, 'appointment', b.custom, {}, { creating: true, checkRequired: !!opts.access && actor.type === 'user', access: opts.access, trusted: trustedWrite(actor, opts.access) });
   const id = newId();
   const title = b.title ?? `${type?.name ?? 'Lịch hẹn'}: ${contact.full_name}`;
   await tx.insertInto('appointments').values({
+    custom: json(custom),
     tenant_id: tenantId, id, type_id: b.typeId ?? null, contact_id: b.contactId, staff_id: staffId, branch_id: branchId, title: title.slice(0, 200),
     starts_at: b.startsAt, ends_at: ends, note: b.note ?? null, source: opts.source ?? (actor.type === 'agent' ? 'agent' : 'user'),
     ref_type: b.ref?.type ?? null, ref_id: b.ref?.id ?? null, created_by: actor.type === 'user' ? actor.id : null,
@@ -152,7 +158,7 @@ export async function createAppointment(tx: Tx, tenantId: string, raw: Appointme
     await notifyUsers(tx, tenantId, [staffId], { title: `Lịch hẹn mới: ${title}`, body: `Lúc ${vnTime(b.startsAt)}`, link: `/calendar?open=${id}` });
   }
   await enqueue(tx, Topics.AppointmentBooked, createEvent({ type: Topics.AppointmentBooked, tenantId, actor, data: { appointmentId: id, contactId: b.contactId, staffId, startsAt: b.startsAt.toISOString() } }));
-  return getAppointmentRow(tx, id);
+  return (await customRedactor(tx, 'appointment', opts.access))(await getAppointmentRow(tx, id));
 }
 
 export const RescheduleInput = z.object({
@@ -161,6 +167,7 @@ export const RescheduleInput = z.object({
   staffId: z.string().uuid().nullish(),
   typeId: z.string().uuid().nullish(),
   note: z.string().trim().max(2000).nullish(),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** Đổi giờ, đổi người tiếp, sửa ghi chú. Đổi giờ thì nhắc khách lại từ đầu. */
@@ -174,7 +181,13 @@ export async function updateAppointment(tx: Tx, tenantId: string, id: string, ra
   const staffId = b.staffId !== undefined ? b.staffId : a.staff_id;
   if (staffId) await assertFree(tx, staffId, starts, ends, id);
   const moved = starts.getTime() !== new Date(a.starts_at).getTime();
+  let custom: Record<string, unknown> | undefined;
+  if (b.custom !== undefined) {
+    custom = await resolveCustom(tx, 'appointment', b.custom, await rawCustom(tx, id), { access, recordId: id, trusted: trustedWrite(actor, access) });
+    await assertStageFields(tx, 'appointment', custom, a.status);
+  }
   await tx.updateTable('appointments').set({
+    ...(custom !== undefined && { custom: json(custom) }),
     starts_at: starts, ends_at: ends, staff_id: staffId ?? null,
     ...(b.typeId !== undefined && { type_id: b.typeId ?? null }),
     ...(b.note !== undefined && { note: b.note ?? null }),
@@ -184,7 +197,7 @@ export async function updateAppointment(tx: Tx, tenantId: string, id: string, ra
   if (moved) await addTimeline(tx, tenantId, a.contact_id, 'appointment.rescheduled', `Dời lịch ${a.title} sang ${vnTime(starts)}`, actor, id);
   if (staffId && staffId !== a.staff_id) await notifyUsers(tx, tenantId, [staffId], { title: `Bạn được giao lịch: ${a.title}`, body: `Lúc ${vnTime(starts)}`, link: `/calendar?open=${id}` });
   await enqueue(tx, Topics.AppointmentChanged, createEvent({ type: Topics.AppointmentChanged, tenantId, actor, data: { appointmentId: id, change: moved ? 'rescheduled' : 'updated' } }));
-  return getAppointmentRow(tx, id);
+  return (await customRedactor(tx, 'appointment', access))(await getAppointmentRow(tx, id));
 }
 
 export const AppointmentStatusInput = z.object({
@@ -212,6 +225,7 @@ export async function setAppointmentStatus(tx: Tx, tenantId: string, id: string,
   if (from === b.status) return a;
   if (!NEXT[from].includes(b.status)) throw invalid(`Không chuyển được từ "${STATUS_TEXT[from]}" sang "${STATUS_TEXT[b.status]}"`);
   if (b.status === 'cancelled' && !b.reason) throw invalid('Ghi lý do hủy lịch');
+  if (actor.type !== 'system') await assertStageFields(tx, 'appointment', await rawCustom(tx, id), b.status);
   const outcomes = (a.type_outcomes ?? []) as string[];
   if (b.status === 'done' && b.outcome && outcomes.length && !outcomes.includes(b.outcome)) throw invalid('Kết quả không có trong danh sách của loại lịch');
   const now = new Date();
@@ -225,7 +239,7 @@ export async function setAppointmentStatus(tx: Tx, tenantId: string, id: string,
   await addTimeline(tx, tenantId, a.contact_id, `appointment.${b.status}`,
     `${STATUS_TEXT[b.status]}: ${a.title}${b.outcome ? ` (${b.outcome})` : ''}${b.reason ? `. Lý do: ${b.reason}` : ''}`.slice(0, 500), actor, id);
   await enqueue(tx, Topics.AppointmentChanged, createEvent({ type: Topics.AppointmentChanged, tenantId, actor, data: { appointmentId: id, contactId: a.contact_id, change: b.status, outcome: b.outcome ?? null } }));
-  return getAppointmentRow(tx, id);
+  return (await customRedactor(tx, 'appointment', access))(await getAppointmentRow(tx, id));
 }
 
 export const AppointmentRange = z.object({
@@ -245,7 +259,8 @@ export async function listAppointments(tx: Tx, raw: unknown, access?: DataAccess
   if (r.staffId) q = q.where('a.staff_id', '=', r.staffId);
   if (r.branchId) q = q.where('a.branch_id', '=', r.branchId);
   if (r.contactId) q = q.where('a.contact_id', '=', r.contactId);
-  return q.orderBy('a.starts_at').limit(2000).execute();
+  const redact = await customRedactor(tx, 'appointment', access);
+  return (await q.orderBy('a.starts_at').limit(2000).execute()).map(redact);
 }
 
 /** Lịch của một khách (tab trong hồ sơ). */

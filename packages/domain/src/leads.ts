@@ -7,6 +7,7 @@ import { audit } from './audit';
 import { createOrder, CreateOrderInput } from './orders';
 import { addTimeline, contactSearch, createContact } from './contacts';
 import { DomainError, invalid, notFound } from './errors';
+import { assertStageFields, checkCustomFilter, customRedactor, customWhere, CustomFilter, resolveCustom, trustedWrite } from './custom-fields';
 import { json } from './json';
 import { paginate, type ListQuery, type Page } from './list';
 import { normalizeVnPhone } from './phone';
@@ -244,6 +245,8 @@ export const CaptureLeadInput = z.object({
   need: z.string().trim().max(2000).optional(),
   estimatedValueVnd: z.number().int().nonnegative().max(1e15).optional(),
   ownerId: z.string().uuid().optional(),
+  /** Trường tùy chỉnh của lead (ngân sách, khu vực, số phòng ngủ...) */
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 /** Giữ tên cũ cho API và bước workflow. */
 export const CreateLeadInput = CaptureLeadInput;
@@ -254,7 +257,7 @@ export type CaptureResult = { lead: Record<string, any>; merged: 'new' | 'open' 
  * Ghi nhận lời hỏi của khách thành lead (Q2): khách đang có lead mở thì gộp vào; lead "không phù hợp" đóng trong
  * N ngày thì mở lại; còn lại tạo lead mới, chấm điểm và tự giao.
  */
-export async function captureLead(tx: Tx, tenantId: string, input: z.infer<typeof CaptureLeadInput>, actor: Actor, opts: { branchId?: string | null } = {}): Promise<CaptureResult> {
+export async function captureLead(tx: Tx, tenantId: string, input: z.infer<typeof CaptureLeadInput>, actor: Actor, opts: { branchId?: string | null; access?: DataAccess } = {}): Promise<CaptureResult> {
   // Khóa hồ sơ khách để hai lời hỏi cùng lúc không tạo hai lead
   const contact = await tx.selectFrom('contacts').select(['id', 'full_name', 'branch_id']).where('id', '=', input.contactId).where('deleted_at', 'is', null).forUpdate().executeTakeFirst();
   if (!contact) throw notFound('khách hàng');
@@ -262,8 +265,17 @@ export async function captureLead(tx: Tx, tenantId: string, input: z.infer<typeo
   const now = new Date();
 
   const open = await tx.selectFrom('leads').selectAll().where('contact_id', '=', contact.id).where('status', 'in', [...OPEN]).orderBy('created_at', 'desc').executeTakeFirst();
+  // Khách hỏi lại: chỉ điền thêm trường đang trống, không ghi đè thông tin sale đã nhập
+  const merge = async (cur: unknown) => {
+    if (!input.custom) return undefined;
+    const c = (cur ?? {}) as Record<string, unknown>;
+    const add = Object.fromEntries(Object.entries(input.custom).filter(([k]) => c[k] === undefined || c[k] === null || c[k] === ''));
+    return json(await resolveCustom(tx, 'lead', add, c, { access: opts.access, trusted: trustedWrite(actor, opts.access) }));
+  };
   if (open) {
+    const custom = await merge(open.custom);
     const lead = await tx.updateTable('leads').set({
+      ...(custom ? { custom } : {}),
       inquiry_count: open.inquiry_count + 1, last_inquiry_at: now, updated_at: now,
       need: mergeNeed(open.need, input.need), estimated_value_vnd: input.estimatedValueVnd != null ? String(input.estimatedValueVnd) : open.estimated_value_vnd,
     }).where('id', '=', open.id).returningAll().executeTakeFirstOrThrow();
@@ -277,7 +289,9 @@ export async function captureLead(tx: Tx, tenantId: string, input: z.infer<typeo
   const recent = s.reopenWithinDays > 0 ? await tx.selectFrom('leads').selectAll().where('contact_id', '=', contact.id).where('status', '=', 'disqualified')
     .where('closed_at', '>=', since).orderBy('closed_at', 'desc').executeTakeFirst() : undefined;
   if (recent) {
+    const custom = await merge(recent.custom);
     await tx.updateTable('leads').set({
+      ...(custom ? { custom } : {}),
       status: 'new', closed_at: null, disqualify_reason_id: null, disqualify_note: null, first_contacted_at: null, sla_reassigned_at: null,
       inquiry_count: recent.inquiry_count + 1, last_inquiry_at: now, need: mergeNeed(recent.need, input.need), updated_at: now,
     }).where('id', '=', recent.id).execute();
@@ -289,8 +303,9 @@ export async function captureLead(tx: Tx, tenantId: string, input: z.infer<typeo
   }
 
   const id = newId();
+  const custom = await resolveCustom(tx, 'lead', input.custom, {}, { creating: true, checkRequired: !!opts.access && actor.type === 'user', access: opts.access, trusted: trustedWrite(actor, opts.access) });
   await tx.insertInto('leads').values({
-    tenant_id: tenantId, id, contact_id: contact.id, source: input.source, owner_id: null, score: null, score_reason: null,
+    tenant_id: tenantId, id, contact_id: contact.id, source: input.source, owner_id: null, score: null, score_reason: null, custom: json(custom),
     need: input.need || null, estimated_value_vnd: input.estimatedValueVnd != null ? String(input.estimatedValueVnd) : null,
     branch_id: opts.branchId ?? contact.branch_id ?? null, last_inquiry_at: now,
   }).execute();
@@ -303,8 +318,8 @@ export async function captureLead(tx: Tx, tenantId: string, input: z.infer<typeo
 }
 
 /** Tạo lead (API cũ, bước workflow): trả về bản ghi lead. */
-export async function createLead(tx: Tx, tenantId: string, input: z.infer<typeof CaptureLeadInput>, actor: Actor) {
-  return (await captureLead(tx, tenantId, input, actor)).lead;
+export async function createLead(tx: Tx, tenantId: string, input: z.infer<typeof CaptureLeadInput>, actor: Actor, access?: DataAccess) {
+  return (await captureLead(tx, tenantId, input, actor, { access })).lead;
 }
 
 function mergeNeed(old: string | null, add?: string) {
@@ -344,13 +359,15 @@ export const LeadFilter = z.object({
   owner: z.string().max(40).optional(),
   temperature: z.enum(['hot', 'warm', 'cold']).optional(),
   overdue: z.enum(['true']).optional(),
+  /** Lọc theo trường tùy chỉnh (JSON), ví dụ {"khu_vuc":["Thủ Đức"],"ngan_sach":{"max":4}} */
+  cf: CustomFilter,
 });
 export async function listLeads(tx: Tx, query: ListQuery, f: z.infer<typeof LeadFilter>, access?: DataAccess): Promise<Page<Record<string, unknown>>> {
   const s = await getSalesSettings(tx);
   let qb = tx.selectFrom('leads').innerJoin('contacts', 'contacts.id', 'leads.contact_id').leftJoin('users as o', 'o.id', 'leads.owner_id').where(leadScope(access))
     .select(['leads.id', 'leads.source', 'leads.status', 'leads.score', 'leads.score_reason', 'leads.need', 'leads.estimated_value_vnd', 'leads.inquiry_count', 'leads.last_inquiry_at',
       'leads.first_contact_due_at', 'leads.first_contacted_at', 'leads.owner_id', 'o.full_name as owner_name', 'leads.created_at', 'leads.updated_at',
-      'contacts.full_name', 'contacts.phone', 'contacts.id as contact_id']);
+      'contacts.full_name', 'contacts.phone', 'contacts.id as contact_id', 'leads.custom']);
   if (f.status === 'open') qb = qb.where('leads.status', 'in', [...OPEN]);
   else if (f.status) qb = qb.where('leads.status', '=', f.status);
   if (f.source) qb = qb.where('leads.source', '=', f.source);
@@ -361,11 +378,13 @@ export async function listLeads(tx: Tx, query: ListQuery, f: z.infer<typeof Lead
   if (f.temperature === 'warm') qb = qb.where('leads.score', '>=', s.scoring.warm).where('leads.score', '<', s.scoring.hot);
   if (f.temperature === 'cold') qb = qb.where((eb) => eb.or([eb('leads.score', '<', s.scoring.warm), eb('leads.score', 'is', null)]));
   if (f.overdue) qb = qb.where('leads.status', '=', 'new').where('leads.first_contacted_at', 'is', null).where('leads.first_contact_due_at', '<', new Date());
+  if (f.cf) qb = qb.where(customWhere('leads', await checkCustomFilter(tx, 'lead', f.cf, access)));
   if (query.q) qb = qb.where(contactSearch(query.q));
+  const redact = await customRedactor(tx, 'lead', access);
   const page = await paginate(qb, query, {
     created_at: 'leads.created_at', score: 'leads.score', full_name: 'contacts.full_name', last_inquiry_at: 'leads.last_inquiry_at', first_contact_due_at: 'leads.first_contact_due_at',
   }, { defaultSort: 'created_at:desc', tiebreak: 'leads.id' });
-  return { ...page, items: page.items.map((r: any) => ({ ...r, temperature: temperatureOf(r.score, s.scoring) })) };
+  return { ...page, items: page.items.map((r: any) => ({ ...redact(r), temperature: temperatureOf(r.score, s.scoring) })) };
 }
 
 export async function getLead(tx: Tx, id: string, access?: DataAccess) {
@@ -379,7 +398,7 @@ export async function getLead(tx: Tx, id: string, access?: DataAccess) {
     tx.selectFrom('timeline_events').select(['id', 'kind', 'summary', 'actor_type', 'occurred_at']).where('contact_id', '=', l.contact_id).where('ref_id', '=', id).orderBy('occurred_at', 'desc').limit(50).execute(),
   ]);
   return {
-    ...l, temperature: temperatureOf(l.score, s.scoring), contact, owner: owner ?? null, disqualify_reason: reason ?? null, rule: rule ?? null, history,
+    ...(await customRedactor(tx, 'lead', access))(l), temperature: temperatureOf(l.score, s.scoring), contact, owner: owner ?? null, disqualify_reason: reason ?? null, rule: rule ?? null, history,
     features: s.features,
   };
 }
@@ -390,6 +409,7 @@ export const UpdateLeadInput = z.object({
   need: z.string().trim().max(2000).nullish(),
   estimatedValueVnd: z.number().int().nonnegative().max(1e15).nullish(),
   source: z.string().trim().min(1).max(30).optional(),
+  custom: z.record(z.string(), z.unknown()).optional(),
 });
 export async function updateLead(tx: Tx, tenantId: string, id: string, input: z.infer<typeof UpdateLeadInput>, actor: Actor, access?: DataAccess) {
   const l = await scopedLead(tx, id, access, true);
@@ -397,9 +417,10 @@ export async function updateLead(tx: Tx, tenantId: string, id: string, input: z.
   if (input.need !== undefined) set.need = input.need || null;
   if (input.estimatedValueVnd !== undefined) set.estimated_value_vnd = input.estimatedValueVnd == null ? null : String(input.estimatedValueVnd);
   if (input.source) set.source = input.source;
+  if (input.custom !== undefined) set.custom = json(await resolveCustom(tx, 'lead', input.custom, (l.custom ?? {}) as Record<string, unknown>, { access, recordId: id, trusted: trustedWrite(actor, access) }));
   await tx.updateTable('leads').set(set).where('id', '=', id).execute();
   await rescore(tx, id, await getSalesSettings(tx));
-  await audit(tx, tenantId, actor, 'lead.update', 'leads', id, { need: l.need, estimated_value_vnd: l.estimated_value_vnd, source: l.source }, set);
+  await audit(tx, tenantId, actor, 'lead.update', 'leads', id, { need: l.need, estimated_value_vnd: l.estimated_value_vnd, source: l.source, custom: l.custom }, set);
   return getLead(tx, id, access);
 }
 
@@ -427,6 +448,7 @@ export async function setLeadStatus(tx: Tx, tenantId: string, id: string, input:
   if (l.status === input.status) return getLead(tx, id, access);
   if (input.status === 'new' && l.status !== 'disqualified') throw invalid('Chỉ mở lại được lead đã đánh dấu không phù hợp');
   if (l.status === 'disqualified' && input.status !== 'new') throw invalid('Lead đã đóng, hãy mở lại trước');
+  if (actor.type !== 'system') await assertStageFields(tx, 'lead', l.custom, input.status);
   const set: Record<string, unknown> = { status: input.status, updated_at: new Date() };
   if (input.status === 'disqualified') {
     if (!input.reasonId) throw invalid('Chọn lý do lead không phù hợp');
@@ -472,11 +494,12 @@ export async function convertLeadToDeal(tx: Tx, tenantId: string, id: string, in
   if (!OPEN.includes(l.status as any)) throw invalid('Lead đã đóng');
   const pipelineId = input.pipelineId ?? (await tx.selectFrom('pipelines').select('id').where('active', '=', true).orderBy('position').orderBy('created_at').executeTakeFirst())?.id;
   if (!pipelineId) throw invalid('Cửa hàng chưa có pipeline');
+  if (actor.type !== 'system') await assertStageFields(tx, 'lead', l.custom, 'converted');
   const contact = await tx.selectFrom('contacts').select('full_name').where('id', '=', l.contact_id).executeTakeFirstOrThrow();
   const deal = await createDeal(tx, tenantId, {
     title: input.title ?? `${contact.full_name}${l.need ? `: ${l.need.split('\n')[0]!.slice(0, 80)}` : ''}`,
     contactId: l.contact_id, pipelineId, amountVnd: input.amountVnd ?? Number(l.estimated_value_vnd ?? 0),
-  }, actor, { ownerId: l.owner_id, leadId: l.id, branchId: l.branch_id, note: l.need });
+  }, actor, { ownerId: l.owner_id, leadId: l.id, branchId: l.branch_id, note: l.need, carryFrom: { entity: 'lead', custom: l.custom } });
   await closeAsConverted(tx, tenantId, l, { converted_deal_id: deal.id }, actor, `Chuyển lead thành cơ hội "${deal.title}"`);
   return { lead: await getLead(tx, id, access), deal };
 }
@@ -487,7 +510,8 @@ export async function quickOrderFromLead(tx: Tx, tenantId: string, id: string, i
   if (!s.features.quickOrder) throw invalid('Cửa hàng đang tắt tạo đơn ngay từ lead');
   const l = await scopedLead(tx, id, opts.access, true);
   if (!OPEN.includes(l.status as any)) throw invalid('Lead đã đóng');
-  const order = await createOrder(tx, tenantId, { contactId: l.contact_id, items: input.items }, actor, { branchId: opts.branchId ?? l.branch_id, source: 'lead', leadId: l.id, access: opts.access });
+  if (actor.type !== 'system') await assertStageFields(tx, 'lead', l.custom, 'converted');
+  const order = await createOrder(tx, tenantId, { contactId: l.contact_id, items: input.items }, actor, { branchId: opts.branchId ?? l.branch_id, source: 'lead', leadId: l.id, access: opts.access, carryFrom: { entity: 'lead', custom: l.custom } });
   await closeAsConverted(tx, tenantId, l, { converted_order_id: order.id }, actor, `Tạo đơn ${order.code} từ lead`);
   return { lead: await getLead(tx, id, opts.access), order };
 }

@@ -4,7 +4,7 @@ import type { Tx } from '@crm/db';
 import { z } from 'zod';
 import { CONSENT_CHANNELS, recordConsent } from './consent';
 import { createContact, listContacts, updateContact, type ContactFilter } from './contacts';
-import { coerceCustomValue, listCustomFields, type CustomFieldDef } from './custom-fields';
+import { canEditField, canViewField, coerceCustomValue, CUSTOM_TYPE_LABEL, listCustomFields, refTitles, type CustomEntity, type CustomFieldDef } from './custom-fields';
 import { DomainError, invalid } from './errors';
 import { captureLead } from './leads';
 import type { ListQuery } from './list';
@@ -26,7 +26,9 @@ const BASE_COLS: Col[] = [
   { header: 'Email người phụ trách', key: 'ownerEmail', width: 26, get: (r) => r.owner_email },
 ];
 
-const customCols = (defs: CustomFieldDef[]): Col[] => defs.map((d) => ({
+/** Tên hiển thị cho ô nhân viên, liên kết khi xuất Excel. */
+type Names = { users: Map<string, string>; refs: Map<string, string> };
+const customCols = (defs: CustomFieldDef[], names?: Names): Col[] => defs.map((d) => ({
   header: d.label, key: `custom.${d.key}`, width: Math.max(14, d.label.length + 4), custom: d,
   get: (r) => {
     const v = (r.custom ?? {})[d.key];
@@ -34,9 +36,46 @@ const customCols = (defs: CustomFieldDef[]): Col[] => defs.map((d) => ({
     if (d.type === 'boolean') return v ? 'Có' : 'Không';
     if (d.type === 'multiselect') return (v as string[]).join(', ');
     if (d.type === 'date') return new Date(`${v}T00:00:00Z`);
+    if (d.type === 'user') return names?.users.get(String(v)) ?? null;
+    if (d.type === 'ref') return names?.refs.get(String(v)) ?? null;
+    if (d.type === 'file') return `${(v as string[]).length} tệp`;
     return v;
   },
 }));
+
+/** Trường nhập được từ Excel: không nhạy cảm với người không có quyền, người nhập được sửa, không phải tệp/liên kết/công thức. */
+const importable = (defs: CustomFieldDef[], access?: DataAccess) => defs.filter((d) => !['file', 'ref', 'formula'].includes(d.type) && (!access || canEditField(d, access)));
+
+/** Ghi chú cách nhập cho trang Hướng dẫn. */
+export function customGuide(d: CustomFieldDef): string {
+  const lim = [d.min != null ? `từ ${d.min}` : '', d.max != null ? `đến ${d.max}` : '', d.maxLength ? `tối đa ${d.maxLength} ký tự` : ''].filter(Boolean).join(', ');
+  const base = ({
+    text: 'Chữ', textarea: 'Đoạn văn', number: 'Số', money: 'Số tiền (đồng), ví dụ 3500000000 hoặc 3.500.000.000', percent: 'Số phần trăm, ví dụ 2,5',
+    date: 'Ngày dd/mm/yyyy', boolean: 'Có/Không', phone: 'Số điện thoại', email: 'Email', url: 'Đường link',
+    user: 'Email đăng nhập hoặc họ tên nhân viên', select: `Một trong: ${d.options.join(', ')}`, multiselect: `Một hoặc nhiều (cách nhau dấu phẩy): ${d.options.join(', ')}`,
+  } as Record<string, string>)[d.type] ?? CUSTOM_TYPE_LABEL[d.type];
+  return [base, lim, d.help ?? ''].filter(Boolean).join('. ');
+}
+
+/** Giá trị một ô Excel → giá trị trường (nhân viên nhận email hoặc họ tên). */
+function cellToCustom(d: CustomFieldDef, v: unknown, users: { id: string; email: string; full_name: string }[]) {
+  if (d.type !== 'user') return coerceCustomValue(d, v);
+  const s = String(v).trim().toLowerCase();
+  const u = users.find((x) => x.email.toLowerCase() === s) ?? users.find((x) => x.full_name.toLowerCase() === s);
+  if (!u) throw invalid(`Trường "${d.label}": không có nhân viên "${String(v)}"`);
+  return u.id;
+}
+
+/** Tải sẵn tên nhân viên và bản ghi liên kết cho các dòng sẽ xuất. */
+async function namesFor(tx: Tx, defs: CustomFieldDef[], rows: Record<string, any>[]): Promise<Names> {
+  const users = new Map((await tx.selectFrom('users').select(['id', 'full_name']).execute()).map((u) => [u.id, u.full_name]));
+  const refs = new Map<string, string>();
+  for (const d of defs.filter((x) => x.type === 'ref' && x.refEntity)) {
+    const ids = rows.map((r) => (r.custom ?? {})[d.key]).filter((x): x is string => typeof x === 'string');
+    for (const [k, v] of await refTitles(tx, d.refEntity!, ids)) refs.set(k, v);
+  }
+  return { users, refs };
+}
 
 function styleHeader(ws: ExcelJS.Worksheet) {
   const h = ws.getRow(1);
@@ -51,8 +90,9 @@ async function toBuffer(wb: ExcelJS.Workbook) { return Buffer.from(await wb.xlsx
 /** Xuất khách hàng theo đúng bộ lọc/tìm kiếm/sắp xếp đang xem, trong phạm vi dữ liệu của người xuất. */
 export async function exportContacts(tx: Tx, query: ListQuery, filter: z.infer<typeof ContactFilter>, access?: DataAccess, userId?: string) {
   // Trường nhạy cảm (Q4) không bao giờ ra file Excel, kể cả người có quyền xem
-  const defs = (await listCustomFields(tx, 'contact')).filter((d) => !d.sensitive);
-  const cols = [...BASE_COLS, ...customCols(defs), { header: 'Ngày tạo', key: 'createdAt', width: 18, get: (r: any) => new Date(r.created_at) }];
+  const defs = (await listCustomFields(tx, 'contact')).filter((d) => !d.sensitive && canViewField(d, access));
+  const names: Names = { users: new Map(), refs: new Map() };
+  const cols = [...BASE_COLS, ...customCols(defs, names), { header: 'Ngày tạo', key: 'createdAt', width: 18, get: (r: any) => new Date(r.created_at) }];
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Agentic CRM';
   const ws = wb.addWorksheet('Khách hàng');
@@ -63,6 +103,9 @@ export async function exportContacts(tx: Tx, query: ListQuery, filter: z.infer<t
   let total = 0;
   for (let page = 1; total < EXPORT_MAX_ROWS; page++) {
     const p = await listContacts(tx, { ...query, page, pageSize }, filter, access, userId);
+    const n = await namesFor(tx, defs, p.items);
+    for (const [k, v] of n.users) names.users.set(k, v);
+    for (const [k, v] of n.refs) names.refs.set(k, v);
     for (const r of p.items) ws.addRow(cols.map((c) => c.get({ ...r, owner_email: r.owner_id ? owners.get(r.owner_id as string) : null })));
     total += p.items.length;
     if (p.items.length < pageSize) break;
@@ -73,8 +116,8 @@ export async function exportContacts(tx: Tx, query: ListQuery, filter: z.infer<t
 }
 
 /** Tệp mẫu để nhập: đúng tiêu đề cột (kể cả trường tùy biến), một dòng ví dụ và trang hướng dẫn. */
-export async function contactImportTemplate(tx: Tx) {
-  const defs = await listCustomFields(tx, 'contact');
+export async function contactImportTemplate(tx: Tx, access?: DataAccess) {
+  const defs = importable(await listCustomFields(tx, 'contact'), access);
   const cols = [...BASE_COLS, ...customCols(defs)];
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Khách hàng');
@@ -90,10 +133,7 @@ export async function contactImportTemplate(tx: Tx) {
     ['Email', '', 'Dùng để nhận ra khách đã có khi không có SĐT'],
     ['Nhãn', '', 'Nhiều nhãn cách nhau bằng dấu phẩy'],
     ['Email người phụ trách', '', 'Email đăng nhập của nhân viên phụ trách; bỏ trống thì giữ nguyên/người nhập'],
-    ...defs.map((d) => [d.label, d.required ? 'Có' : '', ({
-      text: 'Chữ', number: 'Số', date: 'Ngày dd/mm/yyyy', boolean: 'Có/Không',
-      select: `Một trong: ${d.options.join(', ')}`, multiselect: `Một hoặc nhiều (cách nhau dấu phẩy): ${d.options.join(', ')}`,
-    } as Record<string, string>)[d.type]]),
+    ...defs.map((d) => [d.label, d.required ? 'Có' : '', customGuide(d)]),
     [],
     ['Ví dụ một dòng', '', 'Nguyễn Văn An | 0912345678 | an@vidu.vn | vip, quen | (bỏ trống)'],
     ['Mỗi lần nhập tối đa', '', `${IMPORT_MAX_ROWS.toLocaleString('vi-VN')} dòng. Hệ thống kiểm tra trước, anh/chị xem lại rồi mới ghi.`],
@@ -137,14 +177,14 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
   if (!ws || ws.rowCount < 2) throw invalid('Tệp không có dữ liệu');
   if (ws.rowCount - 1 > IMPORT_MAX_ROWS) throw invalid(`Tệp có ${ws.rowCount - 1} dòng, tối đa ${IMPORT_MAX_ROWS} dòng mỗi lần`);
 
-  const defs = await listCustomFields(tx, 'contact');
+  const defs = importable(await listCustomFields(tx, 'contact'), opts.access);
   const cols = [...BASE_COLS, ...customCols(defs)];
   const byHeader = new Map(cols.map((c) => [norm(c.header), c]));
   const colOf = new Map<number, Col>();
   ws.getRow(1).eachCell((cell, i) => { const c = byHeader.get(norm(String(cellValue(cell.value) ?? ''))); if (c) colOf.set(i, c); });
   if (![...colOf.values()].some((c) => c.key === 'fullName')) throw invalid('Thiếu cột "Họ tên". Hãy tải tệp mẫu để đúng tiêu đề cột');
 
-  const users = await tx.selectFrom('users').select(['id', 'email']).execute();
+  const users = await tx.selectFrom('users').select(['id', 'email', 'full_name']).execute();
   const userByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.id]));
   const seen = new Map<string, string>(); // SĐT/email trong tệp → id khách đã tạo ở dòng trước
   const result: ImportResult = { total: 0, created: 0, updated: 0, errors: 0, rows: [], dryRun: opts.dryRun };
@@ -178,7 +218,7 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
       const ownerId = ownerEmail ? userByEmail.get(ownerEmail) : undefined;
       if (ownerEmail && !ownerId) throw invalid(`Không có nhân viên với email ${ownerEmail}`);
       const custom: Record<string, unknown> = {};
-      for (const c of cols) if (c.custom && raw[c.key] !== undefined && raw[c.key] !== null && raw[c.key] !== '') custom[c.custom.key] = coerceCustomValue(c.custom, raw[c.key]);
+      for (const c of cols) if (c.custom && raw[c.key] !== undefined && raw[c.key] !== null && raw[c.key] !== '') custom[c.custom.key] = cellToCustom(c.custom, raw[c.key], users);
 
       const key = phone ?? email;
       let existingId = key ? seen.get(key) : undefined;
@@ -208,7 +248,7 @@ export async function importContacts(tx: Tx, tenantId: string, file: Buffer, act
         if (missing.length) throw invalid(`Thiếu trường bắt buộc: ${missing.map((d) => d.label).join(', ')}`);
         out.action = 'create';
         if (!opts.dryRun) {
-          const c = await createContact(tx, tenantId, { fullName, phone: phone ?? undefined, email: email ?? undefined, tags, custom }, actor, { branchId: opts.branchId });
+          const c = await createContact(tx, tenantId, { fullName, phone: phone ?? undefined, email: email ?? undefined, tags, custom }, actor, { branchId: opts.branchId, access: opts.access });
           if (ownerId) await tx.updateTable('contacts').set({ owner_id: ownerId }).where('id', '=', c.id).execute();
           await importConsent(c.id);
           if (opts.leadSource) await captureLead(tx, tenantId, { contactId: c.id, source: opts.leadSource, ownerId: ownerId ?? undefined }, actor, { branchId: opts.branchId });
@@ -244,16 +284,18 @@ const PRODUCT_COLS: { header: string; key: string; width: number; note: string; 
   { header: 'Mô tả', key: 'description', width: 40, note: 'Thông tin để AI tư vấn khách' },
 ];
 
-export async function productImportTemplate() {
+export async function productImportTemplate(tx?: Tx, access?: DataAccess) {
+  const defs = tx ? importable(await listCustomFields(tx, 'product'), access) : [];
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Sản phẩm');
-  ws.columns = PRODUCT_COLS.map((c) => ({ header: c.header, key: c.key, width: c.width }));
+  ws.columns = [...PRODUCT_COLS.map((c) => ({ header: c.header, key: c.key, width: c.width })), ...customCols(defs).map((c) => ({ header: c.header, key: c.key, width: c.width }))];
   styleHeader(ws);
   const guide = wb.addWorksheet('Hướng dẫn');
   guide.columns = [{ header: 'Cột', width: 18 }, { header: 'Bắt buộc', width: 10 }, { header: 'Ghi chú', width: 90 }];
   styleHeader(guide);
   guide.addRows([
     ...PRODUCT_COLS.map((c) => [c.header, c.required ? 'Có' : '', c.note]),
+    ...defs.map((d) => [d.label, d.required ? 'Có' : '', customGuide(d)]),
     [],
     ['Ví dụ một dòng', '', 'KCN-02 | Kem chống nắng SPF50 50ml | Chăm sóc da | chai | 265000 | 140000 | 8 | Có | 80 | Có | Chống nắng phổ rộng'],
     ['Mỗi lần nhập tối đa', '', `${IMPORT_MAX_ROWS.toLocaleString('vi-VN')} dòng. Hệ thống kiểm tra trước, anh/chị xem lại rồi mới ghi.`],
@@ -276,13 +318,17 @@ const intOf = (v: unknown, label: string) => {
 };
 
 /** Nhập sản phẩm từ Excel theo mã SKU: có thì cập nhật, chưa có thì tạo. `dryRun` chỉ kiểm tra. */
-export async function importProducts(tx: Tx, tenantId: string, file: Buffer, actor: Actor, opts: { dryRun: boolean; branchId?: string | null }): Promise<ImportResult> {
+export async function importProducts(tx: Tx, tenantId: string, file: Buffer, actor: Actor, opts: { dryRun: boolean; branchId?: string | null; access?: DataAccess }): Promise<ImportResult> {
   const wb = new ExcelJS.Workbook();
   try { await wb.xlsx.load(file as any); } catch { throw invalid('Không đọc được tệp; hãy dùng tệp .xlsx (Excel)'); }
   const ws = wb.worksheets[0];
   if (!ws || ws.rowCount < 2) throw invalid('Tệp không có dữ liệu');
   if (ws.rowCount - 1 > IMPORT_MAX_ROWS) throw invalid(`Tệp có ${ws.rowCount - 1} dòng, tối đa ${IMPORT_MAX_ROWS} dòng mỗi lần`);
-  const byHeader = new Map(PRODUCT_COLS.map((c) => [norm(c.header), c.key]));
+  // Trường tùy chỉnh của sản phẩm: tự khớp cột theo nhãn trường (A4)
+  const defs = importable(await listCustomFields(tx, 'product'), opts.access);
+  const defByKey = new Map(defs.map((d) => [`custom.${d.key}`, d]));
+  const users = await tx.selectFrom('users').select(['id', 'email', 'full_name']).execute();
+  const byHeader = new Map([...PRODUCT_COLS.map((c) => [norm(c.header), c.key] as const), ...defs.map((d) => [norm(d.label), `custom.${d.key}`] as const)]);
   const colOf = new Map<number, string>();
   ws.getRow(1).eachCell((cell, i) => { const k = byHeader.get(norm(String(cellValue(cell.value) ?? ''))); if (k) colOf.set(i, k); });
   for (const k of ['sku', 'name', 'price']) if (![...colOf.values()].includes(k)) throw invalid(`Thiếu cột "${PRODUCT_COLS.find((c) => c.key === k)!.header}". Hãy tải tệp mẫu để đúng tiêu đề cột`);
@@ -320,14 +366,17 @@ export async function importProducts(tx: Tx, tenantId: string, file: Buffer, act
         ...(str('track') ? { trackStock: yesNo(str('track'), true) } : {}), ...(str('active') ? { active: yesNo(str('active'), true) } : {}),
         ...(categoryId !== undefined && categoryId !== null ? { categoryId } : {}),
       };
-      const clean = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+      const custom: Record<string, unknown> = {};
+      for (const [k, d] of defByKey) if (raw[k] !== undefined && raw[k] !== null && raw[k] !== '') custom[d.key] = cellToCustom(d, raw[k], users);
+      const clean: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+      if (Object.keys(custom).length) clean.custom = custom;
       const id = existing.get(sku.toLowerCase());
       const zerr = (e: unknown) => e instanceof z.ZodError ? invalid(e.issues.map((i) => i.message).join('; ')) : e;
       if (id) {
         out.action = 'update';
         const parsed = UpdateProductInput.safeParse(clean);
         if (!parsed.success) throw zerr(parsed.error);
-        if (!opts.dryRun) await updateProduct(tx, tenantId, id, parsed.data, actor);
+        if (!opts.dryRun) await updateProduct(tx, tenantId, id, parsed.data, actor, { access: opts.access });
         result.updated++;
       } else {
         if (!clean.name) throw invalid('Thiếu tên sản phẩm');
@@ -337,7 +386,7 @@ export async function importProducts(tx: Tx, tenantId: string, file: Buffer, act
         if (!parsed.success) throw zerr(parsed.error);
         out.action = 'create';
         if (!opts.dryRun) {
-          const p = await createProduct(tx, tenantId, parsed.data, actor, { branchId: opts.branchId });
+          const p = await createProduct(tx, tenantId, parsed.data, actor, { branchId: opts.branchId, access: opts.access });
           existing.set(sku.toLowerCase(), p.id);
         }
         result.created++;

@@ -9,7 +9,9 @@ type Where = (eb: ExpressionBuilder<any, any>) => Expression<SqlBool>;
  * Chưa có chi nhánh/nhóm thì phạm vi branch/team thu về own.
  */
 /** `sensitive`: được xem trường tùy chỉnh nhạy cảm (quyền contact:sensitive). Không truyền (agent, hệ thống) thì luôn ẩn. */
-export interface DataAccess { scope: 'all' | 'branch' | 'team' | 'own'; userId: string; branchId?: string | null; teamId?: string | null; sensitive?: boolean }
+export interface DataAccess { scope: 'all' | 'branch' | 'team' | 'own'; userId: string; branchId?: string | null; teamId?: string | null; sensitive?: boolean;
+  /** Vai trò người dùng: quyết định trường tùy chỉnh nào được xem/sửa (BĐS 1) */
+  role?: string }
 
 const limited = (a?: DataAccess): a is DataAccess => !!a && a.scope !== 'all';
 
@@ -113,6 +115,16 @@ export async function entityInScope(tx: Tx, entity: string, id: string, a: DataA
     }
     case 'company':
       return !!(await tx.selectFrom('companies').select('id').where('id', '=', id).executeTakeFirst());
+    case 'product':
+      return !!(await tx.selectFrom('products').select('id').where('id', '=', id).executeTakeFirst());
+    case 'ticket': {
+      const t = await tx.selectFrom('tickets').select(['contact_id', 'assignee_id']).where('id', '=', id).executeTakeFirst();
+      return !!t && (t.assignee_id === a?.userId || contactInScope(tx, t.contact_id, a));
+    }
+    case 'appointment': {
+      const t = await tx.selectFrom('appointments').select(['contact_id', 'staff_id']).where('id', '=', id).executeTakeFirst();
+      return !!t && (t.staff_id === a?.userId || contactInScope(tx, t.contact_id, a));
+    }
     default:
       return false;
   }

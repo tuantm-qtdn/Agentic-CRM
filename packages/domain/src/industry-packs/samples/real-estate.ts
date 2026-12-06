@@ -229,6 +229,17 @@ export const realEstateSample: SampleFile = {
       "contact": "c_kien",
       "source": "google_ads",
       "need": "Đăng ký nhận bảng giá Sky Garden lần 2",
+      "custom": {
+        "ngan_sach": 6.5,
+        "khu_vuc": [
+          "Quận 7"
+        ],
+        "loai_hinh": "Căn hộ",
+        "so_phong_ngu": "3",
+        "muc_dich": "Đầu tư cho thuê",
+        "thoi_diem_mua": "1–3 tháng",
+        "can_vay": false
+      },
       "day": 0,
       "time": "11:30",
       "owner": "u_s1",
@@ -244,6 +255,23 @@ export const realEstateSample: SampleFile = {
       },
       "source": "listing_site",
       "need": "Hỏi căn hướng sông Riverside",
+      "unitSku": "RP-R1-1801",
+      "custom": {
+        "ngan_sach": 3.5,
+        "khu_vuc": [
+          "Thủ Đức",
+          "Quận 2 cũ"
+        ],
+        "loai_hinh": "Căn hộ",
+        "so_phong_ngu": "2",
+        "huong_mong_muon": [
+          "Đông Nam"
+        ],
+        "muc_dich": "Để ở",
+        "thoi_diem_mua": "Trong 1 tháng",
+        "can_vay": true,
+        "thu_nhap_thang": 65000000
+      },
       "day": -1,
       "time": "19:00",
       "owner": "u_s4",

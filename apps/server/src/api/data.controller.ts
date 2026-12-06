@@ -4,7 +4,7 @@ import { hasPermission, type Permission, type Principal } from '@crm/auth';
 import type { Db } from '@crm/db';
 import {
   addAttachment, AttachmentEntities, AuditFilter, ContactFilter, contactImportTemplate, CustomEntities, deleteAttachment,
-  entityInScope, exportContacts, getAttachment, importContacts, invalid, listAttachments, listAuditLogs, listCustomFields, ListQuery,
+  entityInScope, exportContacts, refTitles, RefEntities, searchRefs, visibleCustomFields, getAttachment, importContacts, invalid, listAttachments, listAuditLogs, ListQuery,
   notFound, readAttachment, logAccess, ImportConsent,
 } from '@crm/domain';
 import { accessOf, actorOf, ApiDoc, Auth, DB, PageOf, RequirePermission } from '@crm/nest-common';
@@ -25,6 +25,7 @@ const ENTITY_PERM: Record<string, [Permission, Permission]> = {
   contact: ['contact:read', 'contact:write'], company: ['contact:read', 'contact:write'], lead: ['lead:read', 'lead:write'],
   deal: ['deal:read', 'deal:write'], order: ['order:read', 'order:write'], task: ['task:read', 'task:write'],
   conversation: ['conversation:read', 'conversation:reply'],
+  product: ['order:read', 'product:manage'], ticket: ['ticket:read', 'ticket:write'], appointment: ['task:read', 'task:write'],
 };
 
 /** Tên tệp trong Content-Disposition: bản ASCII + bản UTF-8 (RFC 5987) cho tên tiếng Việt. */
@@ -58,7 +59,7 @@ export class DataController extends TenantController {
   @Get('contacts/import-template.xlsx') @RequirePermission('contact:import')
   @ApiDoc({ summary: 'Tải tệp mẫu nhập khách (có cột trường tùy biến và hướng dẫn)' })
   async importTemplate(@Auth() p: Principal) {
-    const buf = await this.tx(p, (tx) => contactImportTemplate(tx));
+    const buf = await this.tx(p, (tx) => contactImportTemplate(tx, accessOf(p)));
     return new StreamableFile(buf, { type: XLSX, disposition: disposition('attachment', 'mau-nhap-khach-hang.xlsx') });
   }
 
@@ -85,10 +86,23 @@ export class DataController extends TenantController {
 
   // ---- Trường tùy biến (đọc: mọi người dùng, để hiện ô nhập) ----
   @Get('custom-fields')
-  @ApiDoc({ summary: 'Định nghĩa trường tùy biến', query: z.object({ entity: z.enum(CustomEntities).optional() }), response: z.array(CustomFieldRow) })
+  @ApiDoc({ summary: 'Trường tùy chỉnh người dùng được xem (không gồm trường đã ẩn), kèm cờ editable theo vai trò', query: z.object({ entity: z.enum(CustomEntities).optional() }), response: z.array(CustomFieldRow) })
   customFields(@Auth() p: Principal, @Query('entity') entity?: string) {
     const e = entity ? z.enum(CustomEntities).parse(entity) : undefined;
-    return this.tx(p, (tx) => listCustomFields(tx, e));
+    return this.tx(p, (tx) => visibleCustomFields(tx, e, accessOf(p)));
+  }
+
+  @Get('custom-fields/refs')
+  @ApiDoc({ summary: 'Tìm bản ghi để chọn ở ô liên kết (tối đa 20), hoặc lấy tên theo ids', query: z.object({ entity: z.enum(RefEntities), q: z.string().optional(), ids: z.string().optional() }),
+    response: z.array(z.object({ id: z.string(), title: z.string(), sub: z.string().nullable().optional() })) })
+  async customRefs(@Auth() p: Principal, @Query() query: Record<string, string>) {
+    const q = z.object({ entity: z.enum(RefEntities), q: z.string().trim().max(100).optional(), ids: z.string().max(4000).optional() }).parse(query);
+    const perm: Record<string, Permission> = { contact: 'contact:read', company: 'contact:read', lead: 'lead:read', deal: 'deal:read', order: 'order:read', product: 'order:read', ticket: 'ticket:read' };
+    if (!hasPermission(p, perm[q.entity]!)) throw new ForbiddenException('Không có quyền xem loại bản ghi này');
+    return this.tx(p, async (tx) => {
+      if (q.ids) { const m = await refTitles(tx, q.entity, q.ids.split(',').slice(0, 100)); return [...m].map(([id, title]) => ({ id, title })); }
+      return searchRefs(tx, q.entity, q.q ?? '', accessOf(p));
+    });
   }
 
   // ---- Tệp đính kèm ----
