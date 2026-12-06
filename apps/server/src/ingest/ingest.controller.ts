@@ -1,7 +1,8 @@
 import { BadRequestException, Controller, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
-import { withTenant, type Db, type Tx } from '@crm/db';
+import { withSystem, withTenant, type Db, type Tx } from '@crm/db';
 import { logWebhook, type WebhookResult, applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, receiveMarketplaceOrder, recordCallEvent, recordInbound, shopByExternal, type MessageAttachment } from '@crm/domain';
+import { ZALO_PLATFORM_ADAPTER, zaloConversationRecipient, zaloPlatformContext } from '@crm/integrations';
 import type { AdapterContext, AnyProvider, CommerceProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { CONFIG, DB, Public, type AppConfig } from '@crm/nest-common';
@@ -25,6 +26,37 @@ const CHALLENGE = /^[A-Za-z0-9._-]{1,128}$/;
 export class IngestController {
   constructor(@Inject(DB) private readonly db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry, @Inject(CONFIG) private readonly cfg: AppConfig) {}
 
+  @Public() @Get('zalo-oa')
+  verifyZaloPlatform() { return { ok: true }; }
+
+  @Public() @Post('zalo-oa') @HttpCode(200)
+  async receiveZaloPlatform(@Req() req: Request & { rawBody?: Buffer }) {
+    const ctx = zaloPlatformContext('');
+    if (!ctx) throw new NotFoundException();
+    const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
+    const a = this.reg.get<MessagingProvider>('messaging', ZALO_PLATFORM_ADAPTER);
+    const body = raw.body as { app_id?: unknown } | null;
+    if (body?.app_id !== ctx.settings.appId || !a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook Zalo');
+    const oaId = zaloConversationRecipient(raw);
+    if (!oaId) return { received: 0 };
+    const route = await withSystem(this.db, (tx) => tx.selectFrom('zalo_platform_routes').select('owner_tenant_id')
+      .where('oa_id', '=', oaId).where('app_id', '=', String(ctx.settings.appId)).executeTakeFirst());
+    if (!route) return { received: 0 };
+    return withTenant(this.db, route.owner_tenant_id, async (tx) => {
+      const account = await tx.selectFrom('channel_accounts').select('id')
+        .where('adapter', '=', ZALO_PLATFORM_ADAPTER).where('channel', '=', 'zalo')
+        .where('external_id', '=', oaId).where('status', '!=', 'disconnected').forShare().executeTakeFirst();
+      if (!account) return { received: 0 };
+      const current = await tx.selectFrom('zalo_platform_routes').select('oa_id').where('oa_id', '=', oaId)
+        .where('app_id', '=', String(ctx.settings.appId)).executeTakeFirst();
+      if (!current) return { received: 0 };
+      const result = await this.messaging(tx, route.owner_tenant_id, a, { ...ctx, tenantId: route.owner_tenant_id }, raw, account.id);
+      await logWebhook(tx, route.owner_tenant_id, { kind: 'messaging', adapter: a.id, result: resultOf(result),
+        event: eventOf('messaging', result), ref: refOf(result) });
+      return result;
+    });
+  }
+
   /** Xác minh đăng ký webhook kiểu Facebook (hub.challenge). */
   @Public() @Get(':kind/:adapter/:tenantId') @Header('Content-Type', 'text/plain; charset=utf-8') @Header('X-Content-Type-Options', 'nosniff')
   verify(@Query('hub.challenge') challenge?: string) {
@@ -35,7 +67,7 @@ export class IngestController {
 
   @Public() @Post(':kind/:adapter/:tenantId') @HttpCode(200)
   async receive(@Param('kind') kind: IntegrationKind, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string, @Req() req: Request & { rawBody?: Buffer }) {
-    if (!KINDS.includes(kind) || !UUID.test(tenantId)) throw new NotFoundException();
+    if (adapterId === ZALO_PLATFORM_ADAPTER || !KINDS.includes(kind) || !UUID.test(tenantId)) throw new NotFoundException();
     if (mockWebhookPolicy(this.cfg.APP_ENV, adapterId, true) === 'not_found') throw new NotFoundException('Adapter không tồn tại');
     let adapter: AnyProvider;
     try { adapter = this.reg.get(kind, adapterId); } catch { throw new NotFoundException('Adapter không tồn tại'); }
@@ -72,8 +104,16 @@ export class IngestController {
     });
   }
 
-  private async messaging(tx: Tx, tenantId: string, a: MessagingProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+  private async messaging(tx: Tx, tenantId: string, a: MessagingProvider, ctx: AdapterContext, raw: RawWebhookInput, channelAccountId?: string) {
     if (!a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook');
+    if (a.id === 'zalo-oa') {
+      const oaId = zaloConversationRecipient(raw);
+      if (!oaId) return { received: 0, fresh: 0, seen: 0 };
+      const account = await tx.selectFrom('channel_accounts').select(['id', 'adapter', 'status'])
+        .where('channel', '=', 'zalo').where('external_id', '=', oaId).forShare().executeTakeFirst();
+      if (!account || account.adapter !== a.id || account.status === 'disconnected') return { received: 0, fresh: 0, seen: 0 };
+      channelAccountId = account.id;
+    }
     const items = a.parseWebhook(raw, ctx);
     let fresh = 0;
     for (const m of items) {
@@ -82,7 +122,7 @@ export class IngestController {
     }
     // Khách đã xem tin (Zalo: theo mã tin; Messenger: theo mốc thời gian)
     let seen = 0;
-    for (const e of a.parseSeen?.(raw, ctx) ?? []) seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at });
+    for (const e of a.parseSeen?.(raw, ctx) ?? []) seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at, channelAccountId });
     return { received: items.length, fresh, seen };
   }
 

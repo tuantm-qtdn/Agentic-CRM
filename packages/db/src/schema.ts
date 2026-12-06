@@ -424,6 +424,7 @@ export interface Database {
   marketplace_orders: MarketplaceOrdersTable;
   invoices: InvoicesTable;
   channel_accounts: ChannelAccountsTable;
+  zalo_platform_routes: { oa_id: string; app_id: string; owner_tenant_id: string };
   conversations: ConversationsTable;
   messages: MessagesTable;
   consents: ConsentsTable;

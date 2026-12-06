@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Inject, Post, Put, Query } from '@nestjs/common';
 import type { Principal } from '@crm/auth';
 import { audit, connectionStatuses, json, ListQuery, listWebhookLogs, saveConnectionCheck, WebhookLogFilter } from '@crm/domain';
-import { sealSecrets, secretHint, secretKeyConfigured, type IntegrationRegistry } from '@crm/integrations';
+import { ZALO_PLATFORM_ADAPTER, sealSecrets, secretHint, secretKeyConfigured, type IntegrationRegistry } from '@crm/integrations';
 import { integrationContext, secretAad } from '@crm/workers';
 import { BadRequestException } from '@nestjs/common';
 import { actorOf, ApiDoc, Auth, DB, RequirePermission } from '@crm/nest-common';
@@ -33,7 +33,7 @@ export class IntegrationsController extends TenantController {
 
   @Get('adapters') @RequirePermission('integration:configure')
   adapters() {
-    return this.reg.list().map((a) => ({ kind: a.kind, id: a.id, name: a.displayName, fields: a.configFields ?? [] }));
+    return this.reg.list().filter((a) => a.id !== ZALO_PLATFORM_ADAPTER).map((a) => ({ kind: a.kind, id: a.id, name: a.displayName, fields: a.configFields ?? [] }));
   }
 
   @Get() @RequirePermission('integration:configure')
@@ -80,6 +80,7 @@ export class IntegrationsController extends TenantController {
   @Put() @RequirePermission('integration:configure')
   upsert(@Auth() p: Principal, @Body() body: unknown) {
     const b = Upsert.parse(body);
+    if (b.adapter === ZALO_PLATFORM_ADAPTER) throw new BadRequestException('Ứng dụng Zalo VNPT được cấu hình ở máy chủ');
     const adapter = this.reg.get(b.kind, b.adapter); // ném lỗi nếu adapter không tồn tại
     const secretKeys = new Set((adapter.configFields ?? []).filter((f) => f.secret).map((f) => f.key));
     // Secret không được lọt vào settings (settings trả về giao diện, không mã hóa)

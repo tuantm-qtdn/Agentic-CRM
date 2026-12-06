@@ -96,6 +96,7 @@ export async function saveConnectedAccount(tx: Tx, tenantId: string, a: {
   channel: ChatChannel; adapter: string; externalId: string; name: string; avatarUrl?: string | null; tokenExpiresAt?: string | null; branchId?: string | null;
   /** Mã hóa token theo mã tài khoản (AAD riêng từng tài khoản) */
   seal: (accountId: string) => string;
+  initialSettings?: Partial<ChannelSettings>;
 }, actor: Actor) {
   await assertBranch(tx, a.branchId);
   const existing = await tx.selectFrom('channel_accounts').select(['id', 'branch_id']).where('channel', '=', a.channel).where('external_id', '=', a.externalId).executeTakeFirst();
@@ -106,7 +107,7 @@ export async function saveConnectedAccount(tx: Tx, tenantId: string, a: {
   };
   const row = existing
     ? await tx.updateTable('channel_accounts').set({ ...values, branch_id: a.branchId !== undefined ? a.branchId : existing.branch_id }).where('id', '=', id).returning(['id', 'name']).executeTakeFirstOrThrow()
-    : await tx.insertInto('channel_accounts').values({ tenant_id: tenantId, id, channel: a.channel, external_id: a.externalId, branch_id: a.branchId ?? null, ...values })
+    : await tx.insertInto('channel_accounts').values({ tenant_id: tenantId, id, channel: a.channel, external_id: a.externalId, branch_id: a.branchId ?? null, ...(a.initialSettings ? { settings: json(ChannelSettings.parse(a.initialSettings)) } : {}), ...values })
       .returning(['id', 'name']).executeTakeFirstOrThrow();
   await audit(tx, tenantId, actor, existing ? 'channel.reconnect' : 'channel.connect', 'channel_accounts', row.id, null, { channel: a.channel, adapter: a.adapter, externalId: a.externalId, name: a.name });
   return row;
@@ -157,9 +158,10 @@ export async function updateChannelAccount(tx: Tx, tenantId: string, id: string,
 
 /** Ngắt kết nối: xóa token, giữ lịch sử hội thoại. Webchat ngắt thì widget ngừng nhận tin. */
 export async function disconnectChannelAccount(tx: Tx, tenantId: string, id: string, actor: Actor) {
-  const cur = await tx.selectFrom('channel_accounts').select(['id', 'name', 'status']).where('id', '=', id).executeTakeFirst();
+  const cur = await tx.selectFrom('channel_accounts').select(['id', 'name', 'status', 'channel', 'external_id']).where('id', '=', id).executeTakeFirst();
   if (!cur) throw notFound('tài khoản kênh');
   await tx.updateTable('channel_accounts').set({ status: 'disconnected', secret_enc: null, token_expires_at: null, updated_at: new Date() }).where('id', '=', id).execute();
+  if (cur.channel === 'zalo') await tx.deleteFrom('zalo_platform_routes').where('oa_id', '=', cur.external_id).execute();
   await audit(tx, tenantId, actor, 'channel.disconnect', 'channel_accounts', id, { status: cur.status }, { status: 'disconnected' });
   return { ok: true };
 }

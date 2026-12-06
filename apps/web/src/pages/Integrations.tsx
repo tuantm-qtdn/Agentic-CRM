@@ -88,7 +88,7 @@ export default function Integrations() {
             <Card size="small" title={KIND[k] ?? k}>
               <Table size="small" rowKey="id" pagination={false} showHeader={false} dataSource={adapters.data?.filter((a) => a.kind === k)} className={`integrations-${k}`}
                 columns={[
-                  { dataIndex: 'name', render: (v, a) => <>{v} {stOf(a) && stOf(a)!.status !== 'off' && <Tag color={STATUS_COLOR[stOf(a)!.status]} className="conn-status">{stOf(a)!.label}</Tag>}
+                  { dataIndex: 'name', render: (v, a) => <>{a.id === 'zalo-oa' ? 'Zalo OA (App riêng)' : v} {stOf(a) && stOf(a)!.status !== 'off' && <Tag color={STATUS_COLOR[stOf(a)!.status]} className="conn-status">{stOf(a)!.label}</Tag>}
                     {cfg(a)?.secret_hint && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Đã lưu {cfg(a)!.secret_hint}</div>}
                     {stOf(a)?.lastCheck && <div style={{ fontSize: 12, color: stOf(a)!.lastCheck!.ok ? 'var(--muted)' : '#cf1322' }}>Kiểm tra {dt(stOf(a)!.lastCheck!.at)}: {stOf(a)!.lastCheck!.detail}</div>}</> },
                   { dataIndex: 'id', width: 90, render: (v) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{v}</Typography.Text> },
