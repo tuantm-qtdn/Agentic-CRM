@@ -10,7 +10,7 @@
     "start": "node serve.mjs",
     "typecheck": "tsc --noEmit -p .",
     "gen:api": "openapi-typescript ../../docs/api/openapi.json -o src/api-schema.d.ts",
-    "test": "echo 'web: chưa có test'"
+    "test": "node --test 'test/*.test.ts'"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",

@@ -1,4 +1,7 @@
 import { theme as antdTheme, type ThemeConfig } from 'antd'
+import { isHex, menuPalette, mix, contrast, type MenuChoice, type MenuPalette } from './menuColors'
+
+export { isHex, mix } from './menuColors'
 
 /** Cá nhân hóa giao diện (lưu theo từng người dùng ở máy chủ, xem PUT /api/auth/me/ui-prefs). */
 export type UiPrefs = {
@@ -8,10 +11,14 @@ export type UiPrefs = {
   font_size: 13 | 14 | 15 | 16
   compact: boolean
   radius: 'sharp' | 'normal' | 'round'
+  /** Màu menu bên trái khi mode = custom (#RRGGBB); null = theo giao diện chung. */
+  menu_bg: string | null
+  menu_text: string | null
+  menu_active: string | null
 }
 
 export const DEFAULT_PRIMARY = '#0755B7'
-export const DEFAULT_PREFS: UiPrefs = { mode: 'light', base: 'light', primary: DEFAULT_PRIMARY, font_size: 14, compact: false, radius: 'normal' }
+export const DEFAULT_PREFS: UiPrefs = { mode: 'light', base: 'light', primary: DEFAULT_PRIMARY, font_size: 14, compact: false, radius: 'normal', menu_bg: null, menu_text: null, menu_active: null }
 
 /** Màu chủ đạo gợi ý (mặc định là xanh VNPT SME). */
 export const PRESETS: { name: string; color: string }[] = [
@@ -25,7 +32,16 @@ export const PRESETS: { name: string; color: string }[] = [
   { name: 'Than chì', color: '#334155' },
 ]
 
-export const isHex = (s: any): s is string => typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s)
+/** Màu nền menu gợi ý (null = theo nền chung). */
+export const MENU_PRESETS: { name: string; color: string | null }[] = [
+  { name: 'Theo nền chung', color: null },
+  { name: 'Xanh than', color: '#0F1E36' },
+  { name: 'Xanh VNPT', color: '#0755B7' },
+  { name: 'Xám đá', color: '#1E293B' },
+  { name: 'Xanh rêu', color: '#14532D' },
+  { name: 'Tím than', color: '#2E1065' },
+  { name: 'Xám nhạt', color: '#EEF2F6' },
+]
 
 export function normalizePrefs(p: any): UiPrefs {
   const o = { ...DEFAULT_PREFS, ...(p && typeof p === 'object' ? p : {}) }
@@ -35,6 +51,7 @@ export function normalizePrefs(p: any): UiPrefs {
   if (![13, 14, 15, 16].includes(o.font_size)) o.font_size = 14
   if (!['sharp', 'normal', 'round'].includes(o.radius)) o.radius = 'normal'
   o.compact = !!o.compact
+  for (const k of ['menu_bg', 'menu_text', 'menu_active'] as const) o[k] = isHex(o[k]) ? o[k].toUpperCase() : null
   return o
 }
 
@@ -44,12 +61,6 @@ export function resolveDark(p: UiPrefs, systemDark: boolean) {
 }
 
 // ---------- Tính màu ----------
-const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
-const hex = (c: number[]) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('').toUpperCase()
-/** Trộn màu a với b theo tỉ lệ t (0 = a, 1 = b). */
-export const mix = (a: string, b: string, t: number) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)) }
-const lum = (h: string) => { const [r, g, b] = rgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
-const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) }
 /** Làm sáng dần màu tới khi đủ tương phản (≥ min) trên nền bg — dùng cho chữ/đường viền màu chủ đạo ở nền tối. */
 function legibleOn(c: string, bg: string, min: number) {
   let out = c
@@ -65,10 +76,17 @@ export type Palette = {
   ok: string; warn: string; err: string; info: string; purple: string
   okBg: string; warnBg: string; errBg: string; infoBg: string; neutralBg: string; orangeBg: string; purpleBg: string
   kbCol: string; scrim: string
+  menu: MenuPalette
 }
 
 /** Bộ màu đầy đủ theo design system SME HRM; nền tối là bản phái sinh cùng tông xanh than. */
 export function palette(p: UiPrefs, systemDark: boolean): Palette {
+  const c = basePalette(p, systemDark)
+  const choice: MenuChoice = p.mode === 'custom' ? p : { menu_bg: null, menu_text: null, menu_active: null }
+  return { ...c, menu: menuPalette(c, choice) }
+}
+
+function basePalette(p: UiPrefs, systemDark: boolean): Omit<Palette, 'menu'> {
   const dark = resolveDark(p, systemDark)
   const primary = p.mode === 'custom' ? p.primary : DEFAULT_PRIMARY
   if (!dark) {
@@ -108,7 +126,9 @@ export function applyCssVars(c: Palette, p: UiPrefs) {
     line: c.line, line2: c.line2, text: c.text, muted: c.muted, subtle: c.subtle, nav: c.nav, 'nav-icon': c.navIcon,
     ok: c.ok, warn: c.warn, err: c.err, info: c.info, purple: c.purple,
     'ok-bg': c.okBg, 'warn-bg': c.warnBg, 'err-bg': c.errBg, 'info-bg': c.infoBg, 'neutral-bg': c.neutralBg, 'orange-bg': c.orangeBg, 'purple-bg': c.purpleBg,
-    'kb-col': c.kbCol, scrim: c.scrim, 'p-solid': solid, 'logo-a': mix(solid, '#000000', 0.08), 'logo-b': mix(solid, '#FFFFFF', 0.08),
+    'kb-col': c.kbCol, scrim: c.scrim,
+    'menu-bg': c.menu.bg, 'menu-text': c.menu.text, 'menu-icon': c.menu.icon, 'menu-muted': c.menu.muted, 'menu-hover': c.menu.hover,
+    'menu-line': c.menu.line, 'menu-sel-bg': c.menu.selBg, 'menu-sel-text': c.menu.selText, 'menu-bar': c.menu.bar, 'p-solid': solid, 'logo-a': mix(solid, '#000000', 0.08), 'logo-b': mix(solid, '#FFFFFF', 0.08),
   }
   for (const [k, val] of Object.entries(v)) r.style.setProperty(`--${k}`, val)
   r.dataset.theme = c.dark ? 'dark' : 'light'
@@ -156,11 +176,11 @@ export function buildTheme(p: UiPrefs, systemDark: boolean): ThemeConfig {
       boxShadowSecondary: c.dark ? '0 12px 32px rgba(0,0,0,.5)' : '0 12px 32px rgba(17,24,39,.14)',
     },
     components: {
-      Layout: { headerBg: c.surface, siderBg: c.surface, bodyBg: c.bg, headerHeight: 60, headerPadding: '0 16px 0 12px' },
+      Layout: { headerBg: c.surface, siderBg: c.menu.bg, lightSiderBg: c.menu.bg, bodyBg: c.bg, headerHeight: 60, headerPadding: '0 16px 0 12px' },
       Menu: {
         itemBg: 'transparent', subMenuItemBg: 'transparent', itemBorderRadius: r, itemMarginInline: 10, itemMarginBlock: 2,
-        itemHeight: p.compact ? 36 : 42, itemColor: c.nav, itemHoverBg: c.hover, itemHoverColor: c.nav,
-        itemSelectedBg: c.p100, itemSelectedColor: c.p, iconSize: 18, activeBarBorderWidth: 0, fontSize: p.font_size,
+        itemHeight: p.compact ? 36 : 42, itemColor: c.menu.text, itemHoverBg: c.menu.hover, itemHoverColor: c.menu.text,
+        itemSelectedBg: c.menu.selBg, itemSelectedColor: c.menu.selText, iconSize: 18, activeBarBorderWidth: 0, fontSize: p.font_size,
         popupBg: c.dark ? '#16243A' : '#FFFFFF',
       },
       Card: { headerFontSize: p.font_size + 2, headerHeight: p.compact ? 44 : 52, paddingLG: p.compact ? 14 : 18 },
