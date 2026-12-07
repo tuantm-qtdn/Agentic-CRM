@@ -94,6 +94,9 @@ export default function ChannelAccounts({ ready, platformReady, metaReady, whats
           <Button key={id} size="small" icon={<BrandLogo id={id} size={14} />} disabled={!!connecting && connecting !== id}
             loading={connecting === id} onClick={() => connect(id)}>Kết nối {name}</Button>
         ))}
+        {!ready.telegram && <Tooltip title="Telegram cần kết nối bot qua cài đặt nâng cao">
+          <Button size="small" icon={<BrandLogo id="telegram" size={14} />} disabled>Kết nối Telegram</Button>
+        </Tooltip>}
         <Button size="small" icon={<PlusOutlined />} onClick={() => setAddWeb(true)}>Thêm webchat</Button>
       </Space>}>
       <Table size="small" rowKey="id" pagination={false} loading={list.loading && !list.data} dataSource={list.data}

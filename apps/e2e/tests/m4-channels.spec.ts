@@ -71,10 +71,11 @@ test('kênh Zalo: chưa nhập ứng dụng thì nút kết nối bị khóa; nh
   const token = await tokenFor(request);
   await loginPage(page, token);
   await page.goto('/integrations');
-  const btn = page.getByRole('button', { name: 'Kết nối Zalo OA' });
+  const btn = page.getByRole('button', { name: 'Kết nối Zalo OA', exact: true });
   const api = apiAs(request, token);
-  const cur = (await api.get('/integrations')).items.find((c: { adapter: string }) => c.adapter === 'zalo-oa');
-  if (!cur?.enabled) await expect(btn).toBeDisabled();
+  const { zaloPlatformReady } = await api.get('/integrations');
+  if (!zaloPlatformReady) await expect(btn).toBeDisabled();
+  await page.getByText('Cài đặt nâng cao và nhật ký webhook', { exact: true }).click();
   await page.locator('.integrations-messaging tr', { hasText: 'Zalo OA' }).getByRole('button', { name: 'Cấu hình' }).click();
   await expect(page.locator('.oauth-callback')).toContainText('/api/v1/channels/oauth/zalo-oa/callback');
 });
@@ -99,10 +100,29 @@ test('kênh mới: tin Telegram, WhatsApp, Instagram về hộp thư có nhãn k
   await expect(page.locator('.conv-item', { hasText: `Hà IG ${u}` }).getByText('Instagram', { exact: true })).toBeVisible();
 
   await page.goto('/integrations');
-  const cfgs = (await api.get('/integrations')).items as { adapter: string; enabled: boolean }[];
+  const { items: cfgs, metaPlatformReady, whatsappSignup } = await api.get('/integrations');
   for (const [id, label] of [['whatsapp', 'Kết nối WhatsApp'], ['telegram', 'Kết nối Telegram'], ['instagram', 'Kết nối Instagram']] as const) {
-    if (!cfgs.find((c) => c.adapter === id)?.enabled) await expect(page.getByRole('button', { name: label })).toBeDisabled();
+    const platformReady = id === 'whatsapp' ? whatsappSignup : id === 'instagram' && metaPlatformReady;
+    if (!platformReady && !cfgs.find((c: { adapter: string; enabled: boolean }) => c.adapter === id)?.enabled) {
+      await expect(page.getByRole('button', { name: label, exact: true })).toBeDisabled();
+    }
   }
+  await page.getByText('Cài đặt nâng cao và nhật ký webhook', { exact: true }).click();
   await page.locator('.integrations-messaging tr', { hasText: 'Telegram Bot' }).getByRole('button', { name: 'Cấu hình' }).click();
   await expect(page.locator('.direct-connect-hint')).toContainText('tự đăng ký webhook');
+});
+
+test('mở trang cấp quyền Messenger ngay từ nút Kết nối', async ({ page, request, consoleErrors: _ }) => {
+  const token = await tokenFor(request);
+  const integration = await apiAs(request, token).get('/integrations');
+  await loginPage(page, token);
+  const url = 'https://www.facebook.com/v23.0/dialog/oauth?state=crm-test';
+  await page.route('**/api/v1/integrations', (route) => route.fulfill({ json: { ...integration, metaPlatformReady: true, whatsappSignup: null } }));
+  await page.route('**/api/v1/channels/connect/facebook?app=platform', (route) => route.fulfill({ json: { url } }));
+  await page.route('https://www.facebook.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Cấp quyền Messenger</h1>' }));
+  await page.goto('/integrations');
+  await expect(page.locator('.integrations-messaging')).toBeHidden();
+  await page.getByRole('button', { name: 'Kết nối Messenger', exact: true }).click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole('heading', { name: 'Cấp quyền Messenger' })).toBeVisible();
 });
