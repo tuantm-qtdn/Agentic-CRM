@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Col, Form, Input, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Alert, Button, Card, Col, Collapse, Form, Input, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { API_URL, api, call, errorText } from '../api'
 import { message } from '../feedback'
 import { dt } from '../format'
@@ -8,6 +9,7 @@ import { PageTitle } from '../components/common'
 import { BrandLabel, BrandLogo } from '../components/BrandLogo'
 import { FormDrawer } from '../templates'
 import { useLoad } from '../useLoad'
+import type { WhatsAppConfig } from './WhatsAppSignup'
 import ChannelAccounts, { DIRECT_ADAPTERS, OAUTH_ADAPTERS, oauthCallback } from './ChannelAccounts'
 
 type Field = { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; options?: { value: string; label: string }[] }
@@ -48,8 +50,9 @@ const KIND: Record<string, string> = { messaging: 'Nhắn tin (Zalo, Messenger)'
  */
 export default function Integrations() {
   const { me } = useAuth()
+  const [params] = useSearchParams()
   const adapters = useLoad<Adapter[]>('/integrations/adapters')
-  const configs = useLoad<{ secretStorage: boolean; zaloPlatformReady: boolean; items: Cfg[] }>('/integrations')
+  const configs = useLoad<{ secretStorage: boolean; zaloPlatformReady: boolean; metaPlatformReady: boolean; whatsappSignup: WhatsAppConfig | null; items: Cfg[] }>('/integrations')
   const [ask, setAsk] = useState<Adapter>()
   const [edit, setEdit] = useState<Adapter>()
   const [secretRef, setSecretRef] = useState('')
@@ -78,12 +81,16 @@ export default function Integrations() {
   const c = edit && cfg(edit)
   return (
     <>
-      <PageTitle title="Tích hợp" sub="Mỗi loại có adapter giả lập để chạy demo. Bật adapter thật và nhập thông tin kết nối khi có hợp đồng với nhà cung cấp." />
-      {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
-        title="Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY): chưa nhập được Client ID, Secret Token trên trang này." />}
+      <PageTitle title="Tích hợp" sub="Kết nối tài khoản của cửa hàng để sử dụng các kênh và dịch vụ trong CRM." />
       <div style={{ marginBottom: 16 }}>
-        <ChannelAccounts platformReady={!!configs.data?.zaloPlatformReady} ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
+        <ChannelAccounts platformReady={!!configs.data?.zaloPlatformReady} metaReady={!!configs.data?.metaPlatformReady} whatsappSignup={configs.data?.whatsappSignup ?? null} ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
       </div>
+      <Card size="small" title="Sàn thương mại điện tử" style={{ marginBottom: 16 }}>
+        <Link to="/marketplaces"><Button>Kết nối Shopee hoặc TikTok Shop</Button></Link>
+      </Card>
+      <Collapse defaultActiveKey={params.get('view') === 'advanced' ? ['advanced'] : []} items={[{ key: 'advanced', label: 'Cài đặt nâng cao và nhật ký webhook', children: <>
+      {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+        title="Máy chủ chưa bật lưu khóa cho các tích hợp dùng ứng dụng riêng." />}
       <Row gutter={[16, 16]}>
         {kinds.map((k) => (
           <Col key={k} xs={24} xl={12}>
@@ -111,6 +118,7 @@ export default function Integrations() {
         </Col>
         <Col span={24}><WebhookLogs /></Col>
       </Row>
+      </> }]} />
 
       <FormDrawer title={edit ? <BrandLabel id={edit.id} fallback={edit.kind} size={18} gap={8}>Cấu hình {edit.name}</BrandLabel> : ''} open={!!edit} onClose={() => setEdit(undefined)} width={560} okText="Lưu và bật"
         initialValues={edit ? Object.fromEntries(edit.fields.filter((f) => !f.secret).map((f) => [f.key, c?.settings?.[f.key] ?? f.options?.[0]?.value])) : {}}

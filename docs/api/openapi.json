@@ -5866,6 +5866,18 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "platform",
+                "private"
+              ]
+            }
           }
         ],
         "responses": {
@@ -5936,6 +5948,62 @@
         ],
         "responses": {
           "201": {
+            "description": "Thành công"
+          },
+          "default": {
+            "description": "Lỗi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels/connect/whatsapp/complete": {
+      "post": {
+        "operationId": "channels_completeWhatsApp",
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Hoàn tất cấp quyền WhatsApp Business",
+        "description": "Quyền cần có: `integration:configure`",
+        "x-permission": "integration:configure",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "phoneId": {
+                    "type": "string",
+                    "pattern": "^\\d{1,30}$"
+                  },
+                  "wabaId": {
+                    "type": "string",
+                    "pattern": "^\\d{1,30}$"
+                  }
+                },
+                "required": [
+                  "code",
+                  "phoneId",
+                  "wabaId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": "Thành công"
           },
           "default": {
@@ -14759,7 +14827,7 @@
         "tags": [
           "Marketplaces"
         ],
-        "summary": "URL uỷ quyền shop Shopee/TikTok Shop (cần nhập app đối tác ở trang Tích hợp trước)",
+        "summary": "URL cấp quyền kết nối Shopee hoặc TikTok Shop",
         "description": "Quyền cần có: `integration:configure`",
         "x-permission": "integration:configure",
         "parameters": [

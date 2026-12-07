@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Param, Patch, Post, Query, Redirect, StreamableFile } from '@nestjs/common';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { Principal } from '@crm/auth';
 import { can } from '@crm/auth';
 import { withTenant, type Db, type Tx } from '@crm/db';
@@ -7,7 +7,7 @@ import {
   addIdentity, CHAT_CHANNELS, createWebchat, disconnectChannelAccount, getAttachment, invalid, listChannelAccounts, messagePreview, normalizeVnPhone,
   notFound, readAttachment, recordInbound, saveConnectedAccount, updateChannelAccount, verifyFileLinkToken, webchatByKey, type ChatChannel,
 } from '@crm/domain';
-import { ZALO_PLATFORM_ADAPTER, isMetaAdapter, openSecrets, sealSecrets, secretKeyConfigured, zaloPlatformContext, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
+import { ZALO_PLATFORM_ADAPTER, isMetaAdapter, metaPlatformContext, openSecrets, sealSecrets, secretKeyConfigured, zaloPlatformContext, whatsappSignupConfig, type WhatsAppMessaging, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 import { channelSecretAad, integrationContext } from '@crm/workers';
 import { actorOf, ApiDoc, Auth, CONFIG, DB, Public, RequirePermission, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
@@ -28,7 +28,13 @@ const apiBase = (cfg: AppConfig) => `${cfg.PUBLIC_BASE_URL.replace(/\/$/, '')}/$
 const redirectUri = (cfg: AppConfig, adapter: string) => `${apiBase(cfg)}/channels/oauth/${adapter}/callback`;
 const webIntegrations = (cfg: AppConfig, q: Record<string, string>) => `${cfg.WEB_BASE_URL.replace(/\/$/, '')}/integrations?${new URLSearchParams(q)}`;
 
-const ConnectQuery = z.object({ branchId: z.string().uuid().optional() });
+const DirectConnectQuery = z.object({ branchId: z.string().uuid().optional() });
+const ConnectQuery = DirectConnectQuery.extend({ app: z.enum(['platform', 'private']).optional() });
+const WhatsAppSignup = z.object({
+  code: z.string().min(1).max(4096),
+  phoneId: z.string().regex(/^\d{1,30}$/),
+  wabaId: z.string().regex(/^\d{1,30}$/),
+});
 const ChannelRow = z.object({
   id: z.string(), channel: z.string(), adapter: z.string(), external_id: z.string(), name: z.string(), branch_id: z.string().nullable(), branch_name: z.string().nullable(),
   status: z.string(), settings: z.record(z.string(), z.unknown()), token_expires_at: z.unknown(), last_error: z.string().nullable(), avatar_url: z.string().nullable(),
@@ -68,7 +74,15 @@ export class ChannelsController extends TenantController {
   @Post(':id/disconnect') @RequirePermission('integration:configure')
   @ApiDoc({ summary: 'Ngắt kết nối kênh (xóa token, giữ lịch sử hội thoại)', response: Ok })
   disconnect(@Auth() p: Principal, @Param('id') id: string) {
-    return this.tx(p, (tx) => disconnectChannelAccount(tx, p.tenantId, id, actorOf(p)));
+    return this.tx(p, async (tx) => {
+      const result = await disconnectChannelAccount(tx, p.tenantId, id, actorOf(p));
+      const account = await tx.selectFrom('channel_accounts').select(['adapter', 'external_id', 'managed_app_id']).where('id', '=', id).executeTakeFirst();
+      if (account?.managed_app_id) {
+        await tx.deleteFrom('meta_platform_routes').where('adapter', '=', account.adapter)
+          .where('external_id', '=', account.external_id).where('app_id', '=', account.managed_app_id).execute();
+      }
+      return result;
+    });
   }
 
   /**
@@ -82,10 +96,12 @@ export class ChannelsController extends TenantController {
     const adapter = this.oauthAdapter(adapterId);
     if (!secretKeyConfigured()) throw new BadRequestException('Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY)');
     return this.tx(p, async (tx) => {
-      const ctx = await channelOAuthContext(tx, p.tenantId, adapterId);
+      const managed = (adapterId === 'facebook' || adapterId === 'instagram') &&
+        (q.app === 'platform' || (q.app !== 'private' && !!metaPlatformContext(p.tenantId)));
+      const ctx = await channelOAuthContext(tx, p.tenantId, adapterId, managed);
       const verifier = randomBytes(32).toString('base64url');
       const state = sealSecrets({
-        tenantId: p.tenantId, userId: p.userId, adapter: adapterId, appId: String(ctx.settings.appId ?? ''), branchId: q.branchId ?? '', verifier, exp: String(Date.now() + STATE_TTL_MS), nonce: randomUUID(),
+        tenantId: p.tenantId, userId: p.userId, adapter: adapterId, managed: managed ? 'meta' : '', appId: String(ctx.settings.appId ?? ''), branchId: q.branchId ?? '', verifier, exp: String(Date.now() + STATE_TTL_MS), nonce: randomUUID(),
       }, STATE_AAD);
       const codeChallenge = createHash('sha256').update(verifier).digest('base64url');
       const uri = redirectUri(this.cfg, adapterId);
@@ -98,9 +114,9 @@ export class ChannelsController extends TenantController {
    * CRM kiểm tra token, tự đăng ký webhook nếu kênh cho phép, rồi thêm tài khoản kênh.
    */
   @Post('connect/:adapter/direct') @RequirePermission('integration:configure') @HttpCode(200)
-  @ApiDoc({ summary: 'Kết nối WhatsApp hoặc Telegram bằng thông tin đã nhập ở Tích hợp', query: ConnectQuery })
+  @ApiDoc({ summary: 'Kết nối WhatsApp hoặc Telegram bằng thông tin đã nhập ở Tích hợp', query: DirectConnectQuery })
   async connectDirect(@Auth() p: Principal, @Param('adapter') adapterId: string, @Query() query: Record<string, string>) {
-    const q = ConnectQuery.parse(query);
+    const q = DirectConnectQuery.parse(query);
     let a: MessagingProvider;
     try { a = this.reg.get<MessagingProvider>('messaging', adapterId); } catch { throw notFound('kênh'); }
     if (!a.connect || !(CHAT_CHANNELS as readonly string[]).includes(a.channel)) throw invalid(`${a.displayName} kết nối bằng nút ủy quyền, không kết nối trực tiếp`);
@@ -118,13 +134,42 @@ export class ChannelsController extends TenantController {
     return this.tx(p, async (tx) => {
       const out = [];
       for (const acc of accounts) {
-        out.push(await saveConnectedAccount(tx, p.tenantId, {
+        const saved = await saveConnectedAccount(tx, p.tenantId, {
           channel: a.channel as ChatChannel, adapter: adapterId, externalId: acc.externalId, name: acc.name, avatarUrl: acc.avatarUrl ?? null,
           tokenExpiresAt: acc.expiresAt ?? null, branchId: q.branchId,
           initialSettings: isMetaAdapter(adapterId) ? { aiEnabled: false } : undefined, seal: (id) => sealSecrets(acc.secrets, channelSecretAad(p.tenantId, id)),
-        }, actorOf(p)));
+        }, actorOf(p));
+        if (isMetaAdapter(adapterId)) {
+          await tx.deleteFrom('meta_platform_routes').where('adapter', '=', adapterId).where('external_id', '=', acc.externalId).execute();
+        }
+        out.push(saved);
       }
       return { accounts: out };
+    });
+  }
+
+  @Post('connect/whatsapp/complete') @RequirePermission('integration:configure') @HttpCode(200)
+  @ApiDoc({ summary: 'Hoàn tất cấp quyền WhatsApp Business', body: WhatsAppSignup, status: 200 })
+  completeWhatsApp(@Auth() p: Principal, @Body() body: unknown) {
+    const input = WhatsAppSignup.parse(body);
+    const ctx = metaPlatformContext(p.tenantId);
+    const config = whatsappSignupConfig(p.tenantId);
+    if (!ctx || !config || !secretKeyConfigured()) throw invalid('Kết nối WhatsApp đang chờ kích hoạt trên CRM');
+    const adapter = this.reg.get<WhatsAppMessaging>('messaging', 'whatsapp');
+    // Keep registration retryable if Meta completes registration before the local commit.
+    const hash = createHmac('sha256', ctx.secrets.appSecret!).update(`whatsapp-registration:${input.phoneId}`).digest();
+    const pin = String(hash.readUInt32BE(0) % 1_000_000).padStart(6, '0');
+    return this.tx(p, async (tx) => {
+      await tx.selectFrom('channel_accounts').select('id').where('channel', '=', 'whatsapp').where('external_id', '=', input.phoneId).forUpdate().executeTakeFirst();
+      await claimMetaRoute(tx, p.tenantId, 'whatsapp', input.phoneId, config.appId);
+      const account = await adapter.completeSignup(ctx, { ...input, pin });
+      await tx.deleteFrom('meta_platform_routes').where('adapter', '=', 'whatsapp').where('external_id', '=', input.phoneId)
+        .where('app_id', '!=', config.appId).execute();
+      return saveConnectedAccount(tx, p.tenantId, {
+        channel: 'whatsapp', adapter: 'whatsapp', externalId: input.phoneId, name: account.name, managedAppId: config.appId,
+        tokenExpiresAt: account.expiresAt, initialSettings: { aiEnabled: false },
+        seal: (id) => sealSecrets(account.secrets, channelSecretAad(p.tenantId, id)),
+      }, actorOf(p));
     });
   }
 
@@ -163,7 +208,8 @@ export class ChannelOAuthController {
             throw invalid('Tài khoản không còn quyền kết nối kênh');
           }
         }
-        const ctx = await channelOAuthContext(tx, st.tenantId!, adapterId);
+        const managed = st.managed === 'meta';
+        const ctx = await channelOAuthContext(tx, st.tenantId!, adapterId, managed);
         if (st.appId !== undefined && st.appId !== String(ctx.settings.appId ?? '')) throw invalid('Ứng dụng đã thay đổi, vui lòng kết nối lại');
         const accounts = await adapter.oauth!.exchange(ctx, { code: query.code!, redirectUri: redirectUri(this.cfg, adapterId), codeVerifier: st.verifier!, query });
         const actor = { type: 'user' as const, id: st.userId! };
@@ -172,6 +218,7 @@ export class ChannelOAuthController {
           await saveConnectedAccount(tx, st.tenantId!, {
             channel: adapter.channel as ChatChannel, adapter: adapterId, externalId: a.externalId, name: a.name, avatarUrl: a.avatarUrl ?? null,
             tokenExpiresAt: a.expiresAt ?? null, branchId: st.branchId || undefined,
+            managedAppId: managed ? String(ctx.settings.appId) : undefined,
             initialSettings: adapterId === ZALO_PLATFORM_ADAPTER || isMetaAdapter(adapterId) ? { aiEnabled: false } : undefined,
             seal: (id) => sealSecrets(adapterId === ZALO_PLATFORM_ADAPTER
               ? { ...a.secrets, platformAppId: String(ctx.settings.appId) } : a.secrets, channelSecretAad(st.tenantId!, id)),
@@ -180,6 +227,16 @@ export class ChannelOAuthController {
             await claimZaloRoute(tx, st.tenantId!, a.externalId, String(ctx.settings.appId));
           } else if (adapter.channel === 'zalo') {
             await tx.deleteFrom('zalo_platform_routes').where('oa_id', '=', a.externalId).execute();
+          }
+          if (isMetaAdapter(adapterId)) {
+            const oldRoutes = tx.deleteFrom('meta_platform_routes').where('adapter', '=', adapterId).where('external_id', '=', a.externalId);
+            if (managed) {
+              const appId = String(ctx.settings.appId);
+              await oldRoutes.where('app_id', '!=', appId).execute();
+              await claimMetaRoute(tx, st.tenantId!, adapterId, a.externalId, appId);
+            } else {
+              await oldRoutes.execute();
+            }
           }
           out.push(a.name);
         }
@@ -193,7 +250,12 @@ export class ChannelOAuthController {
   }
 }
 
-async function channelOAuthContext(tx: Tx, tenantId: string, adapterId: string) {
+async function channelOAuthContext(tx: Tx, tenantId: string, adapterId: string, managed = false) {
+  if (managed) {
+    const ctx = metaPlatformContext(tenantId);
+    if (!ctx) throw invalid('Ứng dụng Meta của CRM chưa sẵn sàng');
+    return ctx;
+  }
   if (adapterId === ZALO_PLATFORM_ADAPTER) {
     const ctx = zaloPlatformContext(tenantId);
     if (!ctx) throw invalid('Ứng dụng Zalo VNPT chưa sẵn sàng. Có thể kết nối bằng App riêng đã cấu hình.');
@@ -328,4 +390,12 @@ export class PublicFilesController {
     const inline = /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(meta.content_type);
     return new StreamableFile(data, { type: meta.content_type, length: data.length, disposition: `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(meta.file_name)}` });
   }
+}
+
+async function claimMetaRoute(tx: Tx, tenantId: string, adapter: string, externalId: string, appId: string) {
+  await tx.insertInto('meta_platform_routes').values({ adapter, external_id: externalId, app_id: appId, owner_tenant_id: tenantId })
+    .onConflict((oc) => oc.columns(['adapter', 'external_id', 'app_id']).doNothing()).execute();
+  const route = await tx.selectFrom('meta_platform_routes').select('owner_tenant_id').where('adapter', '=', adapter)
+    .where('external_id', '=', externalId).where('app_id', '=', appId).executeTakeFirst();
+  if (route?.owner_tenant_id !== tenantId) throw invalid('Tài khoản Meta đã được kết nối với một cửa hàng CRM khác');
 }

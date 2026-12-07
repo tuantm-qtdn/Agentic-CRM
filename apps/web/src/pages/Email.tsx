@@ -51,7 +51,7 @@ function EmailLog({ switcher }: { switcher: React.ReactNode }) {
       toolbarBelowTitle searchWidth={230} searchPlaceholder="Tìm theo email, tên khách, tiêu đề" onRowClick={(m) => setOpen(m.id)}
       actions={<>
         {can(me, 'integration:configure') && <Button onClick={() => setChecking(true)}>Kiểm tra tên miền gửi</Button>}
-        {can(me, 'integration:configure') && <Link to="/integrations"><Button icon={<SettingOutlined />}>Nối dịch vụ email</Button></Link>}
+        {can(me, 'integration:configure') && <Link to="/integrations?view=advanced"><Button icon={<SettingOutlined />}>Nối dịch vụ email</Button></Link>}
       </>}
       filters={<>
         {switcher}

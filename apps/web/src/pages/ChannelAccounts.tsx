@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd'
 import { PlusOutlined, LinkOutlined } from '@ant-design/icons'
-import { api, API_URL, call } from '../api'
+import { api, API_URL, call, errorText } from '../api'
 import { can, useAuth } from '../auth'
 import { message } from '../feedback'
 import { FormDrawer } from '../templates'
 import { useLoad } from '../useLoad'
 import { BrandLogo } from '../components/BrandLogo'
+import WhatsAppSignup, { type WhatsAppConfig } from './WhatsAppSignup'
 
 type Settings = { sendWindowHours?: number | null; humanWindowHours?: number | null; greeting?: string; aiEnabled?: boolean; widgetTitle?: string; widgetColor?: string; askPhone?: boolean }
 type Account = {
@@ -29,7 +30,7 @@ const WINDOW_HINT: Record<string, string> = {
 export const oauthCallback = (adapter: string) => `${API_URL}/api/v1/channels/oauth/${adapter}/callback`
 
 /** M4: kênh chat của cửa hàng. Kết nối OA/Fanpage bằng nút ủy quyền (không dán token), gán chi nhánh, chỉnh cửa sổ gửi và webchat. */
-export default function ChannelAccounts({ ready, platformReady }: { ready: Record<string, boolean>; platformReady: boolean }) {
+export default function ChannelAccounts({ ready, platformReady, metaReady, whatsappSignup }: { ready: Record<string, boolean>; platformReady: boolean; metaReady: boolean; whatsappSignup: WhatsAppConfig | null }) {
   const { me } = useAuth()
   const list = useLoad<Account[]>('/channels')
   const branches = useLoad<{ id: string; name: string }[]>(can(me, 'user:manage') ? '/admin/branches' : null)
@@ -38,6 +39,7 @@ export default function ChannelAccounts({ ready, platformReady }: { ready: Recor
   const [addWeb, setAddWeb] = useState(false)
   const [embed, setEmbed] = useState<string>()
   const [webName, setWebName] = useState('Chat trên web')
+  const [connecting, setConnecting] = useState<string>()
 
   // Quay về từ trang ủy quyền của Zalo/Facebook
   useEffect(() => {
@@ -49,13 +51,24 @@ export default function ChannelAccounts({ ready, platformReady }: { ready: Recor
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const connect = async (adapter: string) => {
-    if (DIRECT_ADAPTERS[adapter]) {
-      const r = await call(api.post(`/channels/connect/${adapter}/direct`), `Đã kết nối ${DIRECT_ADAPTERS[adapter]}`)
-      if (r) void list.reload()
-      return
+    setConnecting(adapter)
+    try {
+      if (DIRECT_ADAPTERS[adapter]) {
+        await api.post(`/channels/connect/${adapter}/direct`)
+        message.success(`Đã kết nối ${DIRECT_ADAPTERS[adapter]}`)
+        void list.reload()
+        return
+      }
+      const meta = adapter === 'facebook' || adapter === 'instagram'
+      const { data } = await api.get<{ url: string }>(`/channels/connect/${adapter}`, {
+        params: meta ? { app: metaReady ? 'platform' : 'private' } : undefined,
+      })
+      window.location.assign(data.url)
+    } catch (e) {
+      message.error(errorText(e))
+    } finally {
+      setConnecting(undefined)
     }
-    const r = await call(api.get(`/channels/connect/${adapter}`))
-    if (r?.url) location.href = r.url
   }
   const branchOpts = branches.data?.map((b) => ({ value: b.id, label: b.name })) ?? []
   const save = (a: Account, body: Record<string, unknown>, ok = 'Đã lưu') => call(api.patch(`/channels/${a.id}`, body), ok).then(list.reload)
@@ -63,14 +76,20 @@ export default function ChannelAccounts({ ready, platformReady }: { ready: Recor
   return (
     <Card size="small" title="Kênh chat của hộp thư" className="channel-accounts"
       extra={<Space wrap>
-        <Tooltip title={platformReady ? '' : 'Ứng dụng Zalo VNPT chưa sẵn sàng. Có thể chọn App riêng.'}>
-          <Button size="small" type="primary" icon={<LinkOutlined />} disabled={!platformReady}
-            onClick={() => connect('zalo-oa-shared')}>Kết nối Zalo OA</Button>
+        <Tooltip title={platformReady ? '' : 'Kết nối Zalo OA đang chờ kích hoạt trên CRM'}>
+          <Button size="small" type="primary" icon={<LinkOutlined />} disabled={!platformReady || (!!connecting && connecting !== 'zalo-oa-shared')}
+            loading={connecting === 'zalo-oa-shared'} onClick={() => connect('zalo-oa-shared')}>Kết nối Zalo OA</Button>
         </Tooltip>
-        {Object.entries({ ...OAUTH_ADAPTERS, ...DIRECT_ADAPTERS }).map(([id, name]) => (
-          <Tooltip key={id} title={ready[id] ? '' : `Nhập thông tin ứng dụng ${name} ở bảng Nhắn tin bên dưới trước`}>
-            <Button size="small" icon={<BrandLogo id={id} size={14} />} disabled={!ready[id]} onClick={() => connect(id)}>Kết nối {id === 'zalo-oa' ? 'Zalo bằng App riêng' : name}</Button>
+        {Object.entries({ facebook: 'Messenger', instagram: 'Instagram' }).map(([id, name]) => (
+          <Tooltip key={id} title={metaReady || ready[id] ? '' : `Kết nối ${name} đang chờ kích hoạt trên CRM`}>
+            <Button size="small" icon={<BrandLogo id={id} size={14} />} disabled={!(metaReady || ready[id]) || (!!connecting && connecting !== id)}
+              loading={connecting === id} onClick={() => connect(id)}>Kết nối {name}</Button>
           </Tooltip>
+        ))}
+        {whatsappSignup && <WhatsAppSignup config={whatsappSignup} disabled={!!connecting} onConnected={() => void list.reload()} />}
+        {Object.entries({ 'zalo-oa': 'Zalo bằng App riêng', ...DIRECT_ADAPTERS }).filter(([id]) => ready[id] && !(id === 'whatsapp' && whatsappSignup)).map(([id, name]) => (
+          <Button key={id} size="small" icon={<BrandLogo id={id} size={14} />} disabled={!!connecting && connecting !== id}
+            loading={connecting === id} onClick={() => connect(id)}>Kết nối {name}</Button>
         ))}
         <Button size="small" icon={<PlusOutlined />} onClick={() => setAddWeb(true)}>Thêm webchat</Button>
       </Space>}>
@@ -88,8 +107,8 @@ export default function ChannelAccounts({ ready, platformReady }: { ready: Recor
           { title: 'Trạng thái', dataIndex: 'status', width: 170, render: (v) => <Tag color={STATUS[v]?.[1]}>{STATUS[v]?.[0] ?? v}</Tag> },
           { width: 260, align: 'right', render: (_, a) => <Space>
             {a.channel === 'webchat' && a.embed && <Button size="small" onClick={() => setEmbed(a.embed)}>Mã nhúng</Button>}
-            {a.status !== 'connected' && (a.adapter === 'zalo-oa-shared' || OAUTH_ADAPTERS[a.adapter] || DIRECT_ADAPTERS[a.adapter]) && <Button size="small" type="primary" onClick={() => connect(a.adapter)}>Kết nối lại</Button>}
-            <Button size="small" onClick={() => setEdit(a)}>Cấu hình</Button>
+            {a.status !== 'connected' && !(a.adapter === 'whatsapp' && whatsappSignup) && (a.adapter === 'zalo-oa-shared' || OAUTH_ADAPTERS[a.adapter] || DIRECT_ADAPTERS[a.adapter]) && <Button size="small" type="primary" loading={connecting === a.adapter} disabled={!!connecting && connecting !== a.adapter} onClick={() => connect(a.adapter)}>Kết nối lại</Button>}
+            <Button size="small" onClick={() => setEdit(a)}>Tùy chỉnh kênh</Button>
             {a.status !== 'disconnected' && <Popconfirm title={`Ngắt kết nối ${a.name}?`} description="Khách nhắn vào kênh này sẽ không về hộp thư nữa. Lịch sử vẫn giữ." okText="Ngắt"
               onConfirm={() => call(api.post(`/channels/${a.id}/disconnect`), 'Đã ngắt kết nối').then(list.reload)}>
               <Button size="small" danger>Ngắt</Button>

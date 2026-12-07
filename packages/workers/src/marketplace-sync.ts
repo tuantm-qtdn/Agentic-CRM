@@ -1,7 +1,7 @@
 import { Topics, type EventEnvelope } from '@crm/contracts';
 import { withSystem, withTenant, type Db, type Tx } from '@crm/db';
 import { markShopError, markShopSynced, receiveMarketplaceOrder, upsertMarketplaceItems } from '@crm/domain';
-import { createDefaultRegistry, openSecrets, type AdapterContext, type CommerceProvider, type IntegrationRegistry } from '@crm/integrations';
+import { createDefaultRegistry, marketplacePlatformContext, openSecrets, sealSecrets, type AdapterContext, type CommerceProvider, type IntegrationRegistry } from '@crm/integrations';
 import { processOnce } from '@crm/kafka';
 import type { Logger } from '@crm/observability';
 import { z } from 'zod';
@@ -17,11 +17,22 @@ export const shopSecretAad = (tenantId: string, shopId: string) => `${tenantId}/
 
 /** Adapter + ngữ cảnh cho một shop: cấu hình app đối tác (integration_configs loại commerce) cộng token của shop. */
 export async function shopAdapter(tx: Tx, reg: IntegrationRegistry, tenantId: string, shopId: string): Promise<{ adapter: CommerceProvider; ctx: AdapterContext; shop: { id: string; external_shop_id: string; adapter: string } }> {
-  const shop = await tx.selectFrom('marketplace_shops').select(['id', 'adapter', 'external_shop_id', 'secret_enc']).where('id', '=', shopId).executeTakeFirstOrThrow();
+  const shop = await tx.selectFrom('marketplace_shops').select(['id', 'adapter', 'external_shop_id', 'secret_enc', 'token_expires_at', 'status']).where('id', '=', shopId).forUpdate().executeTakeFirstOrThrow();
   const adapter = reg.get<CommerceProvider>('commerce', shop.adapter);
-  const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'commerce').where('adapter', '=', shop.adapter).executeTakeFirst();
-  const base: AdapterContext = cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
-  const own = shop.secret_enc ? openSecrets(shop.secret_enc, shopSecretAad(tenantId, shop.id)) : {};
+  if (shop.status === 'disconnected') throw new Error('Shop đã ngắt kết nối');
+  const aad = shopSecretAad(tenantId, shop.id);
+  let own = shop.secret_enc ? openSecrets(shop.secret_enc, aad) : {};
+  const cfg = own.platformAppId ? undefined : await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'commerce').where('adapter', '=', shop.adapter).executeTakeFirst();
+  const base = own.platformAppId ? marketplacePlatformContext(tenantId, shop.adapter)
+    : cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
+  if (!base || (own.platformAppId && base.settings.platformAppId !== own.platformAppId)) throw new Error('Ứng dụng sàn đã thay đổi, cần kết nối lại');
+  const expires = shop.token_expires_at ? new Date(shop.token_expires_at).getTime() : null;
+  if (expires && expires - Date.now() < 15 * 60_000 && adapter.oauth?.refresh && own.refreshToken) {
+    const refreshed = await adapter.oauth.refresh(base, { ...own, shopId: shop.external_shop_id });
+    own = { ...own, ...refreshed.secrets };
+    await tx.updateTable('marketplace_shops').set({ secret_enc: sealSecrets(own, aad), token_expires_at: refreshed.expiresAt ?? null })
+      .where('id', '=', shop.id).execute();
+  }
   return { adapter, ctx: { ...base, secrets: { ...base.secrets, ...own } }, shop };
 }
 
