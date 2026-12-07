@@ -266,6 +266,7 @@ export class WhatsAppMessaging implements MessagingProvider {
 
 /** Khóa bí mật Telegram gửi kèm mỗi webhook (X-Telegram-Bot-Api-Secret-Token): suy ra từ mã bot, không cần lưu thêm. */
 export const telegramWebhookSecret = (botToken: string) => createHmac('sha256', botToken).update('crm-telegram-webhook').digest('hex');
+const isoFromSeconds = (s?: string | number) => (s ? new Date(Number(s) * 1000).toISOString() : new Date().toISOString());
 const botIdOf = (botToken?: string) => (botToken ?? '').split(':')[0] ?? '';
 
 /**
