@@ -16,6 +16,8 @@ import { OrderDrawer } from './orders/OrderDrawer'
 import { useCustomListParts } from '../data/customFields'
 import { CreateCustomInputs, customForCreate } from '../data/customFields'
 
+const ORDER_LOAD_TIMEOUT = 20_000
+
 type Counts = { draft: number; confirmed: number; shipping: number; due: number; dueVnd: number }
 
 /** Tạo đơn: chọn khách, thêm hàng (giá do server tính), thông tin giao hàng. Lưu nháp hoặc tạo và xác nhận luôn. */
@@ -68,11 +70,11 @@ export function CreateOrderDrawer({ open, onClose, onCreated, contactId }: { ope
 export default function Orders() {
   const { me } = useAuth()
   const [sp, setSp] = useSearchParams()
-  const list = useServerList<any>('/orders', { filters: ['status', 'paymentStatus', 'source', 'owner', 'from', 'to', 'cf'] })
+  const list = useServerList<any>('/orders', { filters: ['status', 'paymentStatus', 'source', 'owner', 'from', 'to', 'cf'], timeout: ORDER_LOAD_TIMEOUT })
   const cfx = useCustomListParts<any>('order', list)
   const p = list.params
-  const counts = useLoad<Counts>('/orders/counts')
-  const mp = useLoad<{ counts: { needsMatching: number } }>('/marketplaces')
+  const counts = useLoad<Counts>('/orders/counts', undefined, ORDER_LOAD_TIMEOUT)
+  const mp = useLoad<{ counts: { needsMatching: number } }>('/marketplaces', undefined, ORDER_LOAD_TIMEOUT)
   const [creating, setCreating] = useState(false)
   const openId = sp.get('open')
   const setOpen = (id: string | null) => setSp((prev) => { const n = new URLSearchParams(prev); if (id) n.set('open', id); else n.delete('open'); return n }, { replace: true })
@@ -81,7 +83,7 @@ export default function Orders() {
 
   const columns: ListColumn<any>[] = [
     { key: 'code', title: 'Mã đơn', dataIndex: 'code', width: 150, sortable: true },
-    { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', render: (v, r: any) => <><Link to={`/contacts/${r.contact_id}`} onClick={(e) => e.stopPropagation()}>{v}</Link>{r.phone && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.phone}</div>}</> },
+    { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', width: 220, render: (v, r: any) => <><Link to={`/contacts/${r.contact_id}`} onClick={(e) => e.stopPropagation()}>{v}</Link>{r.phone && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.phone}</div>}</> },
     { key: 'total_vnd', title: 'Tổng tiền', dataIndex: 'total_vnd', align: 'right', width: 140, sortable: true, render: (v) => vnd(v) },
     { key: 'status', title: 'Trạng thái', dataIndex: 'status', width: 130, render: (v) => <StatusTag map={ORDER_STATUS} value={v} /> },
     { key: 'payment_status', title: 'Thanh toán', dataIndex: 'payment_status', width: 170, render: (v, r: any) => r.status === 'draft' || r.status === 'cancelled' ? '—' : <>
@@ -94,15 +96,18 @@ export default function Orders() {
   ]
   const chip = (label: string, value: number | undefined, patch: Record<string, string | undefined>, active: boolean, extra?: string) => (
     <Button size="small" type={active ? 'primary' : 'default'} onClick={() => list.set(active ? Object.fromEntries(Object.keys(patch).map((k) => [k, undefined])) : patch)}>
-      {label}: <b style={{ marginLeft: 4 }}>{value ?? '…'}</b>{extra && <span style={{ marginLeft: 4 }}>({extra})</span>}
+      {label}: <b style={{ marginLeft: 4 }}>{value ?? (counts.loading ? '…' : '—')}</b>{extra && <span style={{ marginLeft: 4 }}>({extra})</span>}
     </Button>
   )
   return (
     <>
       <ListPage title="Đơn hàng" sub="Giá, VAT và tồn kho luôn lấy từ danh mục sản phẩm, kể cả đơn do AI tạo" gridKey="orders" list={list} columns={[...columns, ...cfx.columns]}
-        searchPlaceholder="Mã đơn, tên hoặc SĐT khách" onRowClick={(r) => setOpen(r.id)}
+        toolbarBelowTitle horizontalScroll searchWidth={206} searchPlaceholder="Mã đơn, tên hoặc SĐT khách" onRowClick={(r) => setOpen(r.id)}
+        titleExtra={can(me, 'order:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Tạo đơn</Button>}
         above={<>{!!mp.data?.counts.needsMatching && <Alert type="warning" showIcon style={{ marginBottom: 12 }} className="mp-needs-matching"
           title={<>{mp.data.counts.needsMatching} đơn sàn TMĐT có sản phẩm chưa khớp nên chưa vào danh sách và chưa trừ kho. <Link to="/marketplaces">Khớp sản phẩm</Link></>} />}
+        {counts.error && <Alert type="warning" showIcon title={`Không tải được thống kê đơn hàng. ${counts.error}`} style={{ marginBottom: 12 }}
+          action={<Button size="small" onClick={() => { void counts.reload() }}>Tải lại thống kê</Button>} />}
         <Space wrap style={{ marginBottom: 12 }} className="order-counts">
           {chip('Nháp', counts.data?.draft, { status: 'draft', paymentStatus: undefined }, p.status === 'draft')}
           {chip('Chờ giao', counts.data?.confirmed, { status: 'confirmed', paymentStatus: undefined }, p.status === 'confirmed')}
@@ -111,16 +116,15 @@ export default function Orders() {
         </Space></>}
         filters={<>
           {cfx.filter}
-          <Select allowClear placeholder="Trạng thái" style={{ width: 150 }} value={p.status} className="order-status-filter"
+          <Select allowClear placeholder="Trạng thái" style={{ width: 132 }} value={p.status} className="order-status-filter"
             options={[{ value: 'open', label: 'Đang xử lý' }, ...Object.entries(ORDER_STATUS).map(([value, [label]]) => ({ value, label }))]} onChange={(status) => list.set({ status })} />
-          <Select allowClear placeholder="Thanh toán" style={{ width: 150 }} value={p.paymentStatus}
+          <Select allowClear placeholder="Thanh toán" style={{ width: 132 }} value={p.paymentStatus}
             options={[{ value: 'due', label: 'Còn nợ' }, ...Object.entries(PAYMENT_STATUS).map(([value, [label]]) => ({ value, label }))]} onChange={(paymentStatus) => list.set({ paymentStatus })} />
-          <Select allowClear placeholder="Nguồn" style={{ width: 130 }} value={p.source} options={Object.entries(ORDER_SOURCE).map(([value, label]) => ({ value, label: PLATFORM[value] ? <BrandLabel id={value} size={14}>{label}</BrandLabel> : label }))} onChange={(source) => list.set({ source })} />
-          <Select allowClear placeholder="Phụ trách" style={{ width: 130 }} value={p.owner} options={[{ value: 'me', label: 'Của tôi' }]} onChange={(owner) => list.set({ owner })} />
-          <DatePicker.RangePicker style={{ width: 240 }} format="DD/MM/YYYY" value={p.from && p.to ? [dayjs(p.from), dayjs(p.to)] : null}
+          <Select allowClear placeholder="Nguồn" style={{ width: 112 }} value={p.source} options={Object.entries(ORDER_SOURCE).map(([value, label]) => ({ value, label: PLATFORM[value] ? <BrandLabel id={value} size={14}>{label}</BrandLabel> : label }))} onChange={(source) => list.set({ source })} />
+          <Select allowClear placeholder="Phụ trách" style={{ width: 112 }} value={p.owner} options={[{ value: 'me', label: 'Của tôi' }]} onChange={(owner) => list.set({ owner })} />
+          <DatePicker.RangePicker style={{ width: 254, maxWidth: '100%' }} placeholder={['Từ ngày', 'Đến ngày']} format="DD/MM/YYYY" value={p.from && p.to ? [dayjs(p.from), dayjs(p.to)] : null}
             onChange={(r) => list.set({ from: r?.[0]?.format('YYYY-MM-DD'), to: r?.[1]?.format('YYYY-MM-DD') })} />
-        </>}
-        actions={can(me, 'order:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Tạo đơn</Button>} />
+        </>} />
       <CreateOrderDrawer open={creating} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); refresh(); setOpen(id) }} />
       <OrderDrawer id={openId} onClose={() => setOpen(null)} onChanged={refresh} />
     </>

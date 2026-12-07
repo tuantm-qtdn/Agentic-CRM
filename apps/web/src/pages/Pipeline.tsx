@@ -34,7 +34,8 @@ export default function Pipeline() {
   const pickers = useLoad<SalesPickers>(readLead ? '/sales/pickers' : null)
   const disabled = settings.data?.features.deals === false
   const selected = pipelines.data?.find((p) => p.id === sp.get('pipeline'))
-  const pid = disabled ? undefined : selected?.id ?? pipelines.data?.[0]?.id
+  const settingsReady = !readLead || settings.data?.features.deals === true
+  const pid = settingsReady ? selected?.id ?? pipelines.data?.[0]?.id : undefined
   const filter = { owner: sp.get('owner') ?? undefined, q: sp.get('q') ?? undefined }
   const board = useLoad<Board>(pid ? `/pipelines/${pid}/board` : null, filter, 15_000)
   const setParam = (patch: Record<string, string | undefined | null>) => setSp((prev) => {

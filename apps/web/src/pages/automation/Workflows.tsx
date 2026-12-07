@@ -96,11 +96,13 @@ export default function Workflows() {
         <Segmented value={status} onChange={(v) => setStatus(v as string)} options={[{ value: 'all', label: 'Tất cả' }, { value: 'active', label: 'Đang bật' }, { value: 'paused', label: 'Tạm dừng' }, { value: 'draft', label: 'Nháp' }, { value: 'archived', label: 'Lưu trữ' }]} />
         <Input.Search allowClear placeholder="Tìm theo tên" onSearch={setQ} style={{ width: 240 }} />
       </Space>
-      <GridTable gridKey="workflows" rowKey="id" size="small" loading={loading} dataSource={data?.items} pagination={false}
+      <GridTable gridKey="workflows" rowKey="id" size="small" className="list-table-scroll" tableLayout="auto" scroll={{ x: 'max-content' }} loading={loading} dataSource={data?.items} pagination={false}
         locale={{ emptyText: manage ? 'Chưa có workflow. Bấm “Tạo workflow” để chọn từ 10 mẫu có sẵn.' : 'Chưa có workflow' }}
         onRow={(r: any) => ({ onClick: () => nav(`/automation/${r.id}`), style: { cursor: 'pointer' } })}
         columns={[
-          { key: 'name', title: 'Tên', dataIndex: 'name', render: (v, r: any) => <Space><ApartmentOutlined style={{ color: 'var(--p)' }} /><span><b>{v}</b>{r.description && <div style={{ color: 'var(--muted)', fontSize: 12 }}>{r.description}</div>}</span></Space> },
+          { key: 'name', title: 'Tên', dataIndex: 'name', width: 280, render: (v, r: any) => <div className="workflow-name">
+            <ApartmentOutlined /><div><b>{v}</b>{r.description && <div className="workflow-description">{r.description}</div>}</div>
+          </div> },
           { key: 'trigger', title: 'Chạy khi', dataIndex: 'trigger_kind', width: 210, render: trig },
           { key: 'status', title: 'Trạng thái', dataIndex: 'status', width: 120, render: (v, r: any) => <Space size={4}><StatusTag map={WF_STATUS} value={v} />{r.active_version && <Typography.Text type="secondary" style={{ fontSize: 12 }}>v{r.active_version}</Typography.Text>}</Space> },
           { key: 'runs', title: 'Chạy 7 ngày', dataIndex: 'runs_7d', width: 110, align: 'right', render: (v) => num(v) },

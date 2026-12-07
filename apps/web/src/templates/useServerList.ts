@@ -12,7 +12,7 @@ const BASE = ['page', 'pageSize', 'sort', 'q']
  * Danh sách phân trang/sắp xếp/tìm kiếm phía server, trạng thái nằm trên URL (?page=&pageSize=&sort=&q=&<bộ lọc>)
  * để F5, quay lại, gửi link đều giữ đúng trang đang xem.
  */
-export function useServerList<T = any>(url: string, opts: { filters?: string[]; pageSize?: number } = {}) {
+export function useServerList<T = any>(url: string, opts: { filters?: string[]; pageSize?: number; timeout?: number } = {}) {
   const [sp, setSp] = useSearchParams()
   const keys = useMemo(() => [...BASE, ...(opts.filters ?? [])], [opts.filters])
   const params = useMemo(() => {
@@ -31,10 +31,14 @@ export function useServerList<T = any>(url: string, opts: { filters?: string[]; 
   const reload = useCallback(() => {
     const mine = ++seq.current
     setLoading(true)
-    return api.get<Page<T>>(url, { params }).then((r) => { if (mine === seq.current) { setData(r.data); setError(undefined) } })
+    setError(undefined)
+    return api.get<Page<T>>(url, {
+      params, timeout: opts.timeout,
+      timeoutErrorMessage: 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.',
+    }).then((r) => { if (mine === seq.current) { setData(r.data); setError(undefined) } })
       .catch((e) => { if (mine === seq.current) setError(errorText(e)) }).finally(() => { if (mine === seq.current) setLoading(false) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, paramKey])
+  }, [url, paramKey, opts.timeout])
   useEffect(() => { void reload() }, [reload])
 
   /** Đổi tham số trên URL; đổi bộ lọc/tìm kiếm thì về trang 1. */

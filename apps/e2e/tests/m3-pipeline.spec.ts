@@ -1,4 +1,5 @@
 import { apiAs, expect, loginPage, test, tokenFor, uniq } from './fixtures';
+import { API_URL } from '../playwright.config';
 
 async function setup(request: Parameters<typeof tokenFor>[0]) {
   const token = await tokenFor(request);
@@ -111,7 +112,18 @@ test('pipeline tắt hiển thị hướng dẫn và mở được cài đặt b
   try {
     await api.patch('/sales/settings', { features: { deals: false } });
     expect(await api.get('/pipelines')).toEqual([]);
-    expect(await api.get('/pipelines', { all: 'true' })).not.toHaveLength(0);
+    const [pipeline] = await api.get('/pipelines', { all: 'true' });
+    expect(pipeline).toBeTruthy();
+    const { id: contactId } = await api.post('/contacts', { fullName: `Khách pipeline tắt ${uniq()}` });
+    const headers = { Authorization: `Bearer ${token}` };
+    const board = await request.get(`${API_URL}/api/v1/pipelines/${pipeline.id}/board`, { headers });
+    const create = await request.post(`${API_URL}/api/v1/deals`, {
+      headers, data: { title: 'Cơ hội khi pipeline tắt', contactId, pipelineId: pipeline.id },
+    });
+    for (const result of [board, create]) {
+      expect(result.ok()).toBe(false);
+      expect(await result.text()).toContain('Cửa hàng đang tắt Bước cơ hội');
+    }
     await loginPage(page, token);
     await page.goto('/sales/pipeline');
 
