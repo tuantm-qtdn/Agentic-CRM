@@ -117,8 +117,17 @@ test('mở trang cấp quyền Messenger ngay từ nút Kết nối', async ({ p
   const integration = await apiAs(request, token).get('/integrations');
   await loginPage(page, token);
   const url = 'https://www.facebook.com/v23.0/dialog/oauth?state=crm-test';
-  await page.route('**/api/v1/integrations', (route) => route.fulfill({ json: { ...integration, metaPlatformReady: true, whatsappSignup: null } }));
-  await page.route('**/api/v1/channels/connect/facebook?app=platform', (route) => route.fulfill({ json: { url } }));
+  const cors = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'GET, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type',
+  };
+  await page.route('**/api/v1/integrations', (route) => route.request().method() === 'OPTIONS'
+    ? route.fulfill({ status: 204, headers: cors })
+    : route.fulfill({ headers: cors, json: { ...integration, metaPlatformReady: true, whatsappSignup: null } }));
+  await page.route('**/api/v1/channels/connect/facebook?app=platform', (route) => route.request().method() === 'OPTIONS'
+    ? route.fulfill({ status: 204, headers: cors })
+    : route.fulfill({ headers: cors, json: { url } }));
   await page.route('https://www.facebook.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Cấp quyền Messenger</h1>' }));
   await page.goto('/integrations');
   await expect(page.locator('.integrations-messaging')).toBeHidden();
