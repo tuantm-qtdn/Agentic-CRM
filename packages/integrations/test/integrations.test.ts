@@ -45,7 +45,7 @@ describe('Zalo cửa sổ gửi tin', () => {
 describe('Messenger webhook', () => {
   it('xác minh chữ ký và tách tin nhắn', () => {
     const m = new MessengerMessaging();
-    const body = { entry: [{ messaging: [{ sender: { id: 'psid1' }, timestamp: 1764806400000, message: { mid: 'm1', text: 'Còn hàng không shop?' } }] }] };
+    const body = { object: 'page', entry: [{ id: 'page1', messaging: [{ sender: { id: 'psid1' }, recipient: { id: 'page1' }, timestamp: 1764806400000, message: { mid: 'm1', text: 'Còn hàng không shop?' } }] }] };
     const rawBody = JSON.stringify(body);
     const sig = 'sha256=' + createHmac('sha256', 'app').update(rawBody).digest('hex');
     expect(m.verifyWebhook(ctx({}, { appSecret: 'app' }), { headers: { 'x-hub-signature-256': sig }, body, rawBody })).toBe(true);
