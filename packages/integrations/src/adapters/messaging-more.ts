@@ -163,6 +163,37 @@ export class WhatsAppMessaging implements MessagingProvider {
     return [{ externalId: id, name, secrets: { phoneNumberId: id } }];
   }
 
+  async completeSignup(ctx: AdapterContext, input: { code: string; phoneId: string; wabaId: string; pin: string }) {
+    const query = new URLSearchParams({ client_id: String(ctx.settings.appId), client_secret: ctx.secrets.appSecret ?? '', code: input.code });
+    const res = await (ctx.fetch ?? fetch)(metaGraph(ctx, `/oauth/access_token?${query}`), { signal: AbortSignal.timeout(15_000) });
+    const credentials = await res.json().catch(() => null) as { access_token?: string; error?: { code?: number }; expires_in?: number } | null;
+    if (!res.ok || !credentials?.access_token || credentials.error) throw new Error('Meta không cấp quyền WhatsApp. Vui lòng bắt đầu kết nối lại.');
+    const scoped = { ...ctx, secrets: { ...ctx.secrets, accessToken: credentials.access_token } };
+    type Phone = { id: string; status?: string; display_phone_number?: string; verified_name?: string };
+    let info: Phone | undefined;
+    let after: string | undefined;
+    do {
+      const query = new URLSearchParams({ fields: 'id,status,display_phone_number,verified_name', ...(after ? { after } : {}) });
+      const page = await this.call<{ data?: Phone[]; paging?: { next?: string; cursors?: { after?: string } } }>(scoped, `/${input.wabaId}/phone_numbers?${query}`);
+      info = page.data?.find((phone) => phone.id === input.phoneId);
+      const next = page.paging?.next ? page.paging.cursors?.after : undefined;
+      if (info || !next || next === after) break;
+      after = next;
+    } while (after);
+    if (!info) throw new Error('Meta không trả số điện thoại được cấp quyền trong tài khoản WhatsApp Business');
+    const subscription = await this.call<{ success?: boolean }>(scoped, `/${input.wabaId}/subscribed_apps`, { method: 'POST' });
+    if (subscription.success !== true) throw new Error('Meta chưa xác nhận đăng ký webhook WhatsApp');
+    if (info.status !== 'CONNECTED') {
+      const registration = await this.call<{ success?: boolean }>(scoped, `/${input.phoneId}/register`, {
+        method: 'POST', body: { messaging_product: 'whatsapp', pin: input.pin },
+      });
+      if (registration.success !== true) throw new Error('Meta chưa hoàn tất đăng ký số WhatsApp');
+    }
+    const name = [info.verified_name, info.display_phone_number].filter(Boolean).join(' · ') || `WhatsApp ${info.id}`;
+    return { name, secrets: { accessToken: credentials.access_token, phoneNumberId: info.id, wabaId: input.wabaId },
+      expiresAt: credentials.expires_in ? new Date(Date.now() + credentials.expires_in * 1000).toISOString() : null };
+  }
+
   async check(ctx: AdapterContext) {
     const id = this.phoneId(ctx).trim();
     if (!id) throw new Error('Chưa nhập Phone number ID');

@@ -50,7 +50,7 @@ export default function Calls() {
         onRowClick={openCallPopup}
         actions={<>
           {s?.mock && reply && <Button onClick={() => setSimOpen(true)}>Giả lập cuộc gọi đến</Button>}
-          {can(me, 'integration:configure') && <Link to="/integrations"><Button icon={<SettingOutlined />}>Nối tổng đài</Button></Link>}
+          {can(me, 'integration:configure') && <Link to="/integrations?view=advanced"><Button icon={<SettingOutlined />}>Nối tổng đài</Button></Link>}
         </>}
         filters={<>
           <Select style={{ width: 120 }} allowClear placeholder="Chiều gọi" value={p.direction} onChange={(v) => list.set({ direction: v })}

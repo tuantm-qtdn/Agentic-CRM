@@ -44,6 +44,7 @@ test('nhật ký webhook: webhook sai chữ ký hiện "Sai chữ ký"; nút Ki�
 
   await loginPage(page, token);
   await page.goto('/integrations');
+  await page.getByText('Cài đặt nâng cao và nhật ký webhook', { exact: true }).click();
   const logs = page.locator('.webhook-logs');
   await logs.locator('.ant-select', { hasText: 'Kết quả' }).click();
   await page.locator('.ant-select-item-option', { hasText: 'Sai chữ ký' }).click();

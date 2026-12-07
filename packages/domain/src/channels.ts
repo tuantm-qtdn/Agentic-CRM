@@ -98,12 +98,13 @@ export async function saveConnectedAccount(tx: Tx, tenantId: string, a: {
   /** Mã hóa token theo mã tài khoản (AAD riêng từng tài khoản) */
   seal: (accountId: string) => string;
   initialSettings?: Partial<ChannelSettings>;
+  managedAppId?: string;
 }, actor: Actor) {
   await assertBranch(tx, a.branchId);
   const existing = await tx.selectFrom('channel_accounts').select(['id', 'branch_id']).where('channel', '=', a.channel).where('external_id', '=', a.externalId).executeTakeFirst();
   const id = existing?.id ?? newId();
   const values = {
-    adapter: a.adapter, name: a.name, avatar_url: a.avatarUrl ?? null, secret_enc: a.seal(id), token_expires_at: a.tokenExpiresAt ?? null,
+    managed_app_id: a.managedAppId ?? null, adapter: a.adapter, name: a.name, avatar_url: a.avatarUrl ?? null, secret_enc: a.seal(id), token_expires_at: a.tokenExpiresAt ?? null,
     status: 'connected', last_error: null, updated_at: new Date(),
   };
   const row = existing

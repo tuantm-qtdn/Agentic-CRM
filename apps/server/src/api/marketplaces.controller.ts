@@ -1,12 +1,12 @@
 import { BadRequestException, Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query, Redirect } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { Principal } from '@crm/auth';
-import { withTenant, type Db } from '@crm/db';
+import { can, type Principal } from '@crm/auth';
+import { withTenant, type Db, type Tx } from '@crm/db';
 import {
   connectShop, disconnectShop, getShop, invalid, listMarketplaceItems, listMarketplaceOrders, listShops, ListQuery, marketplaceCounts, MarketplaceOrderFilter, MatchFilter,
   matchMarketplaceItem, mockMarketplaceOrder, receiveMarketplaceOrder, retryMarketplaceOrder, ShopSettingsInput, updateShop,
 } from '@crm/domain';
-import { openSecrets, sealSecrets, secretKeyConfigured, type CommerceProvider, type IntegrationRegistry } from '@crm/integrations';
+import { marketplacePlatformContext, openSecrets, sealSecrets, secretKeyConfigured, type CommerceProvider, type IntegrationRegistry } from '@crm/integrations';
 import { actorOf, ApiDoc, Auth, CONFIG, DB, Public, RequirePermission, type AppConfig } from '@crm/nest-common';
 import { integrationContext, pullShop, pullShopProducts, shopSecretAad } from '@crm/workers';
 import { z } from 'zod';
@@ -50,15 +50,16 @@ export class MarketplacesController extends TenantController {
   }
 
   @Get('marketplaces/connect/:adapter') @RequirePermission('integration:configure')
-  @ApiDoc({ summary: 'URL uỷ quyền shop Shopee/TikTok Shop (cần nhập app đối tác ở trang Tích hợp trước)', response: z.object({ url: z.string() }) })
+  @ApiDoc({ summary: 'URL cấp quyền kết nối Shopee hoặc TikTok Shop', response: z.object({ url: z.string() }) })
   connect(@Auth() p: Principal, @Param('adapter') adapterId: string) {
     const adapter = this.oauthAdapter(adapterId);
     if (!secretKeyConfigured()) throw new BadRequestException('Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY)');
     return this.tx(p, async (tx) => {
-      const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'commerce').where('adapter', '=', adapterId).where('enabled', '=', true).executeTakeFirst();
-      if (!cfg) throw invalid(`Nhập thông tin app đối tác ${adapter.displayName} ở trang Tích hợp trước khi kết nối shop`);
-      const state = sealSecrets({ tenantId: p.tenantId, userId: p.userId, adapter: adapterId, exp: String(Date.now() + 15 * 60_000), nonce: randomUUID() }, STATE_AAD);
-      return { url: adapter.oauth!.authorizeUrl(integrationContext(p.tenantId, cfg), { redirectUri: redirectUri(this.cfg, adapterId), state, codeChallenge: '' }) };
+      const platform = marketplacePlatformContext(p.tenantId, adapterId);
+      const ctx = platform ?? await privateMarketplaceContext(tx, p.tenantId, adapterId);
+      const state = sealSecrets({ tenantId: p.tenantId, userId: p.userId, adapter: adapterId,
+        platformAppId: String(platform?.settings.platformAppId ?? ''), exp: String(Date.now() + 15 * 60_000), nonce: randomUUID() }, STATE_AAD);
+      return { url: adapter.oauth!.authorizeUrl(ctx, { redirectUri: redirectUri(this.cfg, adapterId), state, codeChallenge: '' }) };
     });
   }
 
@@ -137,19 +138,29 @@ export class MarketplaceOAuthController {
     const fail = (msg: string) => ({ url: webPage(this.cfg, { result: 'error', message: msg.slice(0, 200) }) });
     let st: Record<string, string>;
     try { st = openSecrets(String(query.state ?? ''), STATE_AAD); } catch { return fail('Phiên kết nối không hợp lệ, thử lại'); }
-    if (st.adapter !== adapterId || !UUID.test(st.tenantId ?? '') || Number(st.exp) < Date.now()) return fail('Phiên kết nối đã hết hạn, thử lại');
-    if (!query.code) return fail('Chưa cấp quyền cho CRM');
+    if (st.adapter !== adapterId || !UUID.test(st.tenantId ?? '') || !Number.isFinite(Number(st.exp)) || Number(st.exp) < Date.now()) return fail('Phiên kết nối đã hết hạn, thử lại');
+    const code = query.code ?? (adapterId === 'tiktok-shop' ? query.auth_code : undefined);
+    if (typeof code !== 'string' || !code || query.error) return fail('Chưa cấp quyền cho CRM');
     let adapter: CommerceProvider;
     try { adapter = this.reg.get<CommerceProvider>('commerce', adapterId); } catch { return fail('Sàn không tồn tại'); }
     try {
       const names = await withTenant(this.db, st.tenantId!, async (tx) => {
-        const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'commerce').where('adapter', '=', adapterId).executeTakeFirst();
-        if (!cfg) throw invalid('Chưa cấu hình app đối tác');
-        const accounts = await adapter.oauth!.exchange(integrationContext(st.tenantId!, cfg), { code: query.code!, redirectUri: redirectUri(this.cfg, adapterId), codeVerifier: '', query });
+        const user = await tx.selectFrom('users as u')
+          .leftJoin('roles as r', (join) => join.onRef('u.tenant_id', '=', 'r.tenant_id').onRef('u.role', '=', 'r.key'))
+          .select(['u.role', 'u.active', 'u.status', 'r.permissions']).where('u.id', '=', st.userId ?? '').executeTakeFirst();
+        if (!user?.active || user.status !== 'active' ||
+            !(user.permissions?.includes('integration:configure') ?? can(user.role, 'integration:configure'))) {
+          throw invalid('Tài khoản không còn quyền kết nối sàn');
+        }
+        const ctx = st.platformAppId ? marketplacePlatformContext(st.tenantId!, adapterId)
+          : await privateMarketplaceContext(tx, st.tenantId!, adapterId);
+        if (!ctx || (st.platformAppId && ctx.settings.platformAppId !== st.platformAppId)) throw invalid('Ứng dụng đối tác đã thay đổi, vui lòng kết nối lại');
+        const accounts = await adapter.oauth!.exchange(ctx, { code, redirectUri: redirectUri(this.cfg, adapterId), codeVerifier: '', query });
+        if (!accounts.length) throw invalid('Sàn không trả cửa hàng được cấp quyền');
         const out: string[] = [];
         for (const a of accounts) {
           const shop = await connectShop(tx, st.tenantId!, { platform: adapter.platform, adapter: adapterId, externalShopId: a.externalId, name: a.name, tokenExpiresAt: a.expiresAt ?? null }, { type: 'user', id: st.userId! });
-          await tx.updateTable('marketplace_shops').set({ secret_enc: sealSecrets(a.secrets, shopSecretAad(st.tenantId!, shop.id)) }).where('id', '=', shop.id).execute();
+          await tx.updateTable('marketplace_shops').set({ secret_enc: sealSecrets({ ...a.secrets, ...(st.platformAppId ? { platformAppId: st.platformAppId } : {}) }, shopSecretAad(st.tenantId!, shop.id)) }).where('id', '=', shop.id).execute();
           out.push(a.name);
         }
         return out;
@@ -159,4 +170,11 @@ export class MarketplaceOAuthController {
       return fail(e instanceof Error ? e.message : 'Kết nối thất bại');
     }
   }
+}
+
+async function privateMarketplaceContext(tx: Tx, tenantId: string, adapter: string) {
+  const cfg = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'commerce').where('adapter', '=', adapter)
+    .where('enabled', '=', true).executeTakeFirst();
+  if (!cfg) throw invalid('Kết nối sàn đang chờ kích hoạt trên CRM');
+  return integrationContext(tenantId, cfg);
 }

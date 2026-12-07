@@ -9,6 +9,8 @@ export * from './safe-equal';
 export * from './adapters/generic';
 export * from './adapters/messaging';
 export * from './zalo-platform';
+export * from './meta-platform';
+export * from './marketplace-platform';
 export * from './adapters/messaging-more';
 export * from './adapters/commerce';
 export * from './adapters/invoice';

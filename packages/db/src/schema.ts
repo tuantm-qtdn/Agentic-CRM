@@ -274,6 +274,7 @@ export interface CustomerNotificationsTable extends TenantScoped {
   external_id: string | null; error: string | null; ref_type: string | null; ref_id: string | null; dedup_key: string | null; created_at: Generated<Date>; sent_at: TsOpt;
 }
 export interface ChannelAccountsTable extends TenantScoped {
+  managed_app_id?: string | null;
   channel: string; adapter: string; external_id: string; name: string; branch_id?: string | null; status: Generated<string>; settings: Generated<Json>;
   secret_enc?: string | null; token_expires_at: TsOpt; last_error?: string | null; avatar_url?: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
 }
@@ -447,6 +448,7 @@ export interface Database {
   marketplace_orders: MarketplaceOrdersTable;
   invoices: InvoicesTable;
   channel_accounts: ChannelAccountsTable;
+  meta_platform_routes: { adapter: string; external_id: string; app_id: string; owner_tenant_id: string };
   zalo_platform_routes: { oa_id: string; app_id: string; owner_tenant_id: string };
   conversations: ConversationsTable;
   messages: MessagesTable;

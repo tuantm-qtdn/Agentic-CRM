@@ -1,5 +1,5 @@
 import type { Tx } from '@crm/db';
-import { isMetaAdapter, openSecrets, sealSecrets, ZALO_PLATFORM_ADAPTER, zaloPlatformContext, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
+import { isMetaAdapter, metaPlatformContext, openSecrets, sealSecrets, ZALO_PLATFORM_ADAPTER, zaloPlatformContext, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 
 /**
  * Chọn adapter của tenant theo integration_configs; chưa cấu hình thì dùng adapter giả lập (dev/demo).
@@ -47,9 +47,12 @@ export async function channelAdapter(tx: Tx, reg: IntegrationRegistry, tenantId:
   if (acc.status === 'disconnected') throw new Error(`Kênh ${acc.name} đã ngắt kết nối`);
   const adapter = reg.get<MessagingProvider>('messaging', acc.adapter);
   const platform = acc.adapter === ZALO_PLATFORM_ADAPTER;
-  const cfg = platform ? undefined : await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', acc.adapter).executeTakeFirst();
-  if (isMetaAdapter(acc.adapter) && !cfg?.enabled) throw new Error(`Tích hợp ${acc.name} đang tắt`);
-  const base = platform ? zaloPlatformContext(tenantId) : cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
+  const managedMeta = isMetaAdapter(acc.adapter) && !!acc.managed_app_id;
+  const cfg = platform || managedMeta ? undefined : await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', acc.adapter).executeTakeFirst();
+  if (isMetaAdapter(acc.adapter) && !managedMeta && !cfg?.enabled) throw new Error(`Tích hợp ${acc.name} đang tắt`);
+  const base = managedMeta ? metaPlatformContext(tenantId) : platform ? zaloPlatformContext(tenantId)
+    : cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
+  if (managedMeta && acc.managed_app_id !== base?.settings.appId) throw new Error('Ứng dụng Meta đã thay đổi hoặc chưa sẵn sàng, cần kết nối lại');
   if (!base) throw new Error('Ứng dụng Zalo VNPT chưa được cấu hình');
   let own = acc.secret_enc ? openSecrets(acc.secret_enc, channelSecretAad(tenantId, acc.id)) : {};
   if (platform && own.platformAppId !== base.settings.appId) throw new Error('Ứng dụng Zalo VNPT đã thay đổi, cần kết nối lại OA');

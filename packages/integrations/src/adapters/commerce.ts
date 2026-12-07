@@ -87,6 +87,7 @@ export class ShopeeMarketplace implements CommerceProvider {
       const path = '/api/v2/auth/token/get';
       const ts = Math.floor(Date.now() / 1000);
       const shop = p.query.shop_id ?? '';
+      if (typeof shop !== 'string' || !/^\d+$/.test(shop)) throw new Error('Shopee chưa trả mã shop hợp lệ');
       const f = ctx.fetch ?? fetch;
       const res = await f(`${this.host(ctx)}${path}?${new URLSearchParams({ partner_id: String(ctx.settings.partnerId), timestamp: String(ts), sign: this.sign(ctx, path, ts) })}`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: p.code, shop_id: Number(shop), partner_id: Number(ctx.settings.partnerId) }),
@@ -94,6 +95,19 @@ export class ShopeeMarketplace implements CommerceProvider {
       const j = await res.json() as { access_token?: string; refresh_token?: string; expire_in?: number; message?: string };
       if (!j.access_token) throw new Error(`Shopee không cấp token: ${j.message ?? res.status}`);
       return [{ externalId: shop, name: `Shop ${shop}`, secrets: { accessToken: j.access_token, refreshToken: j.refresh_token ?? '' }, expiresAt: new Date(Date.now() + (j.expire_in ?? 14_400) * 1000).toISOString() }];
+    },
+    refresh: async (ctx, secrets) => {
+      const path = '/api/v2/auth/access_token/get';
+      const ts = Math.floor(Date.now() / 1000);
+      const query = new URLSearchParams({ partner_id: String(ctx.settings.partnerId), timestamp: String(ts), sign: this.sign(ctx, path, ts) });
+      const res = await (ctx.fetch ?? fetch)(`${this.host(ctx)}${path}?${query}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ refresh_token: secrets.refreshToken, shop_id: Number(secrets.shopId), partner_id: Number(ctx.settings.partnerId) }),
+      });
+      const token = await res.json() as { access_token?: string; refresh_token?: string; expire_in?: number; error?: string };
+      if (!res.ok || token.error || !token.access_token) throw new Error('Không gia hạn được quyền Shopee, vui lòng kết nối lại nếu quyền truy cập đã hết');
+      return { secrets: { accessToken: token.access_token, refreshToken: token.refresh_token ?? secrets.refreshToken! },
+        expiresAt: new Date(Date.now() + (token.expire_in ?? 14_400) * 1000).toISOString() };
     },
   };
   /** Push mechanism: header Authorization = HMAC-SHA256(url + '|' + body, partner_key) */
@@ -160,7 +174,7 @@ export class TiktokShopMarketplace implements CommerceProvider {
   private async call<T>(ctx: AdapterContext, path: string, shopCipher: string, query: Record<string, string>, body?: unknown): Promise<T> {
     const secret = ctx.secrets.appSecret;
     if (!secret || !ctx.settings.appKey) throw new Error('Chưa nhập App Key, App Secret của TikTok Shop');
-    const q: Record<string, string> = { app_key: String(ctx.settings.appKey), timestamp: String(Math.floor(Date.now() / 1000)), shop_cipher: shopCipher, ...query };
+    const q: Record<string, string> = { app_key: String(ctx.settings.appKey), timestamp: String(Math.floor(Date.now() / 1000)), ...(shopCipher ? { shop_cipher: ctx.secrets.shopCipher ?? shopCipher } : {}), ...query };
     const b = body ? JSON.stringify(body) : '';
     q.sign = this.sign(secret, path, q, b);
     const f = ctx.fetch ?? fetch;
@@ -172,13 +186,28 @@ export class TiktokShopMarketplace implements CommerceProvider {
     return j.data as T;
   }
   readonly oauth: OAuthProvider = {
-    authorizeUrl: (ctx, p) => `https://services.tiktokshop.com/open/authorize?${new URLSearchParams({ service_id: String(ctx.settings.appKey), state: p.state })}`,
+    authorizeUrl: (ctx, p) => `https://services.tiktokshop.com/open/authorize?${new URLSearchParams({ service_id: String(ctx.settings.serviceId ?? ctx.settings.appKey), state: p.state })}`,
     exchange: async (ctx, p) => {
       const f = ctx.fetch ?? fetch;
       const res = await f(`https://auth.tiktok-shops.com/api/v2/token/get?${new URLSearchParams({ app_key: String(ctx.settings.appKey), app_secret: ctx.secrets.appSecret ?? '', auth_code: p.code, grant_type: 'authorized_code' })}`);
       const j = await res.json() as { data?: { access_token: string; refresh_token: string; access_token_expire_in: number; seller_name?: string; open_id?: string }; message?: string };
       if (!j.data?.access_token) throw new Error(`TikTok Shop không cấp token: ${j.message ?? res.status}`);
-      return [{ externalId: j.data.open_id ?? 'shop', name: j.data.seller_name ?? 'TikTok Shop', secrets: { accessToken: j.data.access_token, refreshToken: j.data.refresh_token }, expiresAt: iso(j.data.access_token_expire_in) }];
+      const secrets = { accessToken: j.data.access_token, refreshToken: j.data.refresh_token };
+      const { shops } = await this.call<{ shops: { id: string; cipher: string; name: string }[] }>(
+        { ...ctx, secrets: { ...ctx.secrets, ...secrets } }, '/authorization/202309/shops', '', {});
+      return (shops ?? []).filter((shop) => shop.id && shop.cipher).map((shop) => ({
+        externalId: shop.id, name: shop.name || 'TikTok Shop', secrets: { ...secrets, shopCipher: shop.cipher },
+        expiresAt: iso(j.data!.access_token_expire_in),
+      }));
+    },
+    refresh: async (ctx, secrets) => {
+      const query = new URLSearchParams({ app_key: String(ctx.settings.appKey), app_secret: ctx.secrets.appSecret ?? '',
+        refresh_token: secrets.refreshToken ?? '', grant_type: 'refresh_token' });
+      const res = await (ctx.fetch ?? fetch)(`https://auth.tiktok-shops.com/api/v2/token/refresh?${query}`, { signal: AbortSignal.timeout(15_000) });
+      const token = await res.json() as { code?: number; data?: { access_token?: string; refresh_token?: string; access_token_expire_in: number } };
+      if (!res.ok || token.code || !token.data?.access_token) throw new Error('Không gia hạn được quyền TikTok Shop, vui lòng kết nối lại nếu quyền truy cập đã hết');
+      return { secrets: { accessToken: token.data.access_token, refreshToken: token.data.refresh_token ?? secrets.refreshToken! },
+        expiresAt: iso(token.data.access_token_expire_in) };
     },
   };
   /** Header Authorization = HMAC-SHA256(app_key + body, app_secret) */
