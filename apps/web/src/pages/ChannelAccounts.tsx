@@ -87,6 +87,9 @@ export default function ChannelAccounts({ ready, platformReady, metaReady, whats
           </Tooltip>
         ))}
         {whatsappSignup && <WhatsAppSignup config={whatsappSignup} disabled={!!connecting} onConnected={() => void list.reload()} />}
+        {!whatsappSignup && !ready.whatsapp && <Tooltip title="Kết nối WhatsApp đang chờ kích hoạt trên CRM">
+          <Button size="small" icon={<BrandLogo id="whatsapp" size={14} />} disabled>Kết nối WhatsApp</Button>
+        </Tooltip>}
         {Object.entries({ 'zalo-oa': 'Zalo bằng App riêng', ...DIRECT_ADAPTERS }).filter(([id]) => ready[id] && !(id === 'whatsapp' && whatsappSignup)).map(([id, name]) => (
           <Button key={id} size="small" icon={<BrandLogo id={id} size={14} />} disabled={!!connecting && connecting !== id}
             loading={connecting === id} onClick={() => connect(id)}>Kết nối {name}</Button>

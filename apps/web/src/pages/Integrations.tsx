@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { Alert, Button, Card, Col, Collapse, Form, Input, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { API_URL, api, call, errorText } from '../api'
 import { message } from '../feedback'
@@ -58,6 +58,18 @@ export default function Integrations() {
   const [secretRef, setSecretRef] = useState('')
   const statuses = useLoad<Status[]>('/integrations/status')
   const [checking, setChecking] = useState<string>()
+  const [connectingMarket, setConnectingMarket] = useState<string>()
+  const connectMarket = async (adapter: 'shopee' | 'tiktok-shop') => {
+    setConnectingMarket(adapter)
+    try {
+      const { data } = await api.get<{ url: string }>(`/marketplaces/connect/${adapter}`)
+      window.location.assign(data.url)
+    } catch (e) {
+      message.error(errorText(e))
+    } finally {
+      setConnectingMarket(undefined)
+    }
+  }
   const cfg = (a: Adapter) => configs.data?.items.find((c) => c.kind === a.kind && c.adapter === a.id)
   const stOf = (a: Adapter) => statuses.data?.find((x) => x.kind === a.kind && x.adapter === a.id)
   const check = async (a: Adapter) => {
@@ -86,7 +98,12 @@ export default function Integrations() {
         <ChannelAccounts platformReady={!!configs.data?.zaloPlatformReady} metaReady={!!configs.data?.metaPlatformReady} whatsappSignup={configs.data?.whatsappSignup ?? null} ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
       </div>
       <Card size="small" title="Sàn thương mại điện tử" style={{ marginBottom: 16 }}>
-        <Link to="/marketplaces"><Button>Kết nối Shopee hoặc TikTok Shop</Button></Link>
+        <Space wrap>
+          <Button icon={<BrandLogo id="shopee" size={16} />} loading={connectingMarket === 'shopee'} disabled={connectingMarket === 'tiktok-shop'}
+            onClick={() => void connectMarket('shopee')}>Kết nối Shopee</Button>
+          <Button icon={<BrandLogo id="tiktok" size={16} />} loading={connectingMarket === 'tiktok-shop'} disabled={connectingMarket === 'shopee'}
+            onClick={() => void connectMarket('tiktok-shop')}>Kết nối TikTok Shop</Button>
+        </Space>
       </Card>
       <Collapse defaultActiveKey={params.get('view') === 'advanced' ? ['advanced'] : []} items={[{ key: 'advanced', label: 'Cài đặt nâng cao và nhật ký webhook', children: <>
       {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
