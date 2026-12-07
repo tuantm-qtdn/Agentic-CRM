@@ -31,41 +31,47 @@ export class InstagramMessaging implements MessagingProvider {
   send(ctx: AdapterContext, p: SendInput) { return this.meta.send(ctx, p); }
   verifyWebhook(ctx: AdapterContext, req: RawWebhookInput) { return verifyMetaSignature(ctx, req); }
 
-  parseWebhook(req: RawWebhookInput): InboundMessage[] {
-    type IgMsg = {
-      sender: { id: string }; recipient?: { id: string }; timestamp: number;
-      message?: { mid: string; text?: string; is_echo?: boolean; is_deleted?: boolean; is_unsupported?: boolean; attachments?: { type: string; payload?: { url?: string } }[] };
+  private events(req: RawWebhookInput) {
+    type Event = {
+      sender?: { id: string }; recipient?: { id: string }; timestamp?: number; is_self?: boolean;
+      message?: { mid: string; text?: string; is_echo?: boolean; is_self?: boolean; is_deleted?: boolean; is_unsupported?: boolean; attachments?: { type: string; payload?: { url?: string } }[] };
+      read?: { mid?: string };
     };
-    const b = req.body as { object?: string; entry?: { id?: string; messaging?: IgMsg[] }[] };
+    const b = req.body as { object?: string; entry?: {
+      id?: string; messaging?: Event[]; changes?: { field: string; value?: Event }[];
+    }[] };
     if (b?.object !== 'instagram') return [];
+    return (b.entry ?? []).flatMap((entry) => {
+      const changes = (entry.changes ?? []).flatMap((change) =>
+        change.value && (change.field === 'messages' || change.field === 'messaging_seen') ? [change.value] : []);
+      return [...(entry.messaging ?? []), ...changes].map((event) => ({
+        ...event, accountExternalId: entry.id ?? event.recipient?.id, at: metaWebhookTimestamp(event.timestamp),
+      }));
+    });
+  }
+
+  parseWebhook(req: RawWebhookInput): InboundMessage[] {
     const out: InboundMessage[] = [];
-    for (const e of b.entry ?? []) {
-      for (const m of e.messaging ?? []) {
-        const msg = m.message;
-        const at = metaWebhookTimestamp(m.timestamp);
-        if (!at || !m.sender?.id || !msg?.mid || msg.is_echo || msg.is_deleted) continue;
-        const attachments: Attachment[] = (msg.attachments ?? []).map((a) => ({ type: IG_KIND[a.type] ?? 'file', url: a.payload?.url }));
-        const text = msg.text ?? (msg.is_unsupported ? '[Tin Instagram chưa hỗ trợ hiển thị]' : '');
-        if (!text && !attachments.length) continue;
-        out.push({
-          externalUserId: m.sender.id, accountExternalId: e.id ?? m.recipient?.id, externalMessageId: msg.mid, text,
-          kind: attachments[0]?.type ?? 'text', attachments, at,
-        });
-      }
+    for (const { message, sender, accountExternalId, at, is_self } of this.events(req)) {
+      if (!at || !sender?.id || sender.id === accountExternalId || is_self || !message?.mid || message.is_echo || message.is_self || message.is_deleted) continue;
+      const attachments: Attachment[] = (message.attachments ?? []).map((a) => ({ type: IG_KIND[a.type] ?? 'file', url: a.payload?.url }));
+      const text = message.text ?? (message.is_unsupported ? '[Tin Instagram chưa hỗ trợ hiển thị]' : '');
+      if (!text && !attachments.length) continue;
+      out.push({
+        externalUserId: sender.id, accountExternalId, externalMessageId: message.mid, text,
+        kind: attachments[0]?.type ?? 'text', attachments, at,
+      });
     }
     return out;
   }
 
   /** Instagram báo đã xem theo mã tin (read.mid). */
   parseSeen(req: RawWebhookInput): SeenEvent[] {
-    const b = req.body as { object?: string; entry?: { id?: string; messaging?: { sender: { id: string }; recipient?: { id: string }; timestamp?: number; read?: { mid?: string } }[] }[] };
-    if (b?.object !== 'instagram') return [];
-    const out: SeenEvent[] = [];
-    for (const e of b.entry ?? []) for (const m of e.messaging ?? []) {
-      const at = metaWebhookTimestamp(m.timestamp);
-      if (at && m.sender?.id && m.read?.mid) out.push({ externalUserId: m.sender.id, accountExternalId: e.id ?? m.recipient?.id, externalMessageIds: [m.read.mid], at });
-    }
-    return out;
+    return this.events(req).flatMap(({ sender, read, accountExternalId, at }) => (
+      at && sender?.id && sender.id !== accountExternalId && read?.mid
+        ? [{ externalUserId: sender.id, accountExternalId, externalMessageIds: [read.mid], at }]
+        : []
+    ));
   }
 
   readonly oauth: OAuthProvider = {

@@ -41,6 +41,11 @@ test('Instagram lấy tài khoản nhận từ entry và gửi bằng token Page
   const req = request({ object: 'instagram', entry });
   assert.equal(adapter.parseWebhook(req)[0]?.accountExternalId, 'ig-account');
   assert.equal(adapter.parseSeen(req)[0]?.accountExternalId, 'ig-account');
+  const changes = request({ object: 'instagram', entry: [{ id: 'ig-account', changes: [
+    { field: 'messages', value: entry[0]?.messaging[0] }, { field: 'messaging_seen', value: entry[0]?.messaging[1] },
+  ] }] });
+  assert.deepEqual(adapter.parseWebhook(changes), adapter.parseWebhook(req));
+  assert.deepEqual(adapter.parseSeen(changes), adapter.parseSeen(req));
   const sent = await adapter.send({
     ...ctx, secrets: { pageId: '123456', pageAccessToken: 'page-token' },
     fetch: async (url, init) => {
