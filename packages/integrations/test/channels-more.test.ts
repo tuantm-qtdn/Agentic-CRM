@@ -41,7 +41,8 @@ describe('Instagram', () => {
     const { f, calls } = fakeFetch([{ message_id: 'mid9' }]);
     const r = await ig.send({ ...ctx, fetch: f }, { to: 'u1', text: 'Dạ còn ạ', humanAgent: true });
     expect(r.externalMessageId).toBe('mid9');
-    expect(calls[0]!.url).toContain('/me/messages?access_token=ptok');
+    expect(calls[0]!.url).toMatch(/\/me\/messages$/);
+    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer ptok');
     expect(sentBody(calls[0]!)).toMatchObject({ recipient: { id: 'u1' }, tag: 'HUMAN_AGENT', message: { text: 'Dạ còn ạ' } });
   });
 
@@ -52,7 +53,7 @@ describe('Instagram', () => {
       { success: true },
     ]);
     const accs = await ig.oauth.exchange({ ...ctx, fetch: f }, { code: 'c', redirectUri: 'https://crm/cb', codeVerifier: 'v', query: {} });
-    expect(accs).toEqual([{ externalId: 'ig1', name: '@shopa', avatarUrl: undefined, secrets: { pageAccessToken: 'pt1' } }]);
+    expect(accs).toEqual([{ externalId: 'ig1', name: '@shopa', avatarUrl: undefined, secrets: { pageAccessToken: 'pt1', pageId: 'p1' } }]);
     expect(calls[2]!.url).toContain('instagram_business_account');
     expect(calls[3]!.url).toContain('/p1/subscribed_apps');
     expect(ig.oauth.authorizeUrl(ctx, { redirectUri: 'https://crm/cb', state: 's', codeChallenge: 'x' })).toContain('instagram_manage_messages');
@@ -61,7 +62,7 @@ describe('Instagram', () => {
 
 describe('WhatsApp', () => {
   const wa = new WhatsAppMessaging();
-  const ctx: AdapterContext = { tenantId: 't', settings: { phoneNumberId: 'pn1', wabaId: 'w1' }, secrets: { accessToken: 'tok', appSecret: 'sec' } };
+  const ctx: AdapterContext = { tenantId: 't', settings: { phoneNumberId: '100', wabaId: '200' }, secrets: { accessToken: 'tok', appSecret: 'sec', verifyToken: 'verify' } };
   const body = { object: 'whatsapp_business_account', entry: [{ id: 'w1', changes: [{ field: 'messages', value: {
     metadata: { phone_number_id: 'pn1' }, contacts: [{ wa_id: '84912345678', profile: { name: 'Lan' } }],
     messages: [
@@ -83,10 +84,12 @@ describe('WhatsApp', () => {
   });
 
   it('kết nối: đọc tên số, đăng ký ứng dụng cho WABA; gửi chữ và ảnh có chú thích', async () => {
-    const { f, calls } = fakeFetch([{ id: 'pn1', display_phone_number: '+84 28 1234', verified_name: 'Shop A' }, { success: true }]);
-    const [acc] = await wa.connect({ ...ctx, fetch: f });
-    expect(acc).toEqual({ externalId: 'pn1', name: 'Shop A · +84 28 1234', secrets: { phoneNumberId: 'pn1' } });
-    expect(calls[1]!.url).toContain('/w1/subscribed_apps');
+    const { f, calls } = fakeFetch([{ data: [{ id: '100', display_phone_number: '+84 28 1234', verified_name: 'Shop A' }] }, { success: true }]);
+    const webhookUrl = 'https://crm.example/webhooks/messaging/meta/t';
+    const [acc] = await wa.connect({ ...ctx, fetch: f }, { webhookUrl });
+    expect(acc).toEqual({ externalId: '100', name: 'Shop A · +84 28 1234', secrets: { phoneNumberId: '100' } });
+    expect(calls[1]!.url).toContain('/200/subscribed_apps');
+    expect(sentBody(calls[1]!)).toEqual({ override_callback_uri: webhookUrl, verify_token: 'verify' });
     expect((calls[0]!.init?.headers as Record<string, string>).authorization).toBe('Bearer tok');
 
     const s = fakeFetch([{ messages: [{ id: 'wamid.a' }] }, { messages: [{ id: 'wamid.b' }] }]);
