@@ -22,6 +22,8 @@ services:
       - { key: DATABASE_POOL_MAX, value: "5" }
       - { key: DATABASE_URL, sync: false }
       - { key: AUTH_DEV_SECRET, generateValue: true }
+      - { key: INTEGRATION_SECRET_KEY, sync: false }
+      - { key: WEB_BASE_URL, sync: false }
       - { key: LLM_CHAIN, value: "vnpt,openai,mock" }
       # Tùy chọn: cắm LLM thật (BYO, chuẩn OpenAI) hoặc VNPT khi có API.
       - { key: LLM_OPENAI_BASE_URL, sync: false }

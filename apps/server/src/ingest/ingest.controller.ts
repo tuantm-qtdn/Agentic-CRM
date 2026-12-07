@@ -2,7 +2,7 @@ import { BadRequestException, Controller, ForbiddenException, Get, Header, HttpC
 import { createEvent, Topics } from '@crm/contracts';
 import { withSystem, withTenant, type Db, type Tx } from '@crm/db';
 import { logWebhook, type WebhookResult, applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, receiveMarketplaceOrder, recordCallEvent, recordInbound, shopByExternal, type MessageAttachment } from '@crm/domain';
-import { ZALO_PLATFORM_ADAPTER, zaloConversationRecipient, zaloPlatformContext } from '@crm/integrations';
+import { META_ADAPTERS, ZALO_PLATFORM_ADAPTER, isMetaAdapter, metaAdapterForWebhook, safeEqual, zaloConversationRecipient, zaloPlatformContext } from '@crm/integrations';
 import type { AdapterContext, AnyProvider, CommerceProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { CONFIG, DB, Public, type AppConfig } from '@crm/nest-common';
@@ -60,17 +60,40 @@ export class IngestController {
     });
   }
 
-  /** Xác minh đăng ký webhook kiểu Facebook (hub.challenge). */
+  /** Một URL cho cả ba Webhook object khi dùng cùng ứng dụng Meta. */
   @Public() @Get(':kind/:adapter/:tenantId') @Header('Content-Type', 'text/plain; charset=utf-8') @Header('X-Content-Type-Options', 'nosniff')
-  verify(@Query('hub.challenge') challenge?: string) {
-    if (challenge === undefined) return 'ok';
-    if (!CHALLENGE.test(challenge)) throw new BadRequestException('hub.challenge không hợp lệ');
+  async verify(@Param('kind') kind: string, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string,
+    @Query('hub.mode') mode?: string, @Query('hub.verify_token') token?: string, @Query('hub.challenge') challenge?: string) {
+    if (adapterId !== 'meta' && !isMetaAdapter(adapterId)) {
+      if (challenge === undefined) return 'ok';
+      if (typeof challenge !== 'string' || !CHALLENGE.test(challenge)) throw new BadRequestException('hub.challenge không hợp lệ');
+      return challenge;
+    }
+    if (kind !== 'messaging' || !UUID.test(tenantId)) throw new NotFoundException();
+    if (mode !== 'subscribe' || typeof token !== 'string' || typeof challenge !== 'string' || !CHALLENGE.test(challenge)) {
+      throw new BadRequestException('Yêu cầu xác minh webhook Meta không hợp lệ');
+    }
+    const ids = isMetaAdapter(adapterId) ? [adapterId] : [...META_ADAPTERS];
+    const valid = await withTenant(this.db, tenantId, async (tx) => {
+      const rows = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging')
+        .where('adapter', 'in', ids).where('enabled', '=', true).execute();
+      return rows.some((row) => safeEqual(token, integrationContext(tenantId, row).secrets.verifyToken));
+    });
+    if (!valid) throw new ForbiddenException('Webhook Verify Token của Meta không hợp lệ');
     return challenge;
   }
 
   @Public() @Post(':kind/:adapter/:tenantId') @HttpCode(200)
   async receive(@Param('kind') kind: IntegrationKind, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string, @Req() req: Request & { rawBody?: Buffer }) {
     if (adapterId === ZALO_PLATFORM_ADAPTER || !KINDS.includes(kind) || !UUID.test(tenantId)) throw new NotFoundException();
+    if (kind === 'messaging' && adapterId === 'meta') {
+      const provider = metaAdapterForWebhook(req.body);
+      if (!provider) throw new BadRequestException('Webhook object của Meta không hỗ trợ');
+      adapterId = provider;
+    }
+    if (kind === 'messaging' && isMetaAdapter(adapterId) && metaAdapterForWebhook(req.body) !== adapterId) {
+      throw new BadRequestException('Webhook object không khớp với kênh Meta');
+    }
     if (mockWebhookPolicy(this.cfg.APP_ENV, adapterId, true) === 'not_found') throw new NotFoundException('Adapter không tồn tại');
     let adapter: AnyProvider;
     try { adapter = this.reg.get(kind, adapterId); } catch { throw new NotFoundException('Adapter không tồn tại'); }
@@ -131,15 +154,28 @@ export class IngestController {
       channelAccountId = account.id;
     }
     const items = a.parseWebhook(raw, ctx);
-    let fresh = 0;
+    const receipts = a.parseSeen?.(raw, ctx) ?? [];
+    let accounts: Map<string, string> | undefined;
+    if (isMetaAdapter(a.id)) {
+      const ids = [...new Set([...items, ...receipts].flatMap((event) => event.accountExternalId ? [event.accountExternalId] : []))];
+      const rows = ids.length ? await tx.selectFrom('channel_accounts').select(['id', 'external_id'])
+        .where('channel', '=', a.channel).where('adapter', '=', a.id).where('external_id', 'in', ids)
+        .where('status', '!=', 'disconnected').orderBy('id').forUpdate().execute() : [];
+      accounts = new Map(rows.map((account) => [account.external_id, account.id]));
+    }
+    let received = 0, fresh = 0, seen = 0;
     for (const m of items) {
+      if (accounts && !accounts.has(m.accountExternalId ?? '')) continue;
+      received++;
       const r = await recordInbound(tx, tenantId, { ...m, channel: a.channel, attachments: m.attachments as MessageAttachment[] | undefined });
       if (!r.duplicate) fresh++;
     }
-    // Khách đã xem tin (Zalo: theo mã tin; Messenger: theo mốc thời gian)
-    let seen = 0;
-    for (const e of a.parseSeen?.(raw, ctx) ?? []) seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at, channelAccountId });
-    return { received: items.length, fresh, seen };
+    for (const e of receipts) {
+      const accountId = accounts?.get(e.accountExternalId ?? '') ?? channelAccountId;
+      if (accounts && !accountId) continue;
+      seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at, channelAccountId: accountId });
+    }
+    return { received, fresh, seen };
   }
 
   /**
