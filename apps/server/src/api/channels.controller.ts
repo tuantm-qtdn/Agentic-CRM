@@ -7,7 +7,7 @@ import {
   addIdentity, CHAT_CHANNELS, createWebchat, disconnectChannelAccount, getAttachment, invalid, listChannelAccounts, messagePreview, normalizeVnPhone,
   notFound, readAttachment, recordInbound, saveConnectedAccount, updateChannelAccount, verifyFileLinkToken, webchatByKey, type ChatChannel,
 } from '@crm/domain';
-import { ZALO_PLATFORM_ADAPTER, openSecrets, sealSecrets, secretKeyConfigured, zaloPlatformContext, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
+import { ZALO_PLATFORM_ADAPTER, isMetaAdapter, openSecrets, sealSecrets, secretKeyConfigured, zaloPlatformContext, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 import { channelSecretAad, integrationContext } from '@crm/workers';
 import { actorOf, ApiDoc, Auth, CONFIG, DB, Public, RequirePermission, type AppConfig } from '@crm/nest-common';
 import { z } from 'zod';
@@ -111,7 +111,7 @@ export class ChannelsController extends TenantController {
     // Gọi dịch vụ ngoài bên ngoài transaction
     let accounts;
     try {
-      accounts = await a.connect(ctx, { webhookUrl: `${this.cfg.PUBLIC_BASE_URL.replace(/\/$/, '')}/webhooks/messaging/${adapterId}/${p.tenantId}` });
+      accounts = await a.connect(ctx, { webhookUrl: `${this.cfg.PUBLIC_BASE_URL.replace(/\/$/, '')}/webhooks/messaging/${isMetaAdapter(adapterId) ? 'meta' : adapterId}/${p.tenantId}` });
     } catch (e) {
       throw invalid(`Không kết nối được ${a.displayName}: ${e instanceof Error ? e.message : 'lỗi không rõ'}`);
     }
@@ -120,7 +120,8 @@ export class ChannelsController extends TenantController {
       for (const acc of accounts) {
         out.push(await saveConnectedAccount(tx, p.tenantId, {
           channel: a.channel as ChatChannel, adapter: adapterId, externalId: acc.externalId, name: acc.name, avatarUrl: acc.avatarUrl ?? null,
-          tokenExpiresAt: acc.expiresAt ?? null, branchId: q.branchId, seal: (id) => sealSecrets(acc.secrets, channelSecretAad(p.tenantId, id)),
+          tokenExpiresAt: acc.expiresAt ?? null, branchId: q.branchId,
+          initialSettings: isMetaAdapter(adapterId) ? { aiEnabled: false } : undefined, seal: (id) => sealSecrets(acc.secrets, channelSecretAad(p.tenantId, id)),
         }, actorOf(p)));
       }
       return { accounts: out };
@@ -152,14 +153,14 @@ export class ChannelOAuthController {
     if (!adapter.oauth) return fail('Kênh không kết nối bằng ủy quyền');
     try {
       const names = await withTenant(this.db, st.tenantId!, async (tx) => {
-        if (adapter.channel === 'zalo') {
+        if (adapter.channel === 'zalo' || isMetaAdapter(adapterId)) {
           const user = await tx.selectFrom('users as u')
             .leftJoin('roles as r', (join) => join.onRef('u.tenant_id', '=', 'r.tenant_id').onRef('u.role', '=', 'r.key'))
             .select(['u.role', 'u.active', 'u.status', 'r.permissions'])
             .where('u.id', '=', st.userId ?? '').executeTakeFirst();
           if (!user?.active || user.status !== 'active' ||
               !(user.permissions?.includes('integration:configure') ?? can(user.role, 'integration:configure'))) {
-            throw invalid('Tài khoản không còn quyền kết nối Zalo OA');
+            throw invalid('Tài khoản không còn quyền kết nối kênh');
           }
         }
         const ctx = await channelOAuthContext(tx, st.tenantId!, adapterId);
@@ -171,7 +172,7 @@ export class ChannelOAuthController {
           await saveConnectedAccount(tx, st.tenantId!, {
             channel: adapter.channel as ChatChannel, adapter: adapterId, externalId: a.externalId, name: a.name, avatarUrl: a.avatarUrl ?? null,
             tokenExpiresAt: a.expiresAt ?? null, branchId: st.branchId || undefined,
-            initialSettings: adapterId === ZALO_PLATFORM_ADAPTER ? { aiEnabled: false } : undefined,
+            initialSettings: adapterId === ZALO_PLATFORM_ADAPTER || isMetaAdapter(adapterId) ? { aiEnabled: false } : undefined,
             seal: (id) => sealSecrets(adapterId === ZALO_PLATFORM_ADAPTER
               ? { ...a.secrets, platformAppId: String(ctx.settings.appId) } : a.secrets, channelSecretAad(st.tenantId!, id)),
           }, actor);

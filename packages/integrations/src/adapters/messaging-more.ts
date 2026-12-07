@@ -2,10 +2,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type {
   AdapterContext, Attachment, ConfigField, ConnectedAccount, InboundMessage, MessageKind, MessagingProvider, OAuthProvider, RawWebhookInput, SeenEvent, SendInput,
 } from '../types';
-import { MessengerMessaging, metaGraph, metaUserPages, readJsonBody, verifyMetaSignature } from './messaging';
+import { MessengerMessaging, META_GRAPH_VERSION_FIELD, META_WEBHOOK_TOKEN_FIELD, metaGraph, metaGraphVersion, metaUserPages, metaWebhookTimestamp, readJsonBody, subscribeMetaPage, verifyMetaSignature } from './messaging';
 
 const safeEq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
-const isoFromSeconds = (s?: string | number) => (s ? new Date(Number(s) * 1000).toISOString() : new Date().toISOString());
 
 // ===================== Instagram =====================
 
@@ -23,6 +22,8 @@ export class InstagramMessaging implements MessagingProvider {
   readonly configFields: ConfigField[] = [
     { key: 'appId', label: 'App ID (ứng dụng Meta, dùng chung với Messenger được)', required: true },
     { key: 'appSecret', label: 'App Secret', secret: true, required: true },
+    META_WEBHOOK_TOKEN_FIELD,
+    META_GRAPH_VERSION_FIELD,
   ];
   /** Gửi tin và kiểm chữ ký giống hệt Messenger (Send API của Meta, token Fanpage) */
   private readonly meta = new MessengerMessaging();
@@ -41,13 +42,14 @@ export class InstagramMessaging implements MessagingProvider {
     for (const e of b.entry ?? []) {
       for (const m of e.messaging ?? []) {
         const msg = m.message;
-        if (!msg || msg.is_echo || msg.is_deleted) continue;
+        const at = metaWebhookTimestamp(m.timestamp);
+        if (!at || !m.sender?.id || !msg?.mid || msg.is_echo || msg.is_deleted) continue;
         const attachments: Attachment[] = (msg.attachments ?? []).map((a) => ({ type: IG_KIND[a.type] ?? 'file', url: a.payload?.url }));
         const text = msg.text ?? (msg.is_unsupported ? '[Tin Instagram chưa hỗ trợ hiển thị]' : '');
         if (!text && !attachments.length) continue;
         out.push({
-          externalUserId: m.sender.id, accountExternalId: m.recipient?.id ?? e.id, externalMessageId: msg.mid, text,
-          kind: attachments[0]?.type ?? 'text', attachments, at: new Date(m.timestamp).toISOString(),
+          externalUserId: m.sender.id, accountExternalId: e.id ?? m.recipient?.id, externalMessageId: msg.mid, text,
+          kind: attachments[0]?.type ?? 'text', attachments, at,
         });
       }
     }
@@ -60,7 +62,8 @@ export class InstagramMessaging implements MessagingProvider {
     if (b?.object !== 'instagram') return [];
     const out: SeenEvent[] = [];
     for (const e of b.entry ?? []) for (const m of e.messaging ?? []) {
-      if (m.read?.mid) out.push({ externalUserId: m.sender.id, accountExternalId: m.recipient?.id ?? e.id, externalMessageIds: [m.read.mid], at: new Date(m.timestamp ?? Date.now()).toISOString() });
+      const at = metaWebhookTimestamp(m.timestamp);
+      if (at && m.sender?.id && m.read?.mid) out.push({ externalUserId: m.sender.id, accountExternalId: e.id ?? m.recipient?.id, externalMessageIds: [m.read.mid], at });
     }
     return out;
   }
@@ -69,21 +72,19 @@ export class InstagramMessaging implements MessagingProvider {
     authorizeUrl: (ctx, p) => {
       const q = new URLSearchParams({
         client_id: String(ctx.settings.appId ?? ''), redirect_uri: p.redirectUri, state: p.state, response_type: 'code',
-        scope: 'instagram_basic,instagram_manage_messages,pages_show_list,pages_manage_metadata,pages_read_engagement',
+        scope: 'instagram_basic,instagram_manage_messages,pages_show_list,pages_manage_metadata,pages_read_engagement,pages_messaging',
       });
-      return `https://www.facebook.com/${String(ctx.settings.graphVersion ?? 'v23.0')}/dialog/oauth?${q}`;
+      return `https://www.facebook.com/${metaGraphVersion(ctx)}/dialog/oauth?${q}`;
     },
     exchange: async (ctx, p) => {
-      const f = ctx.fetch ?? fetch;
       const pages = await metaUserPages(ctx, p, 'id,name,access_token,instagram_business_account{id,username,profile_picture_url}');
       const out: ConnectedAccount[] = [];
       for (const pg of pages) {
         const ig = pg.instagram_business_account;
         if (!ig) continue;
         // Tin Instagram đi qua Fanpage liên kết: cài ứng dụng cho trang để nhận webhook
-        const res = await f(metaGraph(ctx, `/${pg.id}/subscribed_apps?${new URLSearchParams({ subscribed_fields: 'messages', access_token: pg.access_token })}`), { method: 'POST' });
-        if (!res.ok) throw new Error(`Không đăng ký được webhook cho trang ${pg.name}`);
-        out.push({ externalId: ig.id, name: ig.username ? `@${ig.username}` : `Instagram ${pg.name}`, avatarUrl: ig.profile_picture_url, secrets: { pageAccessToken: pg.access_token } });
+        await subscribeMetaPage(ctx, pg, 'messages,message_reads');
+        out.push({ externalId: ig.id, name: ig.username ? `@${ig.username}` : `Instagram ${pg.name}`, avatarUrl: ig.profile_picture_url, secrets: { pageAccessToken: pg.access_token, pageId: pg.id } });
       }
       if (!out.length) throw new Error('Không có tài khoản Instagram chuyên nghiệp nào liên kết với Fanpage được cấp quyền');
       return out;
@@ -106,34 +107,54 @@ export class WhatsAppMessaging implements MessagingProvider {
   readonly displayName = 'WhatsApp Business';
   readonly configFields: ConfigField[] = [
     { key: 'phoneNumberId', label: 'Phone number ID (trong WhatsApp Manager)', required: true },
-    { key: 'wabaId', label: 'WhatsApp Business Account ID (để tự đăng ký webhook)' },
-    { key: 'accessToken', label: 'Token truy cập (System User, quyền whatsapp_business_messaging)', secret: true, required: true },
+    { key: 'wabaId', label: 'WhatsApp Business Account ID (WABA ID)', required: true },
+    { key: 'accessToken', label: 'System User access token (quyền nhắn tin và quản lý WhatsApp)', secret: true, required: true },
     { key: 'appSecret', label: 'App Secret (kiểm chữ ký webhook)', secret: true, required: true },
+    META_WEBHOOK_TOKEN_FIELD,
+    META_GRAPH_VERSION_FIELD,
   ];
 
   private async call<T>(ctx: AdapterContext, path: string, init?: { method: string; body?: unknown }) {
-    const f = ctx.fetch ?? fetch;
-    const res = await f(metaGraph(ctx, path), {
-      method: init?.method ?? 'GET',
-      headers: { authorization: `Bearer ${ctx.secrets.accessToken ?? ''}`, ...(init?.body ? { 'content-type': 'application/json' } : {}) },
+    const token = ctx.secrets.accessToken;
+    if (!token) throw new Error('Thiếu WhatsApp access token');
+    const res = await (ctx.fetch ?? fetch)(metaGraph(ctx, path), {
+      method: init?.method ?? 'GET', signal: AbortSignal.timeout(15_000),
+      headers: { authorization: `Bearer ${token}`, ...(init?.body ? { 'content-type': 'application/json' } : {}) },
       ...(init?.body ? { body: JSON.stringify(init.body) } : {}),
     });
-    const b = await readJsonBody<T & { error?: { message: string; code?: number } }>(res);
-    if (!res.ok || b.error) throw new Error(`WhatsApp lỗi ${b.error?.code ?? res.status}: ${b.error?.message ?? ''}`.trim());
+    const b = await res.json().catch(() => null) as (T & { error?: { code?: number } }) | null;
+    if (!res.ok || !b || b.error) throw new Error(`WhatsApp Cloud API từ chối yêu cầu (mã ${b?.error?.code ?? res.status})`);
     return b;
   }
 
   /** Mã số điện thoại gửi: lưu theo tài khoản kênh khi kết nối, không có thì lấy ở cấu hình chung */
   private phoneId(ctx: AdapterContext) { return ctx.secrets.phoneNumberId || String(ctx.settings.phoneNumberId ?? ''); }
 
-  async connect(ctx: AdapterContext): Promise<ConnectedAccount[]> {
+  async connect(ctx: AdapterContext, { webhookUrl }: { webhookUrl: string }): Promise<ConnectedAccount[]> {
     const id = String(ctx.settings.phoneNumberId ?? '').trim();
-    if (!id) throw new Error('Nhập Phone number ID ở trang Tích hợp');
-    const info = await this.call<{ id: string; display_phone_number?: string; verified_name?: string }>(ctx, `/${encodeURIComponent(id)}?fields=display_phone_number,verified_name`);
     const waba = String(ctx.settings.wabaId ?? '').trim();
-    if (waba) await this.call(ctx, `/${encodeURIComponent(waba)}/subscribed_apps`, { method: 'POST' });
+    if (!/^\d+$/.test(id) || !/^\d+$/.test(waba)) throw new Error('Nhập Phone number ID và WABA ID hợp lệ');
+    if (!ctx.secrets.verifyToken || !ctx.secrets.appSecret) throw new Error('Nhập Webhook Verify Token và App Secret trước khi kết nối WhatsApp');
+
+    type Phone = { id: string; display_phone_number?: string; verified_name?: string };
+    let info: Phone | undefined;
+    let after: string | undefined;
+    do {
+      const query = new URLSearchParams({ fields: 'id,display_phone_number,verified_name', ...(after ? { after } : {}) });
+      const page = await this.call<{ data?: Phone[]; paging?: { next?: string; cursors?: { after?: string } } }>(ctx, `/${waba}/phone_numbers?${query}`);
+      info = page.data?.find((phone) => phone.id === id);
+      const next = page.paging?.next ? page.paging.cursors?.after : undefined;
+      if (info || !next || next === after) break;
+      after = next;
+    } while (after);
+    if (!info) throw new Error('Phone number ID không thuộc WhatsApp Business Account đã nhập');
+
+    const sub = await this.call<{ success?: boolean }>(ctx, `/${waba}/subscribed_apps`, {
+      method: 'POST', body: { override_callback_uri: webhookUrl, verify_token: ctx.secrets.verifyToken },
+    });
+    if (sub.success !== true) throw new Error('WhatsApp chưa xác nhận đăng ký webhook cho WABA');
     const name = [info.verified_name, info.display_phone_number].filter(Boolean).join(' · ') || `WhatsApp ${id}`;
-    return [{ externalId: info.id ?? id, name, secrets: { phoneNumberId: info.id ?? id } }];
+    return [{ externalId: id, name, secrets: { phoneNumberId: id } }];
   }
 
   async check(ctx: AdapterContext) {
@@ -154,25 +175,32 @@ export class WhatsAppMessaging implements MessagingProvider {
   }
 
   async send(ctx: AdapterContext, p: SendInput) {
-    const path = `/${encodeURIComponent(this.phoneId(ctx))}/messages`;
+    const phoneId = this.phoneId(ctx);
+    if (!/^\d+$/.test(phoneId)) throw new Error('Thiếu Phone number ID của tài khoản WhatsApp');
+    const path = `/${phoneId}/messages`;
     const base = { messaging_product: 'whatsapp', recipient_type: 'individual', to: p.to };
     let id = '';
     // Mỗi tệp là một tin; chú thích đi kèm ảnh đầu tiên nếu chỉ có một ảnh
     const files = (p.attachments ?? []).filter((a) => a.url);
-    const captionOnImage = files.length === 1 && files[0]!.type === 'image' && !!p.text;
+    const captionOnImage = files.length === 1 && files[0]!.type === 'image' && !!p.text && p.text.length <= 1024;
+    const send = async (body: object) => {
+      const result = await this.call<{ messages?: { id: string }[] }>(ctx, path, { method: 'POST', body: { ...base, ...body } });
+      const messageId = result.messages?.[0]?.id;
+      if (!messageId) throw new Error('WhatsApp không trả mã tin nhắn');
+      return messageId;
+    };
     for (const a of files) {
       const body = a.type === 'image'
         ? { type: 'image', image: { link: a.url, ...(captionOnImage ? { caption: p.text } : {}) } }
         : a.type === 'video' ? { type: 'video', video: { link: a.url } }
         : a.type === 'audio' ? { type: 'audio', audio: { link: a.url } }
         : { type: 'document', document: { link: a.url, filename: a.name ?? 'tep' } };
-      const r = await this.call<{ messages?: { id: string }[] }>(ctx, path, { method: 'POST', body: { ...base, ...body } });
-      id = r.messages?.[0]?.id ?? id;
+      id = await send(body);
     }
     if (p.text && !captionOnImage) {
-      const r = await this.call<{ messages?: { id: string }[] }>(ctx, path, { method: 'POST', body: { ...base, type: 'text', text: { body: p.text, preview_url: false } } });
-      id = r.messages?.[0]?.id ?? id;
+      id = await send({ type: 'text', text: { body: p.text, preview_url: false } });
     }
+    if (!id) throw new Error('Tin WhatsApp không có nội dung gửi được');
     return { externalMessageId: id };
   }
 
@@ -200,6 +228,8 @@ export class WhatsAppMessaging implements MessagingProvider {
     const out: InboundMessage[] = [];
     for (const v of this.values(req)) {
       for (const m of v.messages ?? []) {
+        const at = metaWebhookTimestamp(m.timestamp, 1000);
+        if (!at || !m.from || !m.id || !m.type) continue;
         if (m.type === 'reaction' || m.type === 'system' || m.type === 'unsupported') continue;
         const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name;
         const kind = WA_KIND[m.type];
@@ -215,7 +245,7 @@ export class WhatsAppMessaging implements MessagingProvider {
         if (!text && !attachments.length) continue;
         out.push({
           externalUserId: m.from, accountExternalId: v.metadata?.phone_number_id, externalMessageId: m.id, text, displayName: name,
-          kind: attachments[0]?.type ?? 'text', attachments, at: isoFromSeconds(m.timestamp), phone: `+${m.from}`,
+          kind: attachments[0]?.type ?? 'text', attachments, at, phone: /^\d{8,15}$/.test(m.from) ? `+${m.from}` : undefined,
         });
       }
     }
@@ -223,9 +253,12 @@ export class WhatsAppMessaging implements MessagingProvider {
   }
 
   parseSeen(req: RawWebhookInput): SeenEvent[] {
-    return this.values(req).flatMap((v) => (v.statuses ?? []).filter((s) => s.status === 'read').map((s) => ({
-      externalUserId: s.recipient_id, accountExternalId: v.metadata?.phone_number_id, externalMessageIds: [s.id], at: isoFromSeconds(s.timestamp),
-    })));
+    return this.values(req).flatMap((v) => (v.statuses ?? []).flatMap((s) => {
+      const at = metaWebhookTimestamp(s.timestamp, 1000);
+      return s.status === 'read' && at && s.id && s.recipient_id
+        ? [{ externalUserId: s.recipient_id, accountExternalId: v.metadata?.phone_number_id, externalMessageIds: [s.id], at }]
+        : [];
+    }));
   }
 }
 

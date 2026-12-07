@@ -73,7 +73,8 @@ export default function Integrations() {
     setSecretRef(cfg(a)?.secret_ref ?? ''); setAsk(a)
   }
   const kinds = [...new Set(adapters.data?.map((a) => a.kind))]
-  const webhook = (a: Adapter) => `${API_URL}/webhooks/${a.kind}/${a.id}/${me?.tenantId ?? '{tenantId}'}`
+  const metaFields: Record<string, string> = { facebook: 'Page: messages, message_reads', instagram: 'Instagram: messages, messaging_seen', whatsapp: 'WhatsApp Business Account: messages' }
+  const webhook = (a: Adapter) => `${API_URL}/webhooks/${a.kind}/${metaFields[a.id] ? 'meta' : a.id}/${me?.tenantId ?? '{tenantId}'}`
   const c = edit && cfg(edit)
   return (
     <>
@@ -130,6 +131,10 @@ export default function Integrations() {
               </Form.Item>)}
           <Typography.Paragraph type="secondary">Địa chỉ webhook khai báo ở {edit.name}:</Typography.Paragraph>
           <Typography.Text code copyable className="webhook-url">{webhook(edit)}</Typography.Text>
+          {metaFields[edit.id] && <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+            Lưu cấu hình trong CRM trước. Trong Meta App Dashboard, dùng URL trên và cùng Webhook Verify Token, sau đó đăng ký {metaFields[edit.id]}.
+            {edit.id === 'instagram' && ' Dùng tài khoản Instagram chuyên nghiệp đã liên kết với Trang Facebook.'}
+          </Typography.Paragraph>}
           {OAUTH_ADAPTERS[edit.id] && <>
             <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Địa chỉ callback (Redirect URI) khai báo trong ứng dụng {edit.name}:</Typography.Paragraph>
             <Typography.Text code copyable className="oauth-callback">{oauthCallback(edit.id)}</Typography.Text>
@@ -138,7 +143,7 @@ export default function Integrations() {
           {DIRECT_ADAPTERS[edit.id] && <Typography.Paragraph type="secondary" style={{ marginTop: 8 }} className="direct-connect-hint">
             {edit.id === 'telegram'
               ? 'Lưu xong, bấm "Kết nối Telegram" ở mục Kênh chat: CRM kiểm tra mã bot và tự đăng ký webhook.'
-              : 'Khai báo địa chỉ webhook trên ở ứng dụng Meta (mục WhatsApp > Configuration, đăng ký trường messages). Lưu xong, bấm "Kết nối WhatsApp" ở mục Kênh chat.'}
+              : 'Sau khi cấu hình trên Meta, bấm "Kết nối WhatsApp" ở mục Kênh chat để CRM kiểm tra số và đăng ký WABA.'}
           </Typography.Paragraph>}
         </>}
       </FormDrawer>

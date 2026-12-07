@@ -64,7 +64,10 @@ export function environmentProblems(cfg: AppConfig): string[] {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const cfg = Schema.parse({ ...env, GIT_COMMIT: env.GIT_COMMIT ?? env.RENDER_GIT_COMMIT });
+  const cfg = Schema.parse({
+    ...env, GIT_COMMIT: env.GIT_COMMIT ?? env.RENDER_GIT_COMMIT,
+    PUBLIC_BASE_URL: env.PUBLIC_BASE_URL ?? env.RENDER_EXTERNAL_URL,
+  });
   const problems = environmentProblems(cfg);
   if (problems.length) throw new Error(`Cấu hình môi trường ${cfg.APP_ENV} chưa đúng:\n- ${problems.join('\n- ')}`);
   return cfg;

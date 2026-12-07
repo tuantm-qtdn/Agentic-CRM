@@ -1,5 +1,5 @@
 import type { Tx } from '@crm/db';
-import { openSecrets, sealSecrets, ZALO_PLATFORM_ADAPTER, zaloPlatformContext, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
+import { isMetaAdapter, openSecrets, sealSecrets, ZALO_PLATFORM_ADAPTER, zaloPlatformContext, type AdapterContext, type AnyProvider, type IntegrationKind, type IntegrationRegistry, type MessagingProvider } from '@crm/integrations';
 
 /**
  * Chọn adapter của tenant theo integration_configs; chưa cấu hình thì dùng adapter giả lập (dev/demo).
@@ -48,6 +48,7 @@ export async function channelAdapter(tx: Tx, reg: IntegrationRegistry, tenantId:
   const adapter = reg.get<MessagingProvider>('messaging', acc.adapter);
   const platform = acc.adapter === ZALO_PLATFORM_ADAPTER;
   const cfg = platform ? undefined : await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging').where('adapter', '=', acc.adapter).executeTakeFirst();
+  if (isMetaAdapter(acc.adapter) && !cfg?.enabled) throw new Error(`Tích hợp ${acc.name} đang tắt`);
   const base = platform ? zaloPlatformContext(tenantId) : cfg ? integrationContext(tenantId, cfg) : { tenantId, settings: {}, secrets: {} };
   if (!base) throw new Error('Ứng dụng Zalo VNPT chưa được cấu hình');
   let own = acc.secret_enc ? openSecrets(acc.secret_enc, channelSecretAad(tenantId, acc.id)) : {};
