@@ -93,7 +93,7 @@ test('Email giữ bộ lọc và thao tác cùng hàng, Hộp thư hiện đủ 
   await page.goto('/email');
   const search = page.getByPlaceholder('Tìm theo email, tên khách, tiêu đề');
   const settings = page.getByRole('button', { name: /Nối dịch vụ email/ });
-  await page.locator('.sidebar').getByText('Hộp thư', { exact: true }).click();
+  await page.locator('.sidebar').getByRole('menuitem', { name: /Hộp thư/ }).click();
   await expect(page.getByRole('complementary', { name: 'Hộp thư' })).toBeVisible();
   await expect(search).toBeVisible();
   await expect(settings).toBeVisible();
