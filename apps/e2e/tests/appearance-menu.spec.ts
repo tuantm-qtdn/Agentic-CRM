@@ -92,7 +92,9 @@ test('Email giữ bộ lọc và thao tác cùng hàng, Hộp thư hiện đủ 
   await loginPage(page, await tokenFor(request));
   await page.goto('/email');
   const search = page.getByPlaceholder('Tìm theo email, tên khách, tiêu đề');
-  const settings = page.getByRole('button', { name: 'Kiểm tra tên miền gửi' });
+  const settings = page.getByRole('button', { name: /Nối dịch vụ email/ });
+  await page.locator('.sidebar').getByText('Hộp thư', { exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Hộp thư' })).toBeVisible();
   await expect(search).toBeVisible();
   await expect(settings).toBeVisible();
   await expect.poll(async () => {
@@ -106,4 +108,17 @@ test('Email giữ bộ lọc và thao tác cùng hàng, Hộp thư hiện đủ 
   const example = page.getByRole('textbox', { name: 'Tin giả lập' });
   await expect(example).toHaveValue('Shop ơi kem chống nắng giá bao nhiêu?');
   await expect.poll(() => example.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+});
+
+test('route workflow cũ mở danh sách, bảng cuộn ngang khi có panel menu', async ({ page, request, consoleErrors: _ }) => {
+  await loginPage(page, await tokenFor(request));
+  await page.goto('/automation/workflows?test=legacy#workflows');
+  await expect(page).toHaveURL(/\/automation\?test=legacy#workflows$/);
+  await expect(page.getByRole('heading', { name: 'Workflow tự động' })).toBeVisible();
+  await page.locator('.sidebar').getByText('AI & Tự động hóa', { exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'AI & Tự động hóa' })).toBeVisible();
+
+  const table = page.locator('main .list-table-scroll .ant-table-content');
+  await expect.poll(() => table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+  await expect(table.getByRole('columnheader', { name: 'Tên', exact: true })).toHaveCSS('white-space', 'nowrap');
 });

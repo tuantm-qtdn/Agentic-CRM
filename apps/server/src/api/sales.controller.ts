@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { hasPermission, type Principal } from '@crm/auth';
-import { withTenant, type Db } from '@crm/db';
+import { withTenant, type Db, type Tx } from '@crm/db';
 import {
   BoardFilter, CreateDealInput, createDeal, DealItemsInput, deletePipeline, getDeal, listPipelines, LoseDealInput, loseDeal, MoveDealInput, moveDealStage,
   orderFromDeal, PipelineInput, salesReport, SalesReportQuery, pipelineBoard, reopenDeal, savePipeline, setDealItems, UpdateDealInput, updateDeal, winDeal,
@@ -78,6 +78,12 @@ export class SalesController extends TenantController {
     return this.tx(p, (tx) => quickOrderFromLead(tx, p.tenantId, uuid.parse(id), QuickOrderBody.parse(body), actorOf(p), { access: accessOf(p), branchId: p.branchId }));
   }
 
+  private async requireDealStep(tx: Tx) {
+    if (!(await getSalesSettings(tx)).features.deals) {
+      throw new DomainError('invalid', 'Cửa hàng đang tắt Bước cơ hội (pipeline).');
+    }
+  }
+
   // ---- Pipeline (LP-07) ----
   @Get('pipelines') @RequirePermission('deal:read')
   @ApiDoc({ summary: 'Pipeline và giai đoạn (all=true gồm pipeline đã ẩn)' })
@@ -106,14 +112,20 @@ export class SalesController extends TenantController {
   @Get('pipelines/:id/board') @RequirePermission('deal:read')
   @ApiDoc({ summary: 'Kanban: cột theo giai đoạn, tổng tiền, tổng có trọng số, thẻ nằm yên quá lâu. Cột Thắng/Thua chỉ gồm cơ hội chốt 30 ngày gần đây', query: BoardFilter })
   board(@Auth() p: Principal, @Param('id') id: string, @Query() query: Record<string, string>) {
-    return this.tx(p, (tx) => pipelineBoard(tx, uuid.parse(id), BoardFilter.parse(query), accessOf(p)));
+    return this.tx(p, async (tx) => {
+      await this.requireDealStep(tx);
+      return pipelineBoard(tx, uuid.parse(id), BoardFilter.parse(query), accessOf(p));
+    });
   }
 
   // ---- Cơ hội (LP-08) ----
   @Post('deals') @RequirePermission('deal:write')
   @ApiDoc({ summary: 'Tạo cơ hội ở giai đoạn đầu của pipeline', body: CreateDealInput })
   createDeal(@Auth() p: Principal, @Body() body: unknown) {
-    return this.tx(p, (tx) => createDeal(tx, p.tenantId, CreateDealInput.parse(body), actorOf(p), { branchId: p.branchId, access: accessOf(p) }));
+    return this.tx(p, async (tx) => {
+      await this.requireDealStep(tx);
+      return createDeal(tx, p.tenantId, CreateDealInput.parse(body), actorOf(p), { branchId: p.branchId, access: accessOf(p) });
+    });
   }
 
   @Get('deals/:id') @RequirePermission('deal:read')

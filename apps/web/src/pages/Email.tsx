@@ -48,13 +48,12 @@ function EmailLog({ switcher }: { switcher: React.ReactNode }) {
   ]
   return <>
     <ListPage<Email> title="Email" sub={s ? `Gửi qua: ${s.adapterName}${s.from ? ` · từ ${s.from}` : ''}` : undefined} gridKey="emails" list={list} columns={columns}
-      toolbarBelowTitle searchWidth={230} searchPlaceholder="Tìm theo email, tên khách, tiêu đề" onRowClick={(m) => setOpen(m.id)}
+      toolbarBelowTitle titleExtra={switcher} searchWidth={180} searchPlaceholder="Tìm theo email, tên khách, tiêu đề" onRowClick={(m) => setOpen(m.id)}
       actions={<>
         {can(me, 'integration:configure') && <Button onClick={() => setChecking(true)}>Kiểm tra tên miền gửi</Button>}
         {can(me, 'integration:configure') && <Link to="/integrations"><Button icon={<SettingOutlined />}>Nối dịch vụ email</Button></Link>}
       </>}
       filters={<>
-        {switcher}
         <Select style={{ width: 114 }} allowClear placeholder="Trạng thái" value={p.status} onChange={(v) => list.set({ status: v })}
           options={Object.entries(EMAIL_STATUS).map(([value, [label]]) => ({ value, label }))} />
         <Select style={{ width: 92 }} allowClear placeholder="Loại" value={p.purpose} onChange={(v) => list.set({ purpose: v })}

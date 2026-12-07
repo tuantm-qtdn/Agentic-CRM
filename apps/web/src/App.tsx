@@ -488,6 +488,7 @@ export default function App() {
               <Route path="/ai/runs" element={<RequirePerm any={['agent:read_logs']}><Runs /></RequirePerm>} />
               <Route path="/integrations" element={<RequirePerm any={['integration:configure']}><Integrations /></RequirePerm>} />
               <Route path="/automation" element={<RequirePerm any={['workflow:read']}><Workflows /></RequirePerm>} />
+              <Route path="/automation/workflows" element={<Navigate replace to={{ pathname: '/automation', search: loc.search, hash: loc.hash }} />} />
               <Route path="/automation/runs" element={<RequirePerm any={['workflow:read']}><WorkflowRuns /></RequirePerm>} />
               <Route path="/automation/runs/:id" element={<RequirePerm any={['workflow:read']}><WorkflowRunDetail /></RequirePerm>} />
               <Route path="/automation/:id" element={<RequirePerm any={['workflow:read']}><WorkflowBuilder /></RequirePerm>} />

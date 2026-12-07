@@ -98,6 +98,9 @@ h3.page-title.ant-typography { font-size: 22px; font-weight: 700; letter-spacing
 .ant-table { font-size: 13px; }
 .ant-table-wrapper .ant-table-tbody > tr > td { border-bottom-color: var(--line2); }
 .list-table-scroll .ant-table-thead > tr > th { white-space: nowrap; }
+.workflow-name { display: flex; align-items: flex-start; gap: 8px; min-width: 240px; max-width: 360px; overflow-wrap: anywhere; }
+.workflow-name > .anticon { color: var(--p); flex: none; margin-top: 3px; }
+.workflow-description { color: var(--muted); font-size: 12px; }
 .lead-need { max-width: 200px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .call-log-note { max-width: 260px; overflow-wrap: anywhere; }
 .list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }

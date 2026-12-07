@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Alert, Input } from 'antd'
+import { Alert, Button, Input } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { PageTitle } from '../components/common'
 import { GridTable } from '../components/GridTable'
@@ -14,7 +14,7 @@ export type ListColumn<T> = ColumnsType<T>[number] & { key: string; /** Cho phé
 export function ListPage<T extends object>(props: {
   title: ReactNode; sub?: ReactNode; gridKey: string; list: ReturnType<typeof useServerList<T>>
   columns: ListColumn<T>[]; searchPlaceholder?: string; filters?: ReactNode; actions?: ReactNode; rowKey?: string
-  horizontalScroll?: boolean; toolbarBelowTitle?: boolean; searchWidth?: number
+  horizontalScroll?: boolean; toolbarBelowTitle?: boolean; searchWidth?: number; titleExtra?: ReactNode
   /** Bấm một dòng (trừ khi bấm vào link/nút trong dòng). */
   onRowClick?: (row: T) => void
   /** Nội dung giữa tiêu đề và bảng, ví dụ các nút lọc nhanh có số đếm. */
@@ -35,10 +35,11 @@ export function ListPage<T extends object>(props: {
   </>
   return (
     <>
-      <PageTitle title={props.title} sub={props.sub} extra={props.toolbarBelowTitle ? undefined : toolbar} />
+      <PageTitle title={props.title} sub={props.sub} extra={props.toolbarBelowTitle ? props.titleExtra : toolbar} />
       {props.toolbarBelowTitle && <div className="list-toolbar">{toolbar}</div>}
       {props.above}
-      {list.error && <Alert type="error" showIcon title={list.error} style={{ marginBottom: 12 }} />}
+      {list.error && <Alert type="error" showIcon title={list.error} style={{ marginBottom: 12 }}
+        action={<Button size="small" onClick={() => { void list.reload() }}>Tải lại danh sách</Button>} />}
       <GridTable<T> gridKey={props.gridKey} defaultHidden={props.defaultHidden} rowKey={props.rowKey ?? 'id'} size="small" columns={columns as any} {...table}
         className={props.horizontalScroll ? 'list-table-scroll' : undefined}
         tableLayout={props.horizontalScroll ? 'auto' : undefined} scroll={props.horizontalScroll ? { x: 'max-content' } : undefined}
