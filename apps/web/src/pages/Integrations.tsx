@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Col, Form, Input, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd'
+import { useSearchParams } from 'react-router-dom'
+import { Alert, Button, Card, Col, Collapse, Form, Input, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { API_URL, api, call, errorText } from '../api'
 import { message } from '../feedback'
 import { dt } from '../format'
@@ -8,6 +9,7 @@ import { PageTitle } from '../components/common'
 import { BrandLabel, BrandLogo } from '../components/BrandLogo'
 import { FormDrawer } from '../templates'
 import { useLoad } from '../useLoad'
+import type { WhatsAppConfig } from './WhatsAppSignup'
 import ChannelAccounts, { DIRECT_ADAPTERS, OAUTH_ADAPTERS, oauthCallback } from './ChannelAccounts'
 
 type Field = { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; options?: { value: string; label: string }[] }
@@ -48,13 +50,26 @@ const KIND: Record<string, string> = { messaging: 'Nhắn tin (Zalo, Messenger)'
  */
 export default function Integrations() {
   const { me } = useAuth()
+  const [params] = useSearchParams()
   const adapters = useLoad<Adapter[]>('/integrations/adapters')
-  const configs = useLoad<{ secretStorage: boolean; zaloPlatformReady: boolean; items: Cfg[] }>('/integrations')
+  const configs = useLoad<{ secretStorage: boolean; zaloPlatformReady: boolean; metaPlatformReady: boolean; whatsappSignup: WhatsAppConfig | null; items: Cfg[] }>('/integrations')
   const [ask, setAsk] = useState<Adapter>()
   const [edit, setEdit] = useState<Adapter>()
   const [secretRef, setSecretRef] = useState('')
   const statuses = useLoad<Status[]>('/integrations/status')
   const [checking, setChecking] = useState<string>()
+  const [connectingMarket, setConnectingMarket] = useState<string>()
+  const connectMarket = async (adapter: 'shopee' | 'tiktok-shop') => {
+    setConnectingMarket(adapter)
+    try {
+      const { data } = await api.get<{ url: string }>(`/marketplaces/connect/${adapter}`)
+      window.location.assign(data.url)
+    } catch (e) {
+      message.error(errorText(e))
+    } finally {
+      setConnectingMarket(undefined)
+    }
+  }
   const cfg = (a: Adapter) => configs.data?.items.find((c) => c.kind === a.kind && c.adapter === a.id)
   const stOf = (a: Adapter) => statuses.data?.find((x) => x.kind === a.kind && x.adapter === a.id)
   const check = async (a: Adapter) => {
@@ -73,16 +88,26 @@ export default function Integrations() {
     setSecretRef(cfg(a)?.secret_ref ?? ''); setAsk(a)
   }
   const kinds = [...new Set(adapters.data?.map((a) => a.kind))]
-  const webhook = (a: Adapter) => `${API_URL}/webhooks/${a.kind}/${a.id}/${me?.tenantId ?? '{tenantId}'}`
+  const metaFields: Record<string, string> = { facebook: 'Page: messages, message_reads', instagram: 'Instagram: messages, messaging_seen', whatsapp: 'WhatsApp Business Account: messages' }
+  const webhook = (a: Adapter) => `${API_URL}/webhooks/${a.kind}/${metaFields[a.id] ? 'meta' : a.id}/${me?.tenantId ?? '{tenantId}'}`
   const c = edit && cfg(edit)
   return (
     <>
-      <PageTitle title="Tích hợp" sub="Mỗi loại có adapter giả lập để chạy demo. Bật adapter thật và nhập thông tin kết nối khi có hợp đồng với nhà cung cấp." />
-      {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
-        title="Máy chủ chưa bật lưu secret (thiếu INTEGRATION_SECRET_KEY): chưa nhập được Client ID, Secret Token trên trang này." />}
+      <PageTitle title="Tích hợp" sub="Kết nối tài khoản của cửa hàng để sử dụng các kênh và dịch vụ trong CRM." />
       <div style={{ marginBottom: 16 }}>
-        <ChannelAccounts platformReady={!!configs.data?.zaloPlatformReady} ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
+        <ChannelAccounts platformReady={!!configs.data?.zaloPlatformReady} metaReady={!!configs.data?.metaPlatformReady} whatsappSignup={configs.data?.whatsappSignup ?? null} ready={Object.fromEntries([...Object.keys(OAUTH_ADAPTERS), ...Object.keys(DIRECT_ADAPTERS)].map((id) => [id, !!configs.data?.items.find((x) => x.adapter === id && x.enabled)]))} />
       </div>
+      <Card size="small" title="Sàn thương mại điện tử" style={{ marginBottom: 16 }}>
+        <Space wrap>
+          <Button icon={<BrandLogo id="shopee" size={16} />} loading={connectingMarket === 'shopee'} disabled={connectingMarket === 'tiktok-shop'}
+            onClick={() => void connectMarket('shopee')}>Kết nối Shopee</Button>
+          <Button icon={<BrandLogo id="tiktok" size={16} />} loading={connectingMarket === 'tiktok-shop'} disabled={connectingMarket === 'shopee'}
+            onClick={() => void connectMarket('tiktok-shop')}>Kết nối TikTok Shop</Button>
+        </Space>
+      </Card>
+      <Collapse defaultActiveKey={params.get('view') === 'advanced' ? ['advanced'] : []} items={[{ key: 'advanced', label: 'Cài đặt nâng cao và nhật ký webhook', children: <>
+      {configs.data && !configs.data.secretStorage && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+        title="Máy chủ chưa bật lưu khóa cho các tích hợp dùng ứng dụng riêng." />}
       <Row gutter={[16, 16]}>
         {kinds.map((k) => (
           <Col key={k} xs={24} xl={12}>
@@ -110,6 +135,7 @@ export default function Integrations() {
         </Col>
         <Col span={24}><WebhookLogs /></Col>
       </Row>
+      </> }]} />
 
       <FormDrawer title={edit ? <BrandLabel id={edit.id} fallback={edit.kind} size={18} gap={8}>Cấu hình {edit.name}</BrandLabel> : ''} open={!!edit} onClose={() => setEdit(undefined)} width={560} okText="Lưu và bật"
         initialValues={edit ? Object.fromEntries(edit.fields.filter((f) => !f.secret).map((f) => [f.key, c?.settings?.[f.key] ?? f.options?.[0]?.value])) : {}}
@@ -130,6 +156,10 @@ export default function Integrations() {
               </Form.Item>)}
           <Typography.Paragraph type="secondary">Địa chỉ webhook khai báo ở {edit.name}:</Typography.Paragraph>
           <Typography.Text code copyable className="webhook-url">{webhook(edit)}</Typography.Text>
+          {metaFields[edit.id] && <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+            Lưu cấu hình trong CRM trước. Trong Meta App Dashboard, dùng URL trên và cùng Webhook Verify Token, sau đó đăng ký {metaFields[edit.id]}.
+            {edit.id === 'instagram' && ' Dùng tài khoản Instagram chuyên nghiệp đã liên kết với Trang Facebook.'}
+          </Typography.Paragraph>}
           {OAUTH_ADAPTERS[edit.id] && <>
             <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Địa chỉ callback (Redirect URI) khai báo trong ứng dụng {edit.name}:</Typography.Paragraph>
             <Typography.Text code copyable className="oauth-callback">{oauthCallback(edit.id)}</Typography.Text>
@@ -138,7 +168,7 @@ export default function Integrations() {
           {DIRECT_ADAPTERS[edit.id] && <Typography.Paragraph type="secondary" style={{ marginTop: 8 }} className="direct-connect-hint">
             {edit.id === 'telegram'
               ? 'Lưu xong, bấm "Kết nối Telegram" ở mục Kênh chat: CRM kiểm tra mã bot và tự đăng ký webhook.'
-              : 'Khai báo địa chỉ webhook trên ở ứng dụng Meta (mục WhatsApp > Configuration, đăng ký trường messages). Lưu xong, bấm "Kết nối WhatsApp" ở mục Kênh chat.'}
+              : 'Sau khi cấu hình trên Meta, bấm "Kết nối WhatsApp" ở mục Kênh chat để CRM kiểm tra số và đăng ký WABA.'}
           </Typography.Paragraph>}
         </>}
       </FormDrawer>

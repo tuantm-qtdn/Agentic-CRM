@@ -2,9 +2,9 @@ import { config } from './runtimeConfig'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Badge, Dropdown, Input, Layout, Menu, Modal, Popover, Spin } from 'antd'
 import {
-  ApartmentOutlined, ApiOutlined, PhoneOutlined, MailOutlined, NotificationOutlined, SmileOutlined, CustomerServiceOutlined, QuestionCircleOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
+  ApiOutlined, PhoneOutlined, MailOutlined, NotificationOutlined, SmileOutlined, CustomerServiceOutlined, QuestionCircleOutlined, CommentOutlined, BellOutlined, CalendarOutlined, BgColorsOutlined, CheckOutlined, CheckSquareOutlined, CloseOutlined, DashboardOutlined,
   DownOutlined, FundOutlined, HomeOutlined, InfoCircleOutlined, LeftOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, RightOutlined, RobotOutlined,
-  SearchOutlined, SettingOutlined, ShopOutlined, ShoppingCartOutlined, SwapOutlined, TeamOutlined,
+  SearchOutlined, SettingOutlined, ShopOutlined, SwapOutlined, TeamOutlined,
 } from '@ant-design/icons'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, switchTenant } from './api'
@@ -84,6 +84,8 @@ const AdminAccessLogs = lazy(() => import('./pages/admin/AccessLogs'))
 const OidcCallback = lazy(() => import('./pages/OidcCallback'))
 
 const { Sider } = Layout
+const NARROW_NAV = '(max-width: 991px)'
+const MENU_DIVIDERS = new Set(['grp-sales', 'grp-work', 'grp-admin'])
 
 type MenuNode = { key: string; label: string; icon?: any; children?: MenuNode[] }
 /** Trải phẳng menu nhiều cấp, mỗi lá mang theo đường dẫn nhóm cha (dùng cho breadcrumb và ô tìm chức năng). */
@@ -182,50 +184,98 @@ type Labels = Partial<Record<'products' | 'deals' | 'orders' | 'contacts' | 'lea
 
 function buildMenu(me: any, labels: Labels = {}, industry?: string): MenuNode[] {
   const has = (p: string) => can(me, p)
+  const canReport = has('report:read')
+  const canConverse = has('conversation:read')
+  const canReadLeads = has('lead:read')
+  const canReadDeals = has('deal:read')
+  const canReadOrders = has('order:read')
+  const canReadAgentLogs = has('agent:read_logs')
+
+  const group = (key: string, label: string, children: MenuNode[], icon?: MenuNode['icon']): MenuNode[] =>
+    children.length ? [{ key, label, icon, children }] : []
+
   return [
-    ...(has('report:read') ? [{ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' }, { key: '/ask', icon: <QuestionCircleOutlined />, label: 'Hỏi đáp số liệu' }] : []),
-    ...(has('conversation:read') ? [{ key: '/inbox', icon: <MessageOutlined />, label: 'Hộp thư hợp nhất' }, { key: '/calls', icon: <PhoneOutlined />, label: 'Cuộc gọi' }, { key: '/sms', icon: <CommentOutlined />, label: 'SMS' }, { key: '/email', icon: <MailOutlined />, label: 'Email' }] : []),
-    ...(has('campaign:manage') ? [{ key: '/campaigns', icon: <NotificationOutlined />, label: 'Chiến dịch' }] : []),
-    ...(has('report:read') ? [{ key: '/surveys', icon: <SmileOutlined />, label: 'Khảo sát NPS' }] : []),
-    ...(has('contact:read') ? [{ key: 'grp-customers', icon: <TeamOutlined />, label: 'Khách hàng', children: [
+    ...group('grp-overview', 'Tổng quan', canReport ? [
+      { key: '/', label: 'Dashboard' },
+      { key: '/ask', icon: <QuestionCircleOutlined />, label: 'Hỏi đáp số liệu' },
+    ] : [], <DashboardOutlined />),
+    ...group('grp-inbox', 'Hộp thư', [
+      ...(canConverse ? [
+        { key: '/inbox', icon: <MessageOutlined />, label: 'Hội thoại hợp nhất' },
+        { key: '/calls', icon: <PhoneOutlined />, label: 'Cuộc gọi' },
+        { key: '/sms', icon: <CommentOutlined />, label: 'SMS' },
+        { key: '/email', icon: <MailOutlined />, label: 'Email' },
+      ] : []),
+      ...(has('ticket:read') ? [{ key: '/tickets', icon: <CustomerServiceOutlined />, label: 'Ticket CSKH' }] : []),
+    ], <MessageOutlined />),
+    ...group('grp-customers', 'Khách hàng', has('contact:read') ? [
       { key: '/contacts', label: labels.contacts ? `Danh sách ${labels.contacts.toLowerCase()}` : 'Danh sách khách' },
       { key: '/companies', label: 'Công ty' },
       ...(has('contact:merge') ? [{ key: '/duplicates', label: 'Gộp hồ sơ trùng' }] : []),
       ...(has('privacy:handle') ? [{ key: '/privacy', label: 'Yêu cầu về dữ liệu cá nhân' }] : []),
-    ] }] : []),
-    ...(has('lead:read') || has('deal:read') ? [{ key: 'grp-sales', icon: <FundOutlined />, label: 'Bán hàng', children: [
-      ...(has('lead:read') ? [{ key: '/sales/leads', label: 'Lead' }] : []),
-      ...(has('deal:read') ? [{ key: '/sales/pipeline', label: `${labels.deals ?? 'Cơ hội'} (pipeline)` }] : []),
-      ...(has('report:read') ? [{ key: '/sales/reports', label: 'Báo cáo bán hàng' }] : []),
-    ] }] : []),
-    ...(has('order:read') ? [{ key: 'grp-commerce', icon: <ShoppingCartOutlined />, label: 'Đơn hàng & sản phẩm', children: [
-      // BĐS 2: dự án và bảng hàng dạng lưới
-      // BĐS 4: bất động sản dùng giao dịch căn thay đơn hàng; ẩn báo giá và sàn TMĐT
-      ...(industry === 'real_estate' ? [{ key: '/projects', label: 'Dự án & bảng hàng' }, { key: '/projects/transactions', label: 'Giao dịch căn' }, { key: '/projects/price-sheets', label: 'Phiếu tính giá' }] : []),
-      { key: '/orders', label: industry === 'real_estate' ? 'Đơn hàng khác' : labels.orders ?? 'Đơn hàng' },
-      ...(industry === 'real_estate' ? [] : [{ key: '/sales/quotes', label: 'Báo giá' }, { key: '/marketplaces', label: 'Sàn TMĐT' }]),
-      { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
-      ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
-      ...(has('invoice:view') ? [{ key: '/invoices', label: 'Hoá đơn điện tử' }] : []),
-    ] }] : []),
-    ...(has('ticket:read') ? [{ key: '/tickets', icon: <CustomerServiceOutlined />, label: 'Ticket CSKH' }] : []),
-    ...(has('task:read') ? [{ key: '/tasks', icon: <CheckSquareOutlined />, label: 'Công việc' }, { key: '/calendar', icon: <CalendarOutlined />, label: 'Lịch hẹn' }] : []),
-    ...(has('agent:read_logs') || has('agent:approve') ? [{ key: 'grp-ai', icon: <RobotOutlined />, label: 'AI Agent', children: [
-      ...(has('agent:read_logs') ? [{ key: '/ai/agents', label: 'Cấu hình agent' }] : []),
-      ...(has('agent:read_logs') ? [{ key: '/ai/knowledge', label: 'Kho kiến thức' }] : []),
-      ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
-      ...(has('agent:read_logs') ? [{ key: '/ai/runs', label: 'Nhật ký và chi phí' }] : []),
-    ] }] : []),
-    ...(has('workflow:read') ? [{ key: 'grp-automation', icon: <ApartmentOutlined />, label: 'Tự động hóa', children: [
-      { key: '/automation', label: 'Workflow' },
-      { key: '/automation/runs', label: 'Lịch sử chạy workflow' },
-    ] }] : []),
-    ...(has('user:manage') || has('integration:configure') || has('audit:read') || has('settings:manage') ? [{ key: 'grp-admin', icon: <SettingOutlined />, label: 'Quản trị', children: [
-      ...(has('user:manage') ? [{ key: '/admin/users', label: 'Người dùng' }, { key: '/admin/roles', label: 'Vai trò & quyền' }, { key: '/admin/branches', label: 'Chi nhánh và nhóm' }] : []),
-      ...(has('settings:manage') ? [{ key: '/admin/store', label: 'Thông tin cửa hàng' }, { key: '/admin/sales', label: 'Cài đặt bán hàng' }, { key: '/admin/custom-fields', label: 'Trường tùy biến' }, { key: '/admin/task-types', label: 'Loại việc' }] : []),
-      ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
-      ...(has('audit:read') ? [{ key: '/admin/audit-logs', label: 'Nhật ký thao tác' }, { key: '/admin/access-logs', label: 'Nhật ký truy cập dữ liệu' }] : []),
-    ] }] : []),
+    ] : [], <TeamOutlined />),
+    ...group('grp-sales', 'Bán hàng', [
+      ...group('sec-presales', 'Trước bán', [
+        ...(canReadLeads ? [{ key: '/sales/leads', label: 'Lead' }] : []),
+        ...(canReadDeals ? [{ key: '/sales/pipeline', label: `${labels.deals ?? 'Cơ hội'} (pipeline)` }] : []),
+        // BĐS 4: bất động sản dùng phiếu tính giá thay báo giá
+        ...(canReadOrders ? [industry === 'real_estate' ? { key: '/projects/price-sheets', label: 'Phiếu tính giá' } : { key: '/sales/quotes', label: 'Báo giá' }] : []),
+      ]),
+      ...group('sec-transactions', 'Giao dịch', canReadOrders ? [
+        // BĐS 4: giao dịch căn thay đơn hàng; đơn hàng còn cho bán thứ khác
+        ...(industry === 'real_estate' ? [{ key: '/projects/transactions', label: 'Giao dịch căn' }] : []),
+        { key: '/orders', label: industry === 'real_estate' ? 'Đơn hàng khác' : labels.orders ?? 'Đơn hàng' },
+        ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
+        ...(has('invoice:view') ? [{ key: '/invoices', label: 'Hoá đơn điện tử' }] : []),
+      ] : []),
+      ...group('sec-catalog', 'Danh mục & kênh bán', canReadOrders ? [
+        { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
+        ...(industry === 'real_estate' ? [{ key: '/projects', label: 'Dự án & bảng hàng' }] : [{ key: '/marketplaces', label: 'Sàn TMĐT' }]),
+      ] : []),
+      ...(canReport && (canReadLeads || canReadDeals) ? [{ key: '/sales/reports', label: 'Báo cáo bán hàng' }] : []),
+    ], <FundOutlined />),
+    ...group('grp-marketing', 'Marketing', [
+      ...(has('campaign:manage') ? [{ key: '/campaigns', icon: <NotificationOutlined />, label: 'Chiến dịch' }] : []),
+      ...(canReport ? [{ key: '/surveys', icon: <SmileOutlined />, label: 'Khảo sát NPS' }] : []),
+    ], <NotificationOutlined />),
+    ...group('grp-work', 'Công việc', has('task:read') ? [
+      { key: '/tasks', label: 'Danh sách công việc' },
+      { key: '/calendar', icon: <CalendarOutlined />, label: 'Lịch hẹn' },
+    ] : [], <CheckSquareOutlined />),
+    ...group('grp-ai', 'AI & Tự động hóa', [
+      ...group('sec-agents', 'AI Agent', [
+        ...(canReadAgentLogs ? [
+          { key: '/ai/agents', label: 'Cấu hình agent' },
+          { key: '/ai/knowledge', label: 'Kho kiến thức' },
+        ] : []),
+        ...(has('agent:approve') ? [{ key: '/ai/approvals', label: 'Hàng chờ duyệt' }] : []),
+        ...(canReadAgentLogs ? [{ key: '/ai/runs', label: 'Nhật ký và chi phí' }] : []),
+      ]),
+      ...group('sec-workflows', 'Workflow', has('workflow:read') ? [
+        { key: '/automation', label: 'Danh sách workflow' },
+        { key: '/automation/runs', label: 'Lịch sử chạy workflow' },
+      ] : []),
+    ], <RobotOutlined />),
+    ...group('grp-admin', 'Quản trị', [
+      ...group('sec-organization', 'Tổ chức', has('user:manage') ? [
+        { key: '/admin/users', label: 'Người dùng' },
+        { key: '/admin/roles', label: 'Vai trò & quyền' },
+        { key: '/admin/branches', label: 'Chi nhánh và nhóm' },
+      ] : []),
+      ...group('sec-settings', 'Cài đặt', [
+        ...(has('settings:manage') ? [
+          { key: '/admin/store', label: 'Thông tin cửa hàng' },
+          { key: '/admin/sales', label: 'Cài đặt bán hàng' },
+          { key: '/admin/custom-fields', label: 'Trường tùy biến' },
+          { key: '/admin/task-types', label: 'Loại việc' },
+        ] : []),
+        ...(has('integration:configure') ? [{ key: '/integrations', label: 'Tích hợp' }] : []),
+      ]),
+      ...group('sec-audit', 'Nhật ký', has('audit:read') ? [
+        { key: '/admin/audit-logs', label: 'Nhật ký thao tác' },
+        { key: '/admin/access-logs', label: 'Nhật ký truy cập dữ liệu' },
+      ] : []),
+    ], <SettingOutlined />),
   ]
 }
 
@@ -233,7 +283,7 @@ export default function App() {
   const { me, logout } = useAuth()
   const [crumbTail, setCrumbTail] = useState<string>()
   const [apOpen, setApOpen] = useState(false)
-  const [mobile, setMobile] = useState(false)
+  const [mobile, setMobile] = useState(() => window.matchMedia(NARROW_NAV).matches)
   const [navOpen, setNavOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   usePresenceHeartbeat(me?.kind === 'user' && can(me, 'conversation:read'))
@@ -258,11 +308,26 @@ export default function App() {
   // Nhóm menu đang mở trong panel liền sidebar (null = đóng)
   const [panel, setPanel] = useState<string | null>(null)
   useEffect(() => {
-    if (!panel) return
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(null) }
-    document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h)
-  }, [panel])
-  useEffect(() => { setPanel(null) }, [loc.pathname])
+    const media = window.matchMedia(NARROW_NAV)
+    const onChange = () => {
+      setMobile(media.matches)
+      setNavOpen(false)
+      setPanel(null)
+    }
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [])
+  useEffect(() => {
+    if (!panel && !navOpen) return
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (panel) setPanel(null)
+      else setNavOpen(false)
+    }
+    document.addEventListener('keydown', h)
+    return () => document.removeEventListener('keydown', h)
+  }, [panel, navOpen])
+  useEffect(() => { setPanel(null); setNavOpen(false) }, [loc.pathname])
   if (!me) return <Routes><Route path="/auth/callback" element={<Suspense fallback={null}><OidcCallback /></Suspense>} /><Route path="*" element={<Login />} /></Routes>
   // Trang in (phiếu đơn, báo giá) hiện riêng, không kèm menu
   if (/^\/(orders|quotes)\/[^/]+\/print$/.test(loc.pathname)) return (
@@ -280,18 +345,33 @@ export default function App() {
   const selKey = cur?.key || path
   // Cấp 1 hiện trên sidebar; nhóm có cấp con mở panel liền bên phải sidebar
   const topKey = cur?.path?.[0]?.key || cur?.key || path
-  const sideItems = (items as any[]).map((i) => i.children ? {
-    key: i.key, icon: i.icon, className: panel === i.key ? 'sb-grp sb-grp-open' : 'sb-grp',
-    label: <span className="sb-grp-lbl">{i.label}<RightOutlined className="sb-chev" /></span>,
-  } : i.key === '/inbox' ? { ...i, label: <InboxMenuLabel label={i.label} /> } : i)
-  const panelGroup: any = panel ? (items as any[]).find((i) => i.key === panel) : null
+  const sideItems: NonNullable<React.ComponentProps<typeof Menu>['items']> = items.flatMap((i, index) => [
+    ...(index > 0 && MENU_DIVIDERS.has(i.key) ? [{ type: 'divider' as const, key: `divider-${i.key}` }] : []),
+    {
+      key: i.key, icon: i.icon, title: i.label, 'aria-expanded': panel === i.key,
+      className: panel === i.key ? 'sb-grp sb-grp-open' : 'sb-grp',
+      label: <span className="sb-grp-lbl">
+        <span className="sb-grp-text">
+          {i.key === 'grp-inbox' && can(me, 'conversation:read') ? <InboxMenuLabel label={i.label} /> : i.label}
+        </span>
+        <RightOutlined className="sb-chev" />
+      </span>,
+    },
+  ])
+  const panelGroup = items.find((i) => i.key === panel)
+  const closeMenu = () => { setNavOpen(false); setPanel(null) }
   const go = (k: string) => { nav(k); setPanel(null); setNavOpen(false) }
+  const renderMenuLink = (item: MenuNode) => (
+    <button key={item.key} className={`sb-link sb-link-top ${item.key === selKey ? 'on' : ''}`}
+      aria-current={item.key === selKey ? 'page' : undefined} onClick={() => go(item.key)}>{item.icon}{item.label}</button>
+  )
   const initials = me.full_name.split(' ').filter((w) => /^\p{L}/u.test(w)).slice(-2).map((w) => w[0]).join('').toUpperCase()
-  const home = items[0]?.key ?? '/'
+  const home = flat[0]?.key ?? '/'
   return (
     <>
       <header className="topbar">
-        {mobile && <button className="icon-btn nav-toggle" aria-label="Mở menu" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}><MenuOutlined style={{ fontSize: 18 }} /></button>}
+        {mobile && <button className="icon-btn nav-toggle" aria-label={navOpen ? 'Đóng menu' : 'Mở menu'} aria-controls="primary-navigation"
+          aria-expanded={navOpen} onClick={() => { if (navOpen) closeMenu(); else setNavOpen(true) }}><MenuOutlined style={{ fontSize: 18 }} /></button>}
         <div className="brand" onClick={() => nav(home)}>
           <span className="logo-mark">CRM</span>
           <span className="brand-text"><b>Agentic CRM</b><span>{me.tenant?.name ?? 'Bán hàng & chăm sóc khách hàng'}</span></span>
@@ -329,20 +409,19 @@ export default function App() {
         {apOpen && <Suspense fallback={null}><AppearanceModal open={apOpen} onClose={() => setApOpen(false)} /></Suspense>}
         <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} entries={flat.map((f) => ({ key: f.key, label: f.label, group: f.group }))} />
       </header>
-      {mobile && navOpen && <div className="sb-backdrop" onClick={() => setNavOpen(false)} />}
-      <Sider className="sidebar" breakpoint="lg" collapsedWidth={0} width={248} theme="light" trigger={null}
-        collapsed={mobile && !navOpen} onBreakpoint={(b) => { setMobile(b); setNavOpen(false) }}>
+      {mobile && navOpen && <div className="sb-backdrop" onClick={closeMenu} />}
+      <Sider id="primary-navigation" className={`sidebar${navOpen ? ' sidebar-open' : ''}`} width="var(--sb)" theme="light" trigger={null}
+        inert={mobile && !!panelGroup}>
         <div className="sb-scroll">
-          <Menu mode="inline" selectedKeys={[topKey]} items={sideItems}
-            onClick={(e) => { const g = (items as any[]).find((i) => i.key === e.key && i.children); if (g) setPanel((p) => p === g.key ? null : g.key); else go(e.key) }} />
+          <Menu mode="inline" inlineIndent={16} selectedKeys={[topKey]} items={sideItems}
+            onClick={({ key }) => setPanel((current) => current === key ? null : key)} />
         </div>
         <div className="sb-foot" title={`Bản ${APP_VERSION}${RELEASE ? ` (${RELEASE.slice(0, 7)})` : ''}`}>
           <InfoCircleOutlined /> Agentic CRM · v{APP_VERSION}
           {ENV_BADGE && <span style={{ marginLeft: 6, padding: '0 6px', borderRadius: 4, fontSize: 11, fontWeight: 600, color: '#fff', background: ENV_BADGE.color }}>{ENV_BADGE.label}</span>}
         </div>
       </Sider>
-      {panelGroup && (!mobile || navOpen) && <>
-        {!mobile && <div className="sb-panel-mask" onClick={() => setPanel(null)} />}
+      {panelGroup && (!mobile || navOpen) && (
         <aside className="sb-panel" aria-label={panelGroup.label}>
           <div className="sb-panel-head">
             {mobile && <button className="icon-btn" aria-label="Quay lại" onClick={() => setPanel(null)}><LeftOutlined /></button>}
@@ -350,12 +429,17 @@ export default function App() {
             {!mobile && <button className="icon-btn" aria-label="Đóng" title="Đóng (Esc)" onClick={() => setPanel(null)}><CloseOutlined style={{ fontSize: 13 }} /></button>}
           </div>
           <div className="sb-panel-body">
-            {panelGroup.children.map((c: any) => <button key={c.key} className={`sb-link sb-link-top ${c.key === selKey ? 'on' : ''}`} onClick={() => go(c.key)}>{c.icon}{c.label}</button>)}
+            {panelGroup.children?.map((item) => item.children ? (
+              <div key={item.key} className="sb-sec">
+                <div className="sb-sec-t">{item.label}</div>
+                {item.children.map(renderMenuLink)}
+              </div>
+            ) : renderMenuLink(item))}
           </div>
         </aside>
-      </>}
+      )}
       <CrumbCtx.Provider value={setCrumbTail}>
-        <main className="main">
+        <main className={panelGroup ? 'main main-panel-open' : 'main'}>
           <SampleBanner />
           <NamePrompt />
           {cur && cur.key !== '/' && (
@@ -408,6 +492,7 @@ export default function App() {
               <Route path="/ai/runs" element={<RequirePerm any={['agent:read_logs']}><Runs /></RequirePerm>} />
               <Route path="/integrations" element={<RequirePerm any={['integration:configure']}><Integrations /></RequirePerm>} />
               <Route path="/automation" element={<RequirePerm any={['workflow:read']}><Workflows /></RequirePerm>} />
+              <Route path="/automation/workflows" element={<Navigate replace to={{ pathname: '/automation', search: loc.search, hash: loc.hash }} />} />
               <Route path="/automation/runs" element={<RequirePerm any={['workflow:read']}><WorkflowRuns /></RequirePerm>} />
               <Route path="/automation/runs/:id" element={<RequirePerm any={['workflow:read']}><WorkflowRunDetail /></RequirePerm>} />
               <Route path="/automation/:id" element={<RequirePerm any={['workflow:read']}><WorkflowBuilder /></RequirePerm>} />

@@ -111,3 +111,31 @@ test('báo giá: tạo, in, sửa bản đã gửi thành bản mới, khách đ
   await expect(order.locator('.order-total')).toHaveText('5.700.000 ₫');
   await expect(order).toContainText('Từ báo giá');
 });
+
+test('đơn hàng hiển thị lỗi tải và cho thử lại bảng cùng thống kê', async ({ page, request, consoleErrors: _ }) => {
+  test.setTimeout(50_000);
+  await loginPage(page, await tokenFor(request));
+  const list = /\/api\/v1\/orders(?:\?|$)/;
+  const counts = /\/api\/v1\/orders\/counts(?:\?|$)/;
+  await page.route(list, () => {});
+  await page.route(counts, () => {});
+  await page.goto('/orders');
+
+  await expect(page.getByRole('button', { name: 'Tạo đơn' })).toBeVisible();
+  await expect(page.getByPlaceholder('Từ ngày')).toBeVisible();
+  await expect(page.getByPlaceholder('Đến ngày')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Khách hàng' })).toHaveCSS('white-space', 'nowrap');
+  await expect(page.getByRole('button', { name: 'Tải lại thống kê' })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole('button', { name: 'Tải lại danh sách' })).toBeVisible();
+  await expect(page.locator('main .ant-spin-spinning')).toHaveCount(0);
+
+  await page.unroute(list);
+  await page.unroute(counts);
+  const listResult = page.waitForResponse((r) => list.test(r.url()) && r.ok());
+  const countsResult = page.waitForResponse((r) => counts.test(r.url()) && r.ok());
+  await page.getByRole('button', { name: 'Tải lại danh sách' }).click();
+  await page.getByRole('button', { name: 'Tải lại thống kê' }).click();
+  await Promise.all([listResult, countsResult]);
+  await expect(page.getByRole('button', { name: /^Nháp: \d/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tải lại danh sách' })).toHaveCount(0);
+});

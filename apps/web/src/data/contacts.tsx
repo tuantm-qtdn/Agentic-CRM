@@ -42,7 +42,7 @@ export function CompanySelect(props: Omit<SelectProps<string>, 'options' | 'onSe
 export function ContactExtraFields() {
   return <>
     <Row gutter={12}>
-      <Col span={12}><Form.Item name="birthday" label="Ngày sinh"><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(dayjs())} /></Form.Item></Col>
+      <Col span={12}><Form.Item name="birthday" label="Ngày sinh"><DatePicker format="DD/MM/YYYY" placeholder="Chọn ngày" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(dayjs())} /></Form.Item></Col>
       <Col span={12}><Form.Item name="gender" label="Giới tính"><Select allowClear options={GENDER_OPTIONS} /></Form.Item></Col>
     </Row>
     <Form.Item name="address" label="Địa chỉ"><Input.TextArea rows={2} maxLength={300} /></Form.Item>

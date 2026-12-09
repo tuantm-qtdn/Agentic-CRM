@@ -109,7 +109,7 @@ function ShopsTab({ shops, reload }: { shops: Shop[]; reload: () => void }) {
           <Button icon={<BrandLogo id="tiktok" />} loading={busy === 'tiktok_shop'} onClick={() => connectMock('tiktok_shop')}>Bật shop TikTok giả lập</Button>
         </Space>
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-          Kết nối thật cần nhập app đối tác (Partner ID/Key của Shopee, App Key/Secret của TikTok Shop) ở trang <Link to="/integrations">Tích hợp</Link>. Shop giả lập dùng để thử luồng đơn sàn.
+          Đăng nhập và xác nhận cửa hàng trên sàn. Các shop được cấp quyền sẽ xuất hiện ở đây.
         </Typography.Paragraph>
       </Card>}
       {shops.length ? shops.map((s) => <ShopCard key={s.id} s={s} onChanged={reload} />) : <Empty description="Chưa kết nối shop sàn nào" />}

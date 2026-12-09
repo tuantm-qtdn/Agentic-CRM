@@ -33,13 +33,13 @@ export default function Leads() {
   useRealtime((e) => { if (e.type.startsWith('sales.lead.')) refresh() })
 
   const columns: ListColumn<any>[] = [
-    { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', sortable: true, render: (v, r: any) => <>
+    { key: 'full_name', title: 'Khách hàng', dataIndex: 'full_name', width: 220, sortable: true, render: (v, r: any) => <>
       <Link to={`/contacts/${r.contact_id}`}>{v}</Link>
       {r.inquiry_count > 1 && <Tooltip title={`Khách hỏi ${r.inquiry_count} lần, gần nhất ${dt(r.last_inquiry_at)}`}><Tag color="purple" style={{ marginLeft: 6 }}>Hỏi {r.inquiry_count} lần</Tag></Tooltip>}
       {r.phone && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.phone}</div>}
     </> },
     { key: 'score', title: 'Nhiệt độ', dataIndex: 'score', width: 120, sortable: true, render: (v, r: any) => <TemperatureTag temperature={r.temperature} score={v} reason={r.score_reason} /> },
-    { key: 'need', title: 'Nhu cầu', dataIndex: 'need', ellipsis: true, render: (v) => v || '—' },
+    { key: 'need', title: 'Nhu cầu', dataIndex: 'need', width: 200, ellipsis: true, render: (v) => <div className="lead-need" title={v || undefined}>{v || '—'}</div> },
     { key: 'estimated_value_vnd', title: 'Giá trị dự kiến', dataIndex: 'estimated_value_vnd', width: 140, align: 'right', render: (v) => v == null ? '—' : vnd(v) },
     { key: 'source', title: 'Nguồn', dataIndex: 'source', width: 120, render: sourceLabel },
     { key: 'owner_name', title: 'Phụ trách', dataIndex: 'owner_name', width: 150, render: (v) => v || <Tag color="warning">Chưa giao</Tag> },
@@ -59,7 +59,7 @@ export default function Leads() {
   const p = list.params
   return (
     <>
-      <ListPage title="Lead" sub="Khách tiềm năng từ mọi kênh: chấm điểm nêu lý do, tự giao người phụ trách, nhắc khi quá hạn liên hệ" gridKey="leads" list={list} columns={[...columns, ...cfx.columns]}
+      <ListPage title="Lead" sub="Khách tiềm năng từ mọi kênh: chấm điểm nêu lý do, tự giao người phụ trách, nhắc khi quá hạn liên hệ" gridKey="leads" horizontalScroll list={list} columns={[...columns, ...cfx.columns]}
         searchPlaceholder="Tên hoặc SĐT khách" onRowClick={(r) => setOpen(r.id)}
         above={<Space wrap style={{ marginBottom: 12 }} className="lead-counts">
         {chip('Đang mở', counts.data?.open, { status: 'open' }, p.status === 'open' && !p.owner && !p.overdue)}

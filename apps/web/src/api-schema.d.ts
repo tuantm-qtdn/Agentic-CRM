@@ -1399,6 +1399,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/channels/connect/whatsapp/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hoàn tất cấp quyền WhatsApp Business
+         * @description Quyền cần có: `integration:configure`
+         */
+        post: operations["channels_completeWhatsApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channels/oauth/{adapter}/callback": {
         parameters: {
             query?: never;
@@ -3639,7 +3659,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * URL uỷ quyền shop Shopee/TikTok Shop (cần nhập app đối tác ở trang Tích hợp trước)
+         * URL cấp quyền kết nối Shopee hoặc TikTok Shop
          * @description Quyền cần có: `integration:configure`
          */
         get: operations["marketplaces_connect"];
@@ -10616,6 +10636,7 @@ export interface operations {
         parameters: {
             query?: {
                 branchId?: string;
+                app?: "platform" | "private";
             };
             header?: never;
             path: {
@@ -10663,6 +10684,41 @@ export interface operations {
         responses: {
             /** @description Thành công */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    channels_completeWhatsApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    phoneId: string;
+                    wabaId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -57,9 +57,10 @@ export function channelSettings(raw: unknown): ChannelSettings {
 export function sendWindow(p: { channel: string; lastInboundAt: Date | string | null; settings?: ChannelSettings; byHuman: boolean; now?: Date }) {
   const def = DEFAULT_SEND_WINDOW[p.channel] ?? { hours: null, humanHours: null };
   // Webchat không giới hạn; kênh khác chỉnh được số giờ nhưng không bỏ được hạn của nền tảng
-  const hours = def.hours === null ? null : (p.settings?.sendWindowHours ?? def.hours);
+  const meta = p.channel === 'messenger' || p.channel === 'instagram' || p.channel === 'whatsapp';
+  const hours = def.hours === null ? null : Math.min(p.settings?.sendWindowHours ?? def.hours, meta ? def.hours : Infinity);
   // Thẻ HUMAN_AGENT chỉ có ở kênh của Meta hỗ trợ (Messenger, Instagram); WhatsApp ngoài 24 giờ phải dùng mẫu tin
-  const humanHours = def.humanHours === null ? null : (p.settings?.humanWindowHours ?? def.humanHours);
+  const humanHours = def.humanHours === null ? null : Math.min(p.settings?.humanWindowHours ?? def.humanHours, def.humanHours);
   if (hours === null) return { open: true, until: null as Date | null, humanAgent: false };
   if (!p.lastInboundAt) return { open: false, until: null as Date | null, humanAgent: false };
   const now = (p.now ?? new Date()).getTime();
@@ -97,12 +98,13 @@ export async function saveConnectedAccount(tx: Tx, tenantId: string, a: {
   /** Mã hóa token theo mã tài khoản (AAD riêng từng tài khoản) */
   seal: (accountId: string) => string;
   initialSettings?: Partial<ChannelSettings>;
+  managedAppId?: string;
 }, actor: Actor) {
   await assertBranch(tx, a.branchId);
   const existing = await tx.selectFrom('channel_accounts').select(['id', 'branch_id']).where('channel', '=', a.channel).where('external_id', '=', a.externalId).executeTakeFirst();
   const id = existing?.id ?? newId();
   const values = {
-    adapter: a.adapter, name: a.name, avatar_url: a.avatarUrl ?? null, secret_enc: a.seal(id), token_expires_at: a.tokenExpiresAt ?? null,
+    managed_app_id: a.managedAppId ?? null, adapter: a.adapter, name: a.name, avatar_url: a.avatarUrl ?? null, secret_enc: a.seal(id), token_expires_at: a.tokenExpiresAt ?? null,
     status: 'connected', last_error: null, updated_at: new Date(),
   };
   const row = existing

@@ -69,6 +69,20 @@ pnpm compose:up    # web :3001, api :4000, ingest :4001, realtime :4002, Keycloa
 | Demo | Supabase | in-memory (một tiến trình) | Render (`render.yaml`) |
 | Production | Citus (HA, Patroni) | Kafka (Strimzi, 3 broker) | Kubernetes (`deploy/helm`) |
 
+## Kích hoạt kết nối do CRM vận hành
+
+Khai báo thông tin ứng dụng đã được duyệt trong secret của môi trường triển khai. Dùng cùng bộ giá trị trên API, ingest và worker. Các cửa hàng thao tác trong CRM bằng nút **Kết nối** và xác nhận quyền trên nền tảng.
+
+| Nền tảng | Khai báo một lần |
+| --- | --- |
+| Zalo OA | Dùng ứng dụng VNPT theo [hướng dẫn Zalo OA](docs/ZALO_OA_APP_VNPT.md). |
+| Messenger và Instagram | Đặt `META_PLATFORM_APP_ID`, `META_PLATFORM_APP_SECRET` và `META_PLATFORM_WEBHOOK_VERIFY_TOKEN`. Đăng ký hai Redirect URI `/api/v1/channels/oauth/facebook/callback` và `/api/v1/channels/oauth/instagram/callback` trên API công khai. Đăng ký webhook `/webhooks/meta` cho Page và Instagram với quyền nhắn tin tương ứng. |
+| WhatsApp Business | Dùng cùng ứng dụng Meta. Khai báo `META_PLATFORM_WHATSAPP_CONFIG_ID` của Embedded Signup v4, bật Facebook Login for Business và cho phép domain web CRM. Đăng ký trường `messages` của WhatsApp Business Account tại webhook chung. |
+| Shopee | Đặt `SHOPEE_PLATFORM_PARTNER_ID` và `SHOPEE_PLATFORM_PARTNER_KEY`. Đăng ký Redirect URI `/api/v1/marketplaces/oauth/shopee/callback`. |
+| TikTok Shop | Đặt `TIKTOK_SHOP_PLATFORM_APP_KEY`, `TIKTOK_SHOP_PLATFORM_APP_SECRET` và `TIKTOK_SHOP_PLATFORM_SERVICE_ID`. Đăng ký Redirect URI `/api/v1/marketplaces/oauth/tiktok-shop/callback`. |
+
+Đặt `PUBLIC_BASE_URL` là origin của API công khai và `WEB_BASE_URL` là origin của web CRM. Bật lưu token bằng `INTEGRATION_SECRET_KEY`. Hai sàn dùng tác vụ kéo đơn định kỳ hiện có. Sau khi cấp quyền, có thể bấm **Đồng bộ** để tải ngay đơn gần đây và sản phẩm.
+
 ## Test
 
 ```bash

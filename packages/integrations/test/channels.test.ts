@@ -83,7 +83,7 @@ describe('Facebook Messenger', () => {
   });
 
   it('đã xem theo mốc watermark', () => {
-    const seen = fb.parseSeen({ headers: {}, body: { entry: [{ id: 'page1', messaging: [{ sender: { id: 'psid' }, recipient: { id: 'page1' }, read: { watermark: 1733400000000 } }] }] } });
+    const seen = fb.parseSeen({ headers: {}, body: { object: 'page', entry: [{ id: 'page1', messaging: [{ sender: { id: 'psid' }, recipient: { id: 'page1' }, read: { watermark: 1733400000000 } }] }] } });
     expect(seen[0]).toMatchObject({ externalUserId: 'psid', externalMessageIds: [] });
   });
 

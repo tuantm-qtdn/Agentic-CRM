@@ -222,10 +222,10 @@ export default function Inbox() {
       <PageTitle title="Hộp thư hợp nhất" sub="Zalo OA, Facebook, Instagram, WhatsApp, Telegram, web chat trong một màn hình"
         extra={<Space wrap>
           {reply && <PresenceToggle />}
-          {reply && !narrow && <Space.Compact style={{ width: 420 }}>
-            <Input value={sim} onChange={(e) => setSim(e.target.value)} prefix={<ExperimentOutlined style={{ color: 'var(--muted)' }} />} aria-label="Tin giả lập" />
-            <Button onClick={async () => { const r = await act(api.post('/dev/simulate-inbound', { text: sim, displayName: 'Khách demo' })); if (r?.conversationId) setSel(r.conversationId) }}>Giả lập khách nhắn</Button>
-          </Space.Compact>}
+          {reply && !narrow && <div className="inbox-simulate">
+            <Input.TextArea value={sim} autoSize={{ minRows: 1, maxRows: 4 }} onChange={(e) => setSim(e.target.value)} aria-label="Tin giả lập" />
+            <Button onClick={async () => { const r = await act(api.post('/dev/simulate-inbound', { text: sim, displayName: 'Khách demo' })); if (r?.conversationId) setSel(r.conversationId) }} icon={<ExperimentOutlined />}>Giả lập khách nhắn</Button>
+          </div>}
           {can(me, 'report:read') && <Link to="/inbox/report"><Button icon={<BarChartOutlined />}>Báo cáo</Button></Link>}
           <Link to="/inbox/settings"><Button icon={<SettingOutlined />}>Cài đặt</Button></Link>
         </Space>} />

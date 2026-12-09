@@ -20,7 +20,7 @@ export async function handleSendRequested(d: Pick<WorkerDeps, 'db' | 'integratio
   const data = MessageSendRequestedSchema.parse(ev.data);
   await withTenant(d.db, ev.tenantId, (tx) => processOnce(tx, GROUP, ev, async () => {
     const conv = await tx.selectFrom('conversations').selectAll().where('id', '=', data.conversationId).executeTakeFirstOrThrow();
-    const msg = await tx.selectFrom('messages').select(['status', 'attachments', 'attempts']).where('id', '=', data.messageId).executeTakeFirst();
+    const msg = await tx.selectFrom('messages').select(['status', 'attachments', 'attempts', 'sender_type']).where('id', '=', data.messageId).executeTakeFirst();
     if (!msg || msg.status !== 'queued') return; // đã gửi, đã hủy hoặc đã có lần gửi khác xử lý
     const fail = async (reason: string) => {
       await tx.updateTable('messages').set({ status: 'failed', error: reason.slice(0, 500), attempts: msg.attempts + 1 }).where('id', '=', data.messageId).execute();
@@ -31,7 +31,7 @@ export async function handleSendRequested(d: Pick<WorkerDeps, 'db' | 'integratio
     if (await isSampleContact(tx, ev.tenantId, conv.contact_id)) return fail('Khách mẫu: tin không gửi ra ngoài (dữ liệu mẫu)');
     // Trả lời trong hội thoại do khách chủ động nhắn là tin chăm sóc (I04); khách đã từ chối thì không gửi.
     if (!(await canContact(tx, conv.contact_id, data.channel, 'transactional'))) return fail('Khách đã từ chối nhận tin qua kênh này');
-    const w = await conversationWindow(tx, conv, data.requestedBy === 'user');
+    const w = await conversationWindow(tx, conv, msg.sender_type === 'user');
     if (!w.open) return fail('Đã quá thời hạn được nhắn cho khách trên kênh này');
     if (!data.to) return fail('Không có mã người nhận của khách trên kênh này');
 
@@ -49,7 +49,7 @@ export async function handleSendRequested(d: Pick<WorkerDeps, 'db' | 'integratio
     }
     let sent;
     try {
-      sent = await adapter.send(ctx, { to: data.to, text: data.text, attachments: (msg.attachments ?? []) as unknown as MessageAttachment[], humanAgent: data.humanAgent ?? w.humanAgent });
+      sent = await adapter.send(ctx, { to: data.to, text: data.text, attachments: (msg.attachments ?? []) as unknown as MessageAttachment[], humanAgent: w.humanAgent });
     } catch (e) {
       const reason = (e as Error).message;
       // Lỗi token (hết hạn, bị thu hồi): đánh dấu kênh để chủ cửa hàng kết nối lại

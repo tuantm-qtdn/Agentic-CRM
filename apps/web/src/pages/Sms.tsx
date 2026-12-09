@@ -47,7 +47,7 @@ function SmsLog({ switcher }: { switcher: React.ReactNode }) {
     <ListPage<Sms> title="SMS" sub={s ? `Nhà cung cấp: ${s.adapterName}${s.brandname ? ` · brandname ${s.brandname}` : ''}` : undefined} gridKey="sms" list={list} columns={columns}
       searchPlaceholder="Tìm theo SĐT, tên khách, nội dung"
       actions={<>
-        {can(me, 'integration:configure') && <Link to="/integrations"><Button icon={<SettingOutlined />}>Nối nhà cung cấp SMS</Button></Link>}
+        {can(me, 'integration:configure') && <Link to="/integrations?view=advanced"><Button icon={<SettingOutlined />}>Nối nhà cung cấp SMS</Button></Link>}
       </>}
       filters={<>
         {switcher}

@@ -1,6 +1,6 @@
 import { contactScope, type DataAccess } from './scope';
 import { conversationKey, createEvent, Topics, type Actor, type ChannelKind } from '@crm/contracts';
-import { newId, type Tx } from '@crm/db';
+import { newId, sql, type Tx } from '@crm/db';
 import { enqueue } from '@crm/kafka';
 import { addIdentity, addTimeline, findOrCreateByIdentity } from './contacts';
 import { normalizeVnPhone } from './phone';
@@ -83,6 +83,10 @@ export async function recordInbound(tx: Tx, tenantId: string, p: {
   // Khách mới từ kênh của chi nhánh nào thì thuộc chi nhánh đó (phạm vi dữ liệu M1)
   if (created && account?.branch_id) await tx.updateTable('contacts').set({ branch_id: account.branch_id }).where('id', '=', contactId).execute();
   const now = new Date();
+  // Meta có thể gửi lại webhook trễ hoặc gửi các sự kiện sai thứ tự.
+  const usesProviderTime = !!account && ['messenger', 'instagram', 'whatsapp'].includes(p.channel);
+  const providerTime = usesProviderTime && p.at ? Date.parse(p.at) : NaN;
+  const inboundAt = Number.isFinite(providerTime) ? new Date(Math.min(providerTime, now.getTime())) : now;
   let q = tx.selectFrom('conversations').selectAll().where('contact_id', '=', contactId).where('channel', '=', p.channel).where('status', '!=', 'closed');
   q = account ? q.where('channel_account_id', '=', account.id) : q.where('channel_account_id', 'is', null);
   let conv = await q.orderBy('created_at', 'desc').executeTakeFirst();
@@ -100,10 +104,12 @@ export async function recordInbound(tx: Tx, tenantId: string, p: {
     isNew = true;
     conv = await tx.insertInto('conversations').values({
       tenant_id: tenantId, id: newId(), contact_id: contactId, channel: p.channel, channel_account_id: account?.id ?? null, branch_id: account?.branch_id ?? null,
-      assignee_id: null, last_human_reply_at: null, last_message_at: now, last_inbound_at: now,
+      assignee_id: null, last_human_reply_at: null, last_message_at: now, last_inbound_at: inboundAt,
     }).returningAll().executeTakeFirstOrThrow();
   } else {
-    await tx.updateTable('conversations').set({ last_message_at: now, last_inbound_at: now }).where('id', '=', conv.id).execute();
+    await tx.updateTable('conversations').set({
+      last_message_at: now, last_inbound_at: sql<Date>`greatest(last_inbound_at, ${inboundAt})`,
+    }).where('id', '=', conv.id).execute();
   }
   const messageId = newId();
   const kind = p.kind ?? p.attachments?.[0]?.type ?? 'text';
@@ -118,7 +124,8 @@ export async function recordInbound(tx: Tx, tenantId: string, p: {
   if (needsHuman) await startResponseClock(tx, conv, now);
   // Ngoài giờ làm việc mà không có AI trả lời: báo khách giờ mở cửa (mỗi hội thoại tối đa một lần trong N giờ)
   const ooh = await outOfHoursReply(tx, conv, needsHuman, now);
-  if (ooh && (await conversationWindow(tx, { ...conv, last_inbound_at: now }, false)).open) {
+  const lastInboundAt = conv.last_inbound_at && conv.last_inbound_at > inboundAt ? conv.last_inbound_at : inboundAt;
+  if (ooh && (await conversationWindow(tx, { ...conv, last_inbound_at: lastInboundAt }, false)).open) {
     await requestReply(tx, tenantId, conv.id, ooh, { type: 'system', id: 'out-of-hours' });
   }
   await enqueue(tx, Topics.MessageReceived, createEvent({

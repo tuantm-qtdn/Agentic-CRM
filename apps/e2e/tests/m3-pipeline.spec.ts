@@ -1,4 +1,5 @@
 import { apiAs, expect, loginPage, test, tokenFor, uniq } from './fixtures';
+import { API_URL } from '../playwright.config';
 
 async function setup(request: Parameters<typeof tokenFor>[0]) {
   const token = await tokenFor(request);
@@ -102,4 +103,36 @@ test('cài đặt: thêm pipeline có giai đoạn và xác suất, rồi xóa',
   await card.getByRole('button', { name: 'Xóa' }).click();
   await page.locator('.ant-popconfirm').getByRole('button', { name: 'Xóa' }).click();
   await expect(card).toHaveCount(0);
+});
+
+test('pipeline tắt hiển thị hướng dẫn và mở được cài đặt bán hàng', async ({ page, request, consoleErrors: _ }) => {
+  const token = await tokenFor(request);
+  const api = apiAs(request, token);
+  const settings = await api.get('/sales/settings');
+  try {
+    await api.patch('/sales/settings', { features: { deals: false } });
+    expect(await api.get('/pipelines')).toEqual([]);
+    const [pipeline] = await api.get('/pipelines', { all: 'true' });
+    expect(pipeline).toBeTruthy();
+    const { id: contactId } = await api.post('/contacts', { fullName: `Khách pipeline tắt ${uniq()}` });
+    const headers = { Authorization: `Bearer ${token}` };
+    const board = await request.get(`${API_URL}/api/v1/pipelines/${pipeline.id}/board`, { headers });
+    const create = await request.post(`${API_URL}/api/v1/deals`, {
+      headers, data: { title: 'Cơ hội khi pipeline tắt', contactId, pipelineId: pipeline.id },
+    });
+    for (const result of [board, create]) {
+      expect(result.ok()).toBe(false);
+      expect(await result.text()).toContain('Cửa hàng đang tắt Bước cơ hội');
+    }
+    await loginPage(page, token);
+    await page.goto('/sales/pipeline');
+
+    await expect(page.getByText('Cửa hàng đang tắt Bước cơ hội (pipeline).')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Thêm cơ hội' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Mở Cài đặt bán hàng' }).click();
+    await expect(page).toHaveURL(/\/admin\/sales$/);
+    await expect(page.getByRole('switch', { name: 'Bước cơ hội (pipeline)' })).not.toBeChecked();
+  } finally {
+    await api.patch('/sales/settings', { features: { deals: settings.features.deals } });
+  }
 });

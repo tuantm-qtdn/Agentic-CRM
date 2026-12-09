@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Form, Input, InputNumber, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Form, Input, InputNumber, Popconfirm, Select, Skeleton, Space, Switch, Table, Tabs, Tag, Typography } from 'antd'
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { api, API_URL, call } from '../../api'
 import { useAuth } from '../../auth'
@@ -43,7 +43,7 @@ export default function SalesSettings() {
 }
 
 function GeneralTab() {
-  const { data, reload } = useLoad<Settings>('/sales/settings')
+  const { data, error, reload } = useLoad<Settings>('/sales/settings', undefined, 15_000)
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
   useEffect(() => {
@@ -68,10 +68,16 @@ function GeneralTab() {
   const n = (name: string[], label: string, props: Record<string, unknown> = {}) => (
     <Form.Item name={name} label={label} style={{ width: 200 }} rules={[{ required: true, message: 'Nhập số' }]}><InputNumber min={0} style={{ width: '100%' }} {...props} /></Form.Item>
   )
+  if (!data) {
+    return error
+      ? <Alert type="error" showIcon title={error} action={<Button size="small" onClick={() => { void reload() }}>Thử lại</Button>} />
+      : <Skeleton active />
+  }
+
   return (
     <Form form={form} layout="vertical" style={{ maxWidth: 820 }}>
       <Card size="small" title="Tính năng" style={{ marginBottom: 16 }}>
-        {sw(['features', 'deals'], 'Bước cơ hội (pipeline)', 'Lead đủ điều kiện được chuyển thành cơ hội và theo dõi trên Kanban. Tắt nếu cửa hàng chỉ chốt đơn nhanh.')}
+        {sw(['features', 'deals'], 'Bước cơ hội (pipeline)', 'Lead đủ điều kiện được chuyển thành cơ hội và theo dõi trên Kanban. Tắt nếu cửa hàng chỉ chốt đơn nhanh. Thay đổi có hiệu lực sau khi bấm Lưu cài đặt.')}
         {sw(['features', 'quickOrder'], 'Tạo đơn ngay từ lead', 'Phù hợp bán lẻ: khách hỏi xong chốt luôn, không qua bước cơ hội.')}
         {sw(['features', 'webForms'], 'Nhận lead từ form web', 'Nhúng form trên website hoặc landing page của cửa hàng.')}
         <Form.Item name={['deals', 'maxDiscountPct']} label="Chiết khấu tối đa nhân viên được cho (%), trên cơ hội, đơn hàng, báo giá" style={{ width: 420, marginTop: 8, marginBottom: 0 }}

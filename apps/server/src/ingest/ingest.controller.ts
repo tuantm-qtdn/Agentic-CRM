@@ -1,8 +1,8 @@
-import { BadRequestException, Controller, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, Get, Header, HttpCode, Inject, Logger, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { createEvent, Topics } from '@crm/contracts';
 import { withSystem, withTenant, type Db, type Tx } from '@crm/db';
 import { logWebhook, type WebhookResult, applyEmailEvent, applySmsStatus, handleInboundSms, markOrderPaid, markSeen, receiveBankTransaction, receiveMarketplaceOrder, recordCallEvent, recordInbound, shopByExternal, type MessageAttachment } from '@crm/domain';
-import { ZALO_PLATFORM_ADAPTER, zaloConversationRecipient, zaloPlatformContext } from '@crm/integrations';
+import { META_ADAPTERS, ZALO_PLATFORM_ADAPTER, isMetaAdapter, metaAdapterForWebhook, metaPlatformContext, safeEqual, zaloConversationRecipient, zaloPlatformContext } from '@crm/integrations';
 import type { AdapterContext, AnyProvider, CommerceProvider, EmailProvider, IntegrationKind, IntegrationRegistry, MessagingProvider, PaymentProvider, RawWebhookInput, SmsProvider, VoiceProvider } from '@crm/integrations';
 import { enqueue } from '@crm/kafka';
 import { CONFIG, DB, Public, type AppConfig } from '@crm/nest-common';
@@ -24,6 +24,8 @@ const CHALLENGE = /^[A-Za-z0-9._-]{1,128}$/;
  */
 @Controller('webhooks')
 export class IngestController {
+  private readonly logger = new Logger(IngestController.name);
+
   constructor(@Inject(DB) private readonly db: Db, @Inject(INTEGRATIONS) private readonly reg: IntegrationRegistry, @Inject(CONFIG) private readonly cfg: AppConfig) {}
 
   @Public() @Get('zalo-oa')
@@ -31,9 +33,10 @@ export class IngestController {
 
   @Public() @Post('zalo-oa') @HttpCode(200)
   async receiveZaloPlatform(@Req() req: Pick<Request, 'body' | 'headers'> & { rawBody?: Buffer }) {
+    const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
+    if (isZaloRegistrationProbe(raw)) return { received: 0 };
     const ctx = zaloPlatformContext('');
     if (!ctx) throw new NotFoundException();
-    const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
     const a = this.reg.get<MessagingProvider>('messaging', ZALO_PLATFORM_ADAPTER);
     const body = raw.body as { app_id?: unknown } | null;
     if (body?.app_id !== ctx.settings.appId || !a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook Zalo');
@@ -57,21 +60,78 @@ export class IngestController {
     });
   }
 
-  /** Xác minh đăng ký webhook kiểu Facebook (hub.challenge). */
+  @Public() @Get('meta') @Header('Content-Type', 'text/plain; charset=utf-8') @Header('X-Content-Type-Options', 'nosniff')
+  verifyMetaPlatform(@Query('hub.mode') mode?: string, @Query('hub.verify_token') token?: string, @Query('hub.challenge') challenge?: string) {
+    const ctx = metaPlatformContext('');
+    if (!ctx || mode !== 'subscribe' || typeof token !== 'string' || !safeEqual(token, ctx.secrets.verifyToken) ||
+        typeof challenge !== 'string' || !CHALLENGE.test(challenge)) throw new ForbiddenException('Mã xác minh Meta không hợp lệ');
+    return challenge;
+  }
+
+  @Public() @Post('meta') @HttpCode(200)
+  async receiveMetaPlatform(@Req() req: Pick<Request, 'body' | 'headers'> & { rawBody?: Buffer }) {
+    const ctx = metaPlatformContext('');
+    const id = metaAdapterForWebhook(req.body);
+    if (!ctx || !id) throw new NotFoundException();
+    const adapter = this.reg.get<MessagingProvider>('messaging', id);
+    const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
+    if (!adapter.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook Meta');
+    const ids = metaEventIds(adapter, ctx, raw);
+    if (!ids.length) return { received: 0 };
+    const appId = String(ctx.settings.appId);
+    const routes = await withSystem(this.db, (tx) => tx.selectFrom('meta_platform_routes').select('owner_tenant_id')
+      .where('app_id', '=', appId).where('adapter', '=', id).where('external_id', 'in', ids).distinct().execute());
+    let received = 0;
+    for (const { owner_tenant_id: tenantId } of routes) {
+      const result = await withTenant(this.db, tenantId, async (tx) => {
+        const result = await this.messaging(tx, tenantId, adapter, { ...ctx, tenantId }, raw, undefined, appId);
+        await logWebhook(tx, tenantId, { kind: 'messaging', adapter: id, result: resultOf(result) });
+        return result;
+      });
+      received += result.received;
+    }
+    return { received };
+  }
+
+  /** Một URL cho cả ba Webhook object khi dùng cùng ứng dụng Meta. */
   @Public() @Get(':kind/:adapter/:tenantId') @Header('Content-Type', 'text/plain; charset=utf-8') @Header('X-Content-Type-Options', 'nosniff')
-  verify(@Query('hub.challenge') challenge?: string) {
-    if (challenge === undefined) return 'ok';
-    if (!CHALLENGE.test(challenge)) throw new BadRequestException('hub.challenge không hợp lệ');
+  async verify(@Param('kind') kind: string, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string,
+    @Query('hub.mode') mode?: string, @Query('hub.verify_token') token?: string, @Query('hub.challenge') challenge?: string) {
+    if (adapterId !== 'meta' && !isMetaAdapter(adapterId)) {
+      if (challenge === undefined) return 'ok';
+      if (typeof challenge !== 'string' || !CHALLENGE.test(challenge)) throw new BadRequestException('hub.challenge không hợp lệ');
+      return challenge;
+    }
+    if (kind !== 'messaging' || !UUID.test(tenantId)) throw new NotFoundException();
+    if (mode !== 'subscribe' || typeof token !== 'string' || typeof challenge !== 'string' || !CHALLENGE.test(challenge)) {
+      throw new BadRequestException('Yêu cầu xác minh webhook Meta không hợp lệ');
+    }
+    const ids = isMetaAdapter(adapterId) ? [adapterId] : [...META_ADAPTERS];
+    const valid = await withTenant(this.db, tenantId, async (tx) => {
+      const rows = await tx.selectFrom('integration_configs').selectAll().where('kind', '=', 'messaging')
+        .where('adapter', 'in', ids).where('enabled', '=', true).execute();
+      return rows.some((row) => safeEqual(token, integrationContext(tenantId, row).secrets.verifyToken));
+    });
+    if (!valid) throw new ForbiddenException('Webhook Verify Token của Meta không hợp lệ');
     return challenge;
   }
 
   @Public() @Post(':kind/:adapter/:tenantId') @HttpCode(200)
   async receive(@Param('kind') kind: IntegrationKind, @Param('adapter') adapterId: string, @Param('tenantId') tenantId: string, @Req() req: Request & { rawBody?: Buffer }) {
     if (adapterId === ZALO_PLATFORM_ADAPTER || !KINDS.includes(kind) || !UUID.test(tenantId)) throw new NotFoundException();
+    if (kind === 'messaging' && adapterId === 'meta') {
+      const provider = metaAdapterForWebhook(req.body);
+      if (!provider) throw new BadRequestException('Webhook object của Meta không hỗ trợ');
+      adapterId = provider;
+    }
+    if (kind === 'messaging' && isMetaAdapter(adapterId) && metaAdapterForWebhook(req.body) !== adapterId) {
+      throw new BadRequestException('Webhook object không khớp với kênh Meta');
+    }
     if (mockWebhookPolicy(this.cfg.APP_ENV, adapterId, true) === 'not_found') throw new NotFoundException('Adapter không tồn tại');
     let adapter: AnyProvider;
     try { adapter = this.reg.get(kind, adapterId); } catch { throw new NotFoundException('Adapter không tồn tại'); }
     const raw: RawWebhookInput = { headers: lower(req.headers), body: req.body, rawBody: req.rawBody?.toString('utf8') };
+    if (kind === 'messaging' && adapter.id === 'zalo-oa' && isZaloRegistrationProbe(raw)) return { received: 0 };
 
     // M12c: mọi webhook đều ghi nhật ký (kể cả sai chữ ký, lỗi), ghi riêng để lỗi xử lý không cuốn mất dòng nhật ký
     const log = async (result: WebhookResult, e: { event?: string; error?: string; ref?: string }) => {
@@ -82,6 +142,18 @@ export class IngestController {
       await log(resultOf(r), { event: eventOf(kind, r), ref: refOf(r) });
       return r;
     } catch (e) {
+      if (this.cfg.APP_ENV === 'demo' && kind === 'messaging' && adapter.id === 'zalo-oa' && e instanceof ForbiddenException) {
+        const body = raw.body as { event_name?: unknown; app_id?: unknown; timestamp?: unknown } | null;
+        this.logger.warn({
+          event: 'zalo_webhook_rejected_shape',
+          reason: e.message === 'Sai chữ ký webhook' ? 'signature' : 'integration',
+          signatureHeader: raw.headers['x-zevent-signature'] !== undefined,
+          eventName: typeof body?.event_name === 'string',
+          appId: typeof body?.app_id === 'string',
+          timestamp: typeof body?.timestamp,
+          conversationRecipient: zaloConversationRecipient(raw) !== null,
+        });
+      }
       const msg = e instanceof Error ? e.message : String(e);
       await log(e instanceof ForbiddenException && /chữ ký|xác thực/i.test(msg) ? 'bad_signature' : 'error', { event: kind, error: msg });
       throw e;
@@ -104,7 +176,7 @@ export class IngestController {
     });
   }
 
-  private async messaging(tx: Tx, tenantId: string, a: MessagingProvider, ctx: AdapterContext, raw: RawWebhookInput, channelAccountId?: string) {
+  private async messaging(tx: Tx, tenantId: string, a: MessagingProvider, ctx: AdapterContext, raw: RawWebhookInput, channelAccountId?: string, managedAppId?: string) {
     if (!a.verifyWebhook(ctx, raw)) throw new ForbiddenException('Sai chữ ký webhook');
     if (a.id === 'zalo-oa') {
       const oaId = zaloConversationRecipient(raw);
@@ -115,15 +187,29 @@ export class IngestController {
       channelAccountId = account.id;
     }
     const items = a.parseWebhook(raw, ctx);
-    let fresh = 0;
+    const receipts = a.parseSeen?.(raw, ctx) ?? [];
+    let accounts: Map<string, string> | undefined;
+    if (isMetaAdapter(a.id)) {
+      const ids = [...new Set([...items, ...receipts].flatMap((event) => event.accountExternalId ? [event.accountExternalId] : []))];
+      const rows = ids.length ? await tx.selectFrom('channel_accounts').select(['id', 'external_id'])
+        .where('channel', '=', a.channel).where('adapter', '=', a.id).where('external_id', 'in', ids)
+        .where('managed_app_id', managedAppId ? '=' : 'is', managedAppId ?? null)
+        .where('status', '!=', 'disconnected').orderBy('id').forUpdate().execute() : [];
+      accounts = new Map(rows.map((account) => [account.external_id, account.id]));
+    }
+    let received = 0, fresh = 0, seen = 0;
     for (const m of items) {
+      if (accounts && !accounts.has(m.accountExternalId ?? '')) continue;
+      received++;
       const r = await recordInbound(tx, tenantId, { ...m, channel: a.channel, attachments: m.attachments as MessageAttachment[] | undefined });
       if (!r.duplicate) fresh++;
     }
-    // Khách đã xem tin (Zalo: theo mã tin; Messenger: theo mốc thời gian)
-    let seen = 0;
-    for (const e of a.parseSeen?.(raw, ctx) ?? []) seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at, channelAccountId });
-    return { received: items.length, fresh, seen };
+    for (const e of receipts) {
+      const accountId = accounts?.get(e.accountExternalId ?? '') ?? channelAccountId;
+      if (accounts && !accountId) continue;
+      seen += await markSeen(tx, { channel: a.channel, externalUserId: e.externalUserId, externalMessageIds: e.externalMessageIds, at: e.at, channelAccountId: accountId });
+    }
+    return { received, fresh, seen };
   }
 
   /**
@@ -238,3 +324,18 @@ async function contextFor(tx: Tx, tenantId: string, kind: string, adapter: strin
 
 const lower = (h: Request['headers']): Record<string, string> =>
   Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v.join(',') : String(v ?? '')]));
+
+// Gói kiểm tra đăng ký của Zalo không mang sự kiện OA. Xác nhận trước khi tra
+// cấu hình vì Zalo chỉ cấp OA Secret Key sau khi webhook được đăng ký.
+function isZaloRegistrationProbe(raw: RawWebhookInput): boolean {
+  if (raw.headers['x-zevent-signature'] !== undefined) return false;
+  const body = raw.body;
+  return body === undefined || (
+    body !== null && typeof body === 'object' && !Array.isArray(body) && !('event_name' in body)
+  );
+}
+
+function metaEventIds(adapter: MessagingProvider, ctx: AdapterContext, raw: RawWebhookInput) {
+  const events = [...adapter.parseWebhook(raw, ctx), ...(adapter.parseSeen?.(raw, ctx) ?? [])];
+  return [...new Set(events.flatMap((event) => event.accountExternalId ? [event.accountExternalId] : []))];
+}
