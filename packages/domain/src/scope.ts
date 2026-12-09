@@ -119,6 +119,13 @@ export async function entityInScope(tx: Tx, entity: string, id: string, a: DataA
       return !!(await tx.selectFrom('products').select('id').where('id', '=', id).executeTakeFirst());
     case 'project':
       return !!(await tx.selectFrom('re_projects').select('id').where('id', '=', id).executeTakeFirst());
+    case 'transaction': {
+      // BĐS 4: giao dịch căn: người phụ trách hoặc khách trong phạm vi
+      const t = await tx.selectFrom('re_transactions').select(['contact_id', 'owner_id']).where('id', '=', id).executeTakeFirst();
+      return !!t && (!limited(a) || t.owner_id === a.userId || contactInScope(tx, t.contact_id, a));
+    }
+    case 'contract_template':
+      return !!(await tx.selectFrom('re_contract_templates').select('id').where('id', '=', id).executeTakeFirst());
     case 'ticket': {
       const t = await tx.selectFrom('tickets').select(['contact_id', 'assignee_id']).where('id', '=', id).executeTakeFirst();
       return !!t && (t.assignee_id === a?.userId || contactInScope(tx, t.contact_id, a));

@@ -6,21 +6,22 @@ import { audit } from './audit';
 import { DomainError, invalid, notFound } from './errors';
 import { json } from './json';
 import { contactScope, entityInScope, type DataAccess } from './scope';
+import { DEFAULT_TXN_MILESTONES } from './re-txn-config';
 
 /**
  * Trường tùy chỉnh đa ngành (BĐS 1, phần A của đặc tả). Mỗi cửa hàng tự thêm trường cho mọi đối tượng;
  * gói ngành chỉ tạo sẵn bộ trường mặc định. Giá trị nằm ở cột jsonb `custom` của bảng đối tượng.
  */
-export const CustomEntities = ['contact', 'company', 'lead', 'deal', 'order', 'product', 'ticket', 'appointment', 'task', 'project'] as const;
+export const CustomEntities = ['contact', 'company', 'lead', 'deal', 'order', 'product', 'ticket', 'appointment', 'task', 'project', 'transaction'] as const;
 export type CustomEntity = (typeof CustomEntities)[number];
 export const CUSTOM_ENTITY_LABEL: Record<CustomEntity, string> = {
   contact: 'Khách hàng', company: 'Công ty', lead: 'Lead', deal: 'Cơ hội', order: 'Đơn hàng', product: 'Sản phẩm',
-  ticket: 'Ticket', appointment: 'Lịch hẹn', task: 'Công việc', project: 'Dự án',
+  ticket: 'Ticket', appointment: 'Lịch hẹn', task: 'Công việc', project: 'Dự án', transaction: 'Giao dịch căn',
 };
 /** Bảng lưu giá trị của từng đối tượng. */
-export const CUSTOM_TABLE: Record<CustomEntity, 'contacts' | 'companies' | 'leads' | 'deals' | 'orders' | 'products' | 'tickets' | 'appointments' | 'tasks' | 're_projects'> = {
+export const CUSTOM_TABLE: Record<CustomEntity, 'contacts' | 'companies' | 'leads' | 'deals' | 'orders' | 'products' | 'tickets' | 'appointments' | 'tasks' | 're_projects' | 're_transactions'> = {
   contact: 'contacts', company: 'companies', lead: 'leads', deal: 'deals', order: 'orders', product: 'products', ticket: 'tickets', appointment: 'appointments', task: 'tasks',
-  project: 're_projects',
+  project: 're_projects', transaction: 're_transactions',
 };
 
 export const CustomFieldTypes = ['text', 'textarea', 'number', 'money', 'percent', 'date', 'select', 'multiselect', 'boolean', 'phone', 'email', 'url', 'user', 'file', 'ref', 'formula'] as const;
@@ -36,7 +37,7 @@ export type RefEntity = (typeof RefEntities)[number];
 /** Quyền xem bản ghi của từng đối tượng (khớp ENTITY_PERM ở API) */
 export const ENTITY_READ_PERMISSION: Record<CustomEntity, string> = {
   contact: 'contact:read', company: 'contact:read', lead: 'lead:read', deal: 'deal:read', order: 'order:read', product: 'order:read', project: 'order:read',
-  ticket: 'ticket:read', appointment: 'task:read', task: 'task:read',
+  ticket: 'ticket:read', appointment: 'task:read', task: 'task:read', transaction: 'order:read',
 };
 /** Giới hạn số trường mỗi đối tượng để form không quá dài (A5). */
 export const CUSTOM_FIELD_LIMIT = 100;
@@ -261,6 +262,12 @@ export function evalFormula(n: Node, values: Record<string, unknown>): number | 
 
 async function stageKeys(tx: Tx, entity: CustomEntity): Promise<string[] | null> {
   if (entity === 'deal') return (await tx.selectFrom('pipeline_stages').select('id').where('is_lost', '=', false).execute()).map((s) => s.id);
+  // BĐS 4: mốc giao dịch căn của cửa hàng (dự án có mốc riêng thì mã mốc trùng mới có hiệu lực)
+  if (entity === 'transaction') {
+    const t = await tx.selectFrom('tenants').select('commerce_settings').executeTakeFirst();
+    const ms = ((t?.commerce_settings as any)?.reTxn?.milestones ?? DEFAULT_TXN_MILESTONES) as { key: string }[];
+    return ms.map((m) => m.key);
+  }
   return STAGE_FLOWS[entity]?.map((s) => s.key) ?? null;
 }
 
@@ -373,6 +380,8 @@ export async function customFieldMeta(tx: Tx) {
   const pipelines = await tx.selectFrom('pipelines').select(['id', 'name']).where('active', '=', true).orderBy('position').execute();
   const stages = await tx.selectFrom('pipeline_stages').select(['id', 'name', 'pipeline_id', 'position']).where('is_lost', '=', false).orderBy('position').execute();
   const stagesOf: Record<string, { key: string; label: string }[]> = Object.fromEntries(Object.entries(STAGE_FLOWS).map(([k, v]) => [k, v!]));
+  const t = await tx.selectFrom('tenants').select('commerce_settings').executeTakeFirst();
+  stagesOf.transaction = (((t?.commerce_settings as any)?.reTxn?.milestones ?? DEFAULT_TXN_MILESTONES) as { key: string; label: string }[]).map((m) => ({ key: m.key, label: m.label }));
   stagesOf.deal = pipelines.flatMap((p) => stages.filter((s) => s.pipeline_id === p.id).map((s) => ({ key: s.id, label: pipelines.length > 1 ? `${p.name}: ${s.name}` : s.name })));
   const roles = await tx.selectFrom('roles').select(['key', 'name', 'permissions']).execute();
   // K1: đối tượng mỗi vai trò xem được, để màn quản trị cảnh báo khi giao trường cho vai trò không mở được bản ghi
@@ -618,7 +627,7 @@ export async function resolveCustom(tx: Tx, entity: CustomEntity, input: Record<
  * Bắt buộc theo giai đoạn (A3): trước khi chuyển bản ghi sang bước `to`, các trường bắt buộc từ bước đó (hoặc bước
  * trước nó) phải có giá trị. Ví dụ CCCD người mua bắt buộc khi cơ hội sang "Đặt cọc" và mọi giai đoạn sau.
  */
-export async function assertStageFields(tx: Tx, entity: CustomEntity, custom: unknown, to: string, opts: { pipelineId?: string } = {}) {
+export async function assertStageFields(tx: Tx, entity: CustomEntity, custom: unknown, to: string, opts: { pipelineId?: string; flow?: { key: string; label: string }[] } = {}) {
   const defs = (await listCustomFields(tx, entity)).filter((d) => d.requiredAt.length);
   if (!defs.length) return;
   const values = (custom ?? {}) as Record<string, unknown>;
@@ -631,7 +640,7 @@ export async function assertStageFields(tx: Tx, entity: CustomEntity, custom: un
     toLabel = target.name;
     reached = (s) => { const st = stages.find((x) => x.id === s); return !!st && st.position <= target.position; };
   } else {
-    const flow = STAGE_FLOWS[entity] ?? [];
+    const flow = opts.flow ?? STAGE_FLOWS[entity] ?? [];
     const idx = flow.findIndex((s) => s.key === to);
     if (idx < 0) return;
     toLabel = flow[idx]!.label;
@@ -753,6 +762,7 @@ export async function updateCustomValues(tx: Tx, tenantId: string, entity: Custo
   if (!changed.length) return (await customRedactor(tx, entity, access))({ id, custom: current });
   // Đang ở bước cần trường thì không cho xoá trống
   if (entity === 'deal') { if (row.status === 'open') await assertStageFields(tx, 'deal', out, row.stage_id, { pipelineId: row.pipeline_id }); }
+  else if (entity === 'transaction') { if (row.status === 'active') await assertStageFields(tx, entity, out, row.milestone, { flow: (row.milestones as { key: string; label: string }[]) ?? [] }); }
   else if (STAGE_FLOWS[entity] && row.status) await assertStageFields(tx, entity, out, row.status);
   await (tx.updateTable(table) as any).set({ custom: json(out), ...('updated_at' in row ? { updated_at: new Date() } : {}) }).where('id', '=', id).execute();
   const sens = new Set((await listCustomFields(tx, entity, { includeHidden: true })).filter((d) => d.sensitive).map((d) => d.key));

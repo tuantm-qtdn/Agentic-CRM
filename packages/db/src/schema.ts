@@ -97,6 +97,8 @@ export interface ReProjectsTable extends TenantScoped {
   code: string; name: string; developer: string | null; location: string | null; property_type: Generated<string>; legal_status: string | null; progress: string | null;
   handover_date: ColumnType<string | null, string | null | undefined, string | null>; broker_fee_pct: ColumnType<string | null, number | string | null | undefined, number | string | null>;
   sales_policy: string | null; description: string | null; status: Generated<string>; custom: Generated<Json>; created_by: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+  /** BĐS 4: cấu hình giao dịch riêng của dự án (null = mặc định cửa hàng) */
+  txn_config: Generated<Json | null>;
 }
 export interface ReBlocksTable extends TenantScoped { project_id: string; name: string; kind: Generated<string>; floors: number | null; position: Generated<number>; note: string | null; created_at: Generated<Date> }
 export interface RePriceVersionsTable extends TenantScoped { project_id: string; name: string; note: string | null; changed: Generated<number>; skipped: Generated<number>; created_by: string | null; created_at: Generated<Date> }
@@ -120,6 +122,32 @@ export interface RePriceSheetsTable extends TenantScoped {
   price_vnd: string | number; discount_vnd: string | number; net_vnd: string | number; discount_pct: Num; snapshot: Json;
   status: Generated<string>; approval_level: string | null; approval_reason: string | null; decided_by: Generated<string | null>; decided_at: TsOpt; decision_note: Generated<string | null>;
   sent_at: TsOpt; valid_until: ColumnType<string | null, string | null | undefined, string | null>; created_by: string | null; created_at: Generated<Date>;
+}
+/** BĐS 4: giao dịch căn (migration 047) */
+export interface ReTransactionsTable extends TenantScoped {
+  code: string; project_id: string; product_id: string; contact_id: string; deal_id: string | null; owner_id: string | null; price_sheet_id: string | null; hold_id: string | null;
+  co_owners: Generated<Json>; price_vnd: Generated<string | number>; discount_vnd: Generated<string | number>; total_vnd: Generated<string | number>;
+  booking_vnd: Generated<string | number>; deposit_vnd: Generated<string | number>; paid_vnd: Generated<string | number>;
+  milestones: Json; milestone: string; milestone_at: Generated<Date>; status: Generated<string>; stock_state: Generated<string>; stock_branch_id: string | null;
+  booking_until: ColumnType<string | null, string | null | undefined, string | null>;
+  cancel_request: Generated<Json | null>; cancel_outcome: Generated<string | null>; cancel_reason: Generated<string | null>; cancelled_at: TsOpt; completed_at: TsOpt;
+  custom: Generated<Json>; note: string | null; created_by: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
+}
+export interface ReTxnEventsTable extends TenantScoped {
+  txn_id: string; kind: string; from_value: string | null; to_value: string | null; note: string | null; data: Generated<Json>; actor_type: Generated<string>; actor_id: string | null; created_at: Generated<Date>;
+}
+export interface ReTxnDocumentsTable extends TenantScoped { txn_id: string; milestone: string; doc_key: string; attachment_id: string; note: string | null; uploaded_by: string | null; created_at: Generated<Date> }
+export interface ReTxnPaymentsTable extends TenantScoped {
+  txn_id: string; kind: string; purpose: Generated<string>; amount_vnd: string | number; method: Generated<string>; paid_at: DateOnly; reference: string | null; note: string | null;
+  recorded_by: string | null; created_at: Generated<Date>;
+}
+export interface ReUnitQueueTable extends TenantScoped {
+  product_id: string; contact_id: string; requested_by: string | null; position: Generated<number>; status: Generated<string>; offered_at: TsOpt; offer_expires_at: TsOpt;
+  note: string | null; end_reason: Generated<string | null>; created_at: Generated<Date>; ended_at: TsOpt;
+}
+export interface ReContractTemplatesTable extends TenantScoped {
+  name: string; project_id: string | null; milestone: string | null; attachment_id: string; variables: Generated<Json>; active: Generated<boolean>;
+  created_by: string | null; created_at: Generated<Date>; updated_at: Generated<Date>;
 }
 export interface ProductCategoriesTable extends TenantScoped { name: string; position: Generated<number>; active: Generated<boolean>; created_at: Generated<Date> }
 export interface StockLevelsTable { tenant_id: string; product_id: string; branch_id: string; on_hand: Generated<number>; reserved: Generated<number>; updated_at: Generated<Date> }
@@ -354,6 +382,7 @@ export interface UnitHoldsTable {
   tenant_id: string; id: Generated<string>; product_id: string; contact_id: string; deal_id: string | null; held_by: string | null; expires_at: Date;
   status: Generated<'active' | 'released' | 'expired' | 'converted'>; note: string | null; extended: Generated<number>; order_id: Generated<string | null>;
   ended_at: Generated<Date | null>; ended_by: Generated<string | null>; end_reason: Generated<string | null>; created_at: Generated<Date>;
+  txn_id: Generated<string | null>;
 }
 export interface SampleRecordsTable { tenant_id: string; batch_id: string; table_name: string; record_id: string }
 /** Gói ngành đã áp (migration 020). */
@@ -387,6 +416,12 @@ export interface Database {
   re_payment_plans: RePaymentPlansTable;
   re_discounts: ReDiscountsTable;
   re_price_sheets: RePriceSheetsTable;
+  re_transactions: ReTransactionsTable;
+  re_txn_events: ReTxnEventsTable;
+  re_txn_documents: ReTxnDocumentsTable;
+  re_txn_payments: ReTxnPaymentsTable;
+  re_unit_queue: ReUnitQueueTable;
+  re_contract_templates: ReContractTemplatesTable;
   accounts: AccountsTable;
   service_keys: ServiceKeysTable;
   branches: BranchesTable;

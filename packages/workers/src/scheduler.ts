@@ -1,5 +1,5 @@
 import { sql, withSystem, withTenant, type Db } from '@crm/db';
-import { inCampaignWindow, runCampaigns, autoMergeDuplicates, purgeWebhookLogs, expireStaleHolds, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepStaleRingingCalls, sweepTicketSla, sweepWorkReminders, weeklyInsightDigest, tenantsNeedingWorkSweep } from '@crm/domain';
+import { inCampaignWindow, runCampaigns, autoMergeDuplicates, purgeWebhookLogs, expireStaleHolds, expireQueueOffers, flagOverdueDsr, scanDuplicates, sendMorningSummaries, sweepInbox, sweepLeadSla, sweepStaleRingingCalls, sweepTicketSla, sweepWorkReminders, weeklyInsightDigest, tenantsNeedingWorkSweep } from '@crm/domain';
 import type { Logger } from '@crm/observability';
 import { loop } from './deps';
 import { sweepCollections } from './collections-agent';
@@ -221,7 +221,16 @@ export async function sweepAllUnitHolds(db: Db, log: Logger, now = new Date()) {
     } catch (err) { log.error({ err, tenantId: t.tenant_id }, 'quét giữ chỗ căn lỗi'); }
   }
   if (expired) log.info({ expired }, 'trả căn hết hạn giữ chỗ');
-  return { expired };
+  // BĐS 4: ráp căn quá hạn xác nhận thì chuyển lượt cho người kế tiếp
+  const queued = await withSystem(db, (tx) => tx.selectFrom('re_unit_queue').select('tenant_id').distinct().where('status', '=', 'offered').where('offer_expires_at', '<=', now).execute());
+  let offersExpired = 0;
+  for (const t of queued) {
+    try {
+      offersExpired += (await withTenant(db, t.tenant_id, (tx) => expireQueueOffers(tx, t.tenant_id, now))).length;
+    } catch (err) { log.error({ err, tenantId: t.tenant_id }, 'quét hàng chờ ráp căn lỗi'); }
+  }
+  if (offersExpired) log.info({ offersExpired }, 'hết lượt ráp căn');
+  return { expired, offersExpired };
 }
 
 /** Nhắc việc, báo trễ, nhắc lịch và tóm tắt buổi sáng cho từng cửa hàng, mỗi cửa hàng một transaction có RLS. */

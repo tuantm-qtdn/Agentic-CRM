@@ -54,6 +54,11 @@ describe('BĐS 3: tính giá (không cần DB)', () => {
     // gốc 8.333.333 + lãi tháng đầu 10.000.000
     expect(c.loan!.firstPaymentVnd).toBe(18_333_333);
     expect(c.loan!.totalInterestVnd).toBe(605_000_000);
+    // K3: vượt tỷ lệ vay tối đa thì báo rõ, không tự hạ
+    expect(() => computeSheet({
+      priceVnd: 2_000_000_000, discounts: [], extraDiscountVnd: 0, depositDate: '2026-12-10', loanPct: 80,
+      plan: { installments: [{ label: 'Đợt 1', percent: 100, amountVnd: null, due: { type: 'days', days: 0 }, loan: true }], loan: { bank: null, maxPct: 70, ratePct: 12, months: 120, graceMonths: 0 } },
+    })).toThrow(/tối đa 70%/);
   });
 
   it('kiểm phương án: tổng 100%, đợt cố định phải có đợt % phía sau, vay cần điều kiện', () => {

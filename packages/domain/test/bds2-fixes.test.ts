@@ -21,7 +21,7 @@ describe('Sửa sau thử BĐS 2 (không cần DB)', () => {
   it('L7: quyền giữ chỗ riêng; tầng đoán từ mã căn', () => {
     expect(can('sales', 'unit:hold')).toBe(true);
     expect(can('accountant', 'unit:hold')).toBe(false);
-    expect(permissionDeniedText('ctv', 'unit:hold')).toBe('Vai trò "ctv" không có quyền giữ chỗ căn');
+    expect(permissionDeniedText('ctv', 'unit:hold')).toBe('Vai trò "ctv" không có quyền giữ chỗ căn, lập phiếu tính giá và giao dịch căn');
     expect(floorFromSku('A-1203')).toBe('12');
     expect(floorFromSku('SG-C-0101')).toBe('1');
     expect(floorFromSku('RP-905')).toBe('9');

@@ -10,6 +10,7 @@ import { useLoad } from '../../useLoad'
 import { CustomFieldsCard } from '../../data/customFields'
 import { UnitHoldPanel } from '../sales/UnitHold'
 import { PriceSheetModal } from './pricing'
+import { UnitTxnPanel } from './txn'
 import { PHASE_LABEL, StatusTag, textOn, type Project, type UnitPhase, type UnitStatus } from './shared'
 
 type Unit = {
@@ -151,6 +152,7 @@ function UnitQuickView({ unit, project, statuses, onClose, onChanged }: { unit: 
       {p.data && <CustomFieldsCard entity="product" recordId={unit.id} values={p.data.custom} canWrite={manage} title="Thông tin căn" onSaved={() => { void p.reload(); onChanged() }} />}
       {(unit.phase === 'open' || unit.phase === 'held') && !(unit.phase === 'open' && !unit.status.sellable) && <UnitHoldPanel productId={unit.id} onChanged={onChanged} />}
       {unit.phase === 'open' && !unit.status.sellable && <Alert style={{ marginTop: 12 }} type="warning" showIcon title={`Căn đang "${unit.status.label}": chưa giữ chỗ, chưa cọc được`} />}
+      <UnitTxnPanel unit={unit} projectId={project.id} onChanged={onChanged} />
       {calc && <PriceSheetModal open={calc} unit={unit} onClose={() => setCalc(false)} />}
       <ShareModal open={share} unit={unit} onClose={() => setShare(false)} />
     </Drawer>

@@ -4,7 +4,7 @@ import type { Role } from '@crm/contracts';
 export const Permissions = [
   'contact:read', 'contact:write', 'contact:delete', 'contact:export', 'contact:import', 'contact:merge', 'contact:sensitive', 'segment:manage', 'campaign:manage',
   'lead:read', 'lead:write', 'deal:read', 'deal:write',
-  'order:read', 'order:write', 'unit:hold', 'product:manage', 'payment:read', 'payment:record', 'payment:refund', 'invoice:view', 'invoice:issue',
+  'order:read', 'order:write', 'unit:hold', 'unit:approve', 'product:manage', 'payment:read', 'payment:record', 'payment:refund', 'invoice:view', 'invoice:issue',
   'conversation:read', 'conversation:reply', 'conversation:manage',
   'task:read', 'task:write',
   'ticket:read', 'ticket:write', 'ticket:manage',
@@ -62,7 +62,7 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'contact:read': 'xem khách hàng', 'contact:write': 'thêm, sửa khách hàng', 'contact:delete': 'xoá khách hàng', 'contact:export': 'xuất Excel khách hàng',
   'contact:import': 'nhập Excel khách hàng', 'contact:merge': 'gộp hồ sơ trùng', 'contact:sensitive': 'xem trường nhạy cảm', 'segment:manage': 'quản lý phân khúc dùng chung',
   'campaign:manage': 'tạo, gửi chiến dịch', 'lead:read': 'xem lead', 'lead:write': 'thêm, sửa lead', 'deal:read': 'xem giao dịch, cơ hội', 'deal:write': 'thêm, sửa giao dịch, cơ hội',
-  'order:read': 'xem đơn hàng', 'order:write': 'tạo, sửa đơn hàng', 'unit:hold': 'giữ chỗ căn', 'product:manage': 'quản lý sản phẩm, kho, dự án', 'payment:read': 'xem thanh toán, công nợ',
+  'order:read': 'xem đơn hàng', 'order:write': 'tạo, sửa đơn hàng', 'unit:hold': 'giữ chỗ căn, lập phiếu tính giá và giao dịch căn', 'unit:approve': 'duyệt giao dịch căn (huỷ cọc, cho qua giấy tờ, đổi căn đã cọc, chuyển nhượng, hàng chờ ráp căn)', 'product:manage': 'quản lý sản phẩm, kho, dự án', 'payment:read': 'xem thanh toán, công nợ',
   'payment:record': 'ghi nhận thu tiền', 'payment:refund': 'hoàn tiền', 'invoice:view': 'xem hoá đơn điện tử', 'invoice:issue': 'phát hành hoá đơn điện tử',
   'conversation:read': 'xem hội thoại', 'conversation:reply': 'trả lời khách', 'conversation:manage': 'điều phối hộp thư', 'task:read': 'xem công việc', 'task:write': 'thêm, sửa công việc',
   'ticket:read': 'xem ticket', 'ticket:write': 'tạo, xử lý ticket', 'ticket:manage': 'cài đặt SLA, xoá ticket', 'agent:configure': 'cấu hình AI agent', 'agent:approve': 'duyệt hành động AI',

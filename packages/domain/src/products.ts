@@ -11,6 +11,7 @@ import { industryPack, type IndustryPack } from './industry-packs';
 import { removeVietnameseTones } from './phone';
 import type { DataAccess } from './scope';
 import { DEFAULT_UNIT_STATUSES, normalizeUnitStatuses, UnitStatusDef } from './unit-status';
+import { DEFAULT_RE_TXN_SETTINGS, normalizeMilestones, ReTxnSettings, TxnMilestoneDef } from './re-txn-config';
 
 // ===== Cấu hình bán hàng của cửa hàng (Q2, Q4) =====
 
@@ -61,6 +62,8 @@ export const CommerceSettings = z.object({
   /** BĐS 2: trạng thái căn cấu hình được (tên, màu, pha dùng được, bán được hay không) */
   unitStatuses: z.array(UnitStatusDef).max(30).default(DEFAULT_UNIT_STATUSES),
   rePricing: RePricingSettings.default({ freeExtraPct: 0.5, managerMaxExtraPct: 2, sheetValidDays: 7 }),
+  /** BĐS 4: mốc giao dịch căn, giấy tờ theo mốc, tiền booking và cọc, ráp căn (mặc định của cửa hàng; dự án đặt riêng được) */
+  reTxn: ReTxnSettings.default(DEFAULT_RE_TXN_SETTINGS),
 });
 export type CommerceSettings = z.infer<typeof CommerceSettings>;
 
@@ -82,16 +85,22 @@ export const CommerceSettingsPatch = z.object({
   storePhone: z.string().trim().max(30).optional(),
   taxCode: z.string().trim().max(20).optional(),
   quantityDecimals: z.record(z.string().trim().min(1).max(30), z.number().int().min(0).max(3)).optional(),
-  unitHold: UnitHoldSettings.partial().optional(),
+  // Không dùng .partial() của schema có default: zod 4 điền default cho khoá vắng, ghi đè giá trị đang có
+  unitHold: z.object({ enabled: z.boolean(), defaultHoldHours: z.number().int().min(1).max(720), maxHoldsPerSales: z.number().int().min(1).max(100), autoReleaseOnExpire: z.boolean() }).partial().optional(),
   unitStatuses: z.array(UnitStatusDef).min(1).max(30).optional(),
   rePricing: z.object({ freeExtraPct: z.number().min(0).max(20), managerMaxExtraPct: z.number().min(0).max(50), sheetValidDays: z.number().int().min(1).max(60) }).partial().optional(),
+  reTxn: z.object({
+    milestones: z.array(TxnMilestoneDef).min(2).max(12), bookingVnd: z.number().int().min(0).max(100_000_000_000), depositPct: z.number().min(0).max(100),
+    depositVnd: z.number().int().min(0).max(100_000_000_000).nullable(), bookingRefundDays: z.number().int().min(0).max(90), queueConfirmHours: z.number().int().min(1).max(72),
+  }).partial().optional(),
 });
 export async function updateCommerceSettings(tx: Tx, tenantId: string, raw: unknown, actor: Actor) {
   const patch = CommerceSettingsPatch.parse(raw);
   if (patch.quantityDecimals) patch.quantityDecimals = normalizeUnitDecimals(patch.quantityDecimals);
   if (patch.unitStatuses) patch.unitStatuses = normalizeUnitStatuses(patch.unitStatuses);
+  if (patch.reTxn?.milestones) patch.reTxn.milestones = normalizeMilestones(patch.reTxn.milestones);
   const cur = await getCommerceSettings(tx);
-  const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), unitHold: { ...cur.unitHold, ...patch.unitHold }, rePricing: { ...cur.rePricing, ...patch.rePricing } });
+  const next = CommerceSettings.parse({ ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), unitHold: { ...cur.unitHold, ...patch.unitHold }, rePricing: { ...cur.rePricing, ...patch.rePricing }, reTxn: { ...cur.reTxn, ...patch.reTxn } });
   await tx.updateTable('tenants').set({ commerce_settings: json(next) }).where('id', '=', tenantId).execute();
   await audit(tx, tenantId, actor, 'commerce.settings', 'tenant', tenantId, cur, next);
   return next;
@@ -540,8 +549,10 @@ export async function pickProducts(tx: Tx, q: { query?: string; branchId?: strin
  * Chỉ dòng có quản tồn; thiếu hàng khi giữ thì báo đủ các sản phẩm thiếu (trừ khi cửa hàng cho bán âm).
  */
 export async function stockForOrder(tx: Tx, tenantId: string, p: {
-  orderId: string; orderCode: string; branchId: string; kind: 'reserve' | 'release' | 'ship' | 'return';
+  orderId: string | null; orderCode: string; branchId: string; kind: 'reserve' | 'release' | 'ship' | 'return';
   lines: { productId: string; name: string; quantity: number; trackStock: boolean }[];
+  /** Lý do ghi lịch sử kho (mặc định "Đơn <mã>"); BĐS 4 dùng "Giao dịch <mã>" */
+  reason?: string;
 }, actor: Actor) {
   const lines = new Map<string, { name: string; quantity: number }>();
   for (const l of p.lines) {
@@ -563,7 +574,7 @@ export async function stockForOrder(tx: Tx, tenantId: string, p: {
     }
     if (short.length) throw new DomainError('conflict', `Kho không đủ hàng: ${short.join('; ')}`);
   }
-  const reason = `Đơn ${p.orderCode}`;
+  const reason = p.reason ?? `Đơn ${p.orderCode}`;
   for (const id of ids) {
     const q = lines.get(id)!.quantity;
     const delta = p.kind === 'reserve' ? { on: 0, res: q } : p.kind === 'release' ? { on: 0, res: -q } : p.kind === 'ship' ? { on: -q, res: -q } : { on: q, res: 0 };

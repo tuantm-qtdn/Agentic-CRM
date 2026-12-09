@@ -5133,6 +5133,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/re/contract-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mẫu hợp đồng Word và danh sách biến dùng được
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reTransactions_templates"];
+        put?: never;
+        /**
+         * Tải mẫu Word .docx (multipart: file, name, projectId, milestone). Báo biến viết sai trước khi lưu
+         * @description Quyền cần có: `product:manage`
+         */
+        post: operations["reTransactions_addTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/contract-templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sửa tên, dự án, mốc dùng, bật tắt mẫu
+         * @description Quyền cần có: `product:manage`
+         */
+        put: operations["reTransactions_editTemplate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/contract-templates/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tải tệp Word ví dụ cách đặt biến (không phải văn bản pháp lý)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reTransactions_sample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/re/import-template.xlsx": {
         parameters: {
             query?: never;
@@ -5291,6 +5355,26 @@ export interface paths {
          * @description Quyền cần có: `order:read`
          */
         post: operations["rePricing_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/products/{productId}/queue-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sắp lại thứ tự người đang chờ của một căn
+         * @description Quyền cần có: `unit:approve`
+         */
+        put: operations["reTransactions_reorder"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5593,6 +5677,298 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/re/projects/{id}/txn-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cấu hình giao dịch của dự án (mốc, giấy tờ, tiền booking, cọc, hạn hoàn booking, giờ xác nhận ráp căn)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reTransactions_txnConfig"];
+        /**
+         * Lưu cấu hình riêng của dự án ({ useDefault: true } để dùng mặc định cửa hàng). Giao dịch đang chạy giữ mốc cũ
+         * @description Quyền cần có: `product:manage`
+         */
+        put: operations["reTransactions_saveTxnConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Giao dịch căn (status=active|completed|cancelled|cancel_pending|all, mine=true: tôi phụ trách)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reTransactions_list"];
+        put?: never;
+        /**
+         * Tạo giao dịch căn từ mốc đầu (giữ chỗ). Giá lấy từ phiếu tính giá hoặc giá căn trong DB
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["reTransactions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết giao dịch: mốc, giấy tờ từng mốc, tiền, lịch sử
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reTransactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa người đồng sở hữu, ghi chú, trường tùy chỉnh; người duyệt đổi được người phụ trách, tiền booking, cọc
+         * @description Quyền cần có: `unit:hold`
+         */
+        patch: operations["reTransactions_update"];
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chuyển mốc. Thiếu giấy tờ bắt buộc hoặc chưa thu đủ tiền thì chặn, người duyệt cho qua được kèm lý do
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["reTransactions_advance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Huỷ giao dịch theo chính sách (trả căn, hoàn booking trong hạn, mất cọc). Khác chính sách hoặc đã cọc thì thành đề nghị chờ quản lý duyệt
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["reTransactions_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/cancel/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duyệt hoặc từ chối đề nghị huỷ
+         * @description Quyền cần có: `unit:approve`
+         */
+        post: operations["reTransactions_decideCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/change-unit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đổi căn: giữ tiền đã đóng, tính lại giá. Giao dịch đã cọc cần người duyệt
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["reTransactions_changeUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Điền hợp đồng mẫu cho giao dịch, trả tệp Word hoặc PDF và lưu vào tệp của giao dịch
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["reTransactions_contract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nộp giấy tờ cho một mục của một mốc (multipart: file, milestone, docKey, note)
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["reTransactions_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/documents/{docId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Gỡ giấy tờ (người nộp, hoặc người duyệt với mốc đã qua)
+         * @description Quyền cần có: `unit:hold`
+         */
+        delete: operations["reTransactions_removeDoc"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi thu tiền của giao dịch (booking, cọc, đợt, phí chuyển nhượng)
+         * @description Quyền cần có: `payment:record`
+         */
+        post: operations["reTransactions_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi hoàn tiền cho khách (sau huỷ có hoàn hoặc thu dư)
+         * @description Quyền cần có: `payment:refund`
+         */
+        post: operations["reTransactions_refund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chuyển nhượng: đổi người mua, giữ lịch sử, tiền đã đóng và giấy tờ
+         * @description Quyền cần có: `unit:approve`
+         */
+        post: operations["reTransactions_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/transactions/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mốc giao dịch mặc định của cửa hàng (để lọc)
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reTransactions_milestones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/re/unassigned-units": {
         parameters: {
             query?: never;
@@ -5607,6 +5983,50 @@ export interface paths {
         get: operations["reProjects_unassigned"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/unit-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hàng chờ ráp căn (status=open|ended|all, mine=true). Tên khách chỉ hiện với người xếp hàng và người duyệt
+         * @description Quyền cần có: `order:read`
+         */
+        get: operations["reTransactions_queue"];
+        put?: never;
+        /**
+         * Vào hàng chờ ráp căn khi căn đang có người giữ hoặc giao dịch
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["reTransactions_joinQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/re/unit-queue/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rời hàng chờ (người xếp hàng) hoặc bỏ khỏi hàng chờ (người duyệt); đang tới lượt thì chuyển người kế tiếp
+         * @description Quyền cần có: `unit:hold`
+         */
+        post: operations["reTransactions_leaveQueue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7416,7 +7836,7 @@ export interface operations {
     admin_adminCustomFields: {
         parameters: {
             query?: {
-                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
             };
             header?: never;
             path?: never;
@@ -7434,7 +7854,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -7483,7 +7903,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
                     key: string;
                     label: string;
                     /** @enum {string} */
@@ -7525,7 +7945,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -7624,7 +8044,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -7714,7 +8134,7 @@ export interface operations {
                     "application/json": {
                         entities: {
                             /** @enum {string} */
-                            key: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                            key: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
                             label: string;
                         }[];
                         types: {
@@ -7764,7 +8184,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                    entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
                     items: {
                         /** Format: uuid */
                         id: string;
@@ -7784,7 +8204,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -9002,7 +9422,7 @@ export interface operations {
     data_attachments: {
         parameters: {
             query: {
-                entity: "contact" | "company" | "lead" | "deal" | "order" | "task" | "conversation" | "product" | "ticket" | "appointment" | "project";
+                entity: "contact" | "company" | "lead" | "deal" | "order" | "task" | "conversation" | "product" | "ticket" | "appointment" | "project" | "transaction" | "contract_template";
                 entityId: string;
             };
             header?: never;
@@ -10366,13 +10786,9 @@ export interface operations {
                         [key: string]: number;
                     };
                     unitHold?: {
-                        /** @default false */
                         enabled?: boolean;
-                        /** @default 48 */
                         defaultHoldHours?: number;
-                        /** @default 3 */
                         maxHoldsPerSales?: number;
-                        /** @default true */
                         autoReleaseOnExpire?: boolean;
                     };
                     unitStatuses?: {
@@ -10387,6 +10803,30 @@ export interface operations {
                         freeExtraPct?: number;
                         managerMaxExtraPct?: number;
                         sheetValidDays?: number;
+                    };
+                    reTxn?: {
+                        milestones?: {
+                            key: string;
+                            label: string;
+                            /** @enum {string} */
+                            phase: "held" | "deposited" | "sold";
+                            /** @default null */
+                            unitStatus?: string | null;
+                            /** @default null */
+                            money?: ("booking" | "deposit") | null;
+                            /** @default [] */
+                            docs?: {
+                                key: string;
+                                label: string;
+                                /** @default true */
+                                required?: boolean;
+                            }[];
+                        }[];
+                        bookingVnd?: number;
+                        depositPct?: number;
+                        depositVnd?: number | null;
+                        bookingRefundDays?: number;
+                        queueConfirmHours?: number;
                     };
                 };
             };
@@ -11994,7 +12434,7 @@ export interface operations {
     data_customFields: {
         parameters: {
             query?: {
-                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                entity?: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
             };
             header?: never;
             path?: never;
@@ -12012,7 +12452,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project";
+                        entity: "contact" | "company" | "lead" | "deal" | "order" | "product" | "ticket" | "appointment" | "task" | "project" | "transaction";
                         key: string;
                         label: string;
                         /** @enum {string} */
@@ -18151,6 +18591,125 @@ export interface operations {
             };
         };
     };
+    reTransactions_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_addTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_editTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    projectId?: string | null;
+                    milestone?: string | null;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_sample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     reProjects_template: {
         parameters: {
             query?: never;
@@ -18181,7 +18740,7 @@ export interface operations {
     rePricing_list: {
         parameters: {
             query?: {
-                status?: "ready" | "pending" | "approved" | "rejected" | "cancelled" | "all";
+                status?: "ready" | "pending" | "approved" | "rejected" | "cancelled" | "expired" | "all";
                 projectId?: string;
                 contactId?: string;
                 productId?: string;
@@ -18443,6 +19002,41 @@ export interface operations {
         responses: {
             /** @description Thành công */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_reorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19350,6 +19944,641 @@ export interface operations {
             };
         };
     };
+    reTransactions_txnConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_saveTxnConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_list: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                productId?: string;
+                contactId?: string;
+                milestone?: string;
+                status?: "active" | "completed" | "cancelled" | "cancel_pending" | "all";
+                mine?: "true" | "false";
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    contactId: string;
+                    dealId?: string | null;
+                    priceSheetId?: string | null;
+                    ownerId?: string | null;
+                    coOwners?: {
+                        name: string;
+                        phone?: string | null;
+                        idNumber?: string | null;
+                        relation?: string | null;
+                        contactId?: string | null;
+                    }[];
+                    note?: string | null;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
+                    startMilestone?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    coOwners?: {
+                        name: string;
+                        phone?: string | null;
+                        idNumber?: string | null;
+                        relation?: string | null;
+                        contactId?: string | null;
+                    }[];
+                    note?: string | null;
+                    custom?: {
+                        [key: string]: unknown;
+                    };
+                    ownerId?: string | null;
+                    bookingVnd?: number;
+                    depositVnd?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_advance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    to: string;
+                    /** @default false */
+                    override?: boolean;
+                    overrideReason?: string | null;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    outcome: "forfeit" | "refund" | "release";
+                    refundVnd?: number | null;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_decideCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_changeUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    productId: string;
+                    priceSheetId?: string | null;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_contract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    templateId: string;
+                    /**
+                     * @default docx
+                     * @enum {string}
+                     */
+                    format?: "docx" | "pdf";
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_removeDoc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_pay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default other
+                     * @enum {string}
+                     */
+                    purpose?: "booking" | "deposit" | "installment" | "transfer_fee" | "other";
+                    amountVnd: number;
+                    /**
+                     * @default transfer
+                     * @enum {string}
+                     */
+                    method?: "transfer" | "cash" | "card" | "other";
+                    paidAt?: string;
+                    reference?: string | null;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_refund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amountVnd: number;
+                    /**
+                     * @default transfer
+                     * @enum {string}
+                     */
+                    method?: "transfer" | "cash" | "card" | "other";
+                    paidAt?: string;
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    contactId: string;
+                    coOwners?: {
+                        name: string;
+                        phone?: string | null;
+                        idNumber?: string | null;
+                        relation?: string | null;
+                        contactId?: string | null;
+                    }[];
+                    /** @default 0 */
+                    feeVnd?: number;
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_milestones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     reProjects_unassigned: {
         parameters: {
             query?: never;
@@ -19361,6 +20590,104 @@ export interface operations {
         responses: {
             /** @description Thành công */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_queue: {
+        parameters: {
+            query?: {
+                productId?: string;
+                projectId?: string;
+                mine?: "true" | "false";
+                status?: "open" | "ended" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_joinQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    contactId: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Thành công */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lỗi */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reTransactions_leaveQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thành công */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
