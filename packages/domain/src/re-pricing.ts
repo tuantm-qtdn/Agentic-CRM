@@ -311,7 +311,9 @@ export function computeSheet(input: {
     let loanVnd = 0;
     if (input.plan.loan && loanIdx.length) {
       const t = input.plan.loan;
-      const lp = Math.min(input.loanPct ?? t.maxPct, t.maxPct);
+      // K3 (sau thử BĐS 3): vượt tỷ lệ vay tối đa thì báo, không tự hạ
+      if (input.loanPct != null && input.loanPct > t.maxPct) throw invalid(`Phương án này cho vay tối đa ${t.maxPct}% giá trị căn; đang nhập ${input.loanPct}%`);
+      const lp = input.loanPct ?? t.maxPct;
       if (lp < 0) throw invalid('Tỷ lệ vay không hợp lệ');
       const loanable = loanIdx.reduce((a, idx) => a + amounts.get(idx)!, 0);
       loanVnd = Math.min(Math.round(net * lp / 100), loanable);
@@ -481,15 +483,16 @@ const sheetOut = (r: Record<string, any>) => ({
   id: r.id as string, code: r.code as string, project_id: r.project_id as string, product_id: r.product_id as string, contact_id: r.contact_id as string | null,
   plan_id: r.plan_id as string | null, discount_ids: r.discount_ids as string[], extra_discount_vnd: Number(r.extra_discount_vnd), extra_reason: r.extra_reason as string | null,
   deposit_date: r.deposit_date as string, price_vnd: Number(r.price_vnd), discount_vnd: Number(r.discount_vnd), net_vnd: Number(r.net_vnd), discount_pct: Number(r.discount_pct),
-  status: r.status as SheetStatus, approval_level: r.approval_level as 'manager' | 'owner' | null, approval_reason: r.approval_reason as string | null,
+  status: (['ready', 'approved'].includes(r.status) && r.valid_until && r.valid_until < vnToday() ? 'expired' : r.status) as SheetStatus, approval_level: r.approval_level as 'manager' | 'owner' | null, approval_reason: r.approval_reason as string | null,
   decided_by: r.decided_by as string | null, decided_at: r.decided_at as Date | null, decision_note: r.decision_note as string | null,
   sent_at: r.sent_at as Date | null, valid_until: r.valid_until as string | null, created_by: r.created_by as string | null, created_at: r.created_at as Date,
   snapshot: r.snapshot as SheetSnapshot,
   sku: r.sku as string | undefined, project_name: r.project_name as string | undefined, contact_name: r.contact_name as string | null | undefined,
   created_by_name: r.created_by_name as string | null | undefined, decided_by_name: r.decided_by_name as string | null | undefined,
 });
-export type SheetStatus = 'ready' | 'pending' | 'approved' | 'rejected' | 'cancelled';
-export const SHEET_STATUS_LABEL: Record<SheetStatus, string> = { ready: 'Dùng được', pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Bị từ chối', cancelled: 'Đã huỷ' };
+/** expired: phiếu dùng được (ready, approved) đã quá hạn hiệu lực, chỉ là trạng thái hiển thị */
+export type SheetStatus = 'ready' | 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
+export const SHEET_STATUS_LABEL: Record<SheetStatus, string> = { ready: 'Dùng được', pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Bị từ chối', cancelled: 'Đã huỷ', expired: 'Hết hạn' };
 export interface SheetSnapshot {
   project: Prepared['project']; unit: Awaited<ReturnType<typeof unitFacts>>; plan: { id: string; name: string; kind: string; note: string | null } | null;
   calc: SheetCalc; depositDate: string; contactName: string | null; createdByName: string | null;
@@ -535,7 +538,7 @@ export async function createPriceSheet(tx: Tx, tenantId: string, raw: unknown, a
 }
 
 export const PriceSheetFilter = z.object({
-  status: z.enum(['ready', 'pending', 'approved', 'rejected', 'cancelled', 'all']).default('all'),
+  status: z.enum(['ready', 'pending', 'approved', 'rejected', 'cancelled', 'expired', 'all']).default('all'),
   projectId: uuid.optional(),
   contactId: uuid.optional(),
   productId: uuid.optional(),
@@ -556,7 +559,11 @@ export async function listPriceSheets(tx: Tx, raw: unknown, access?: DataAccess)
     .leftJoin('contacts as c', 'c.id', 's.contact_id').leftJoin('users as u', 'u.id', 's.created_by').leftJoin('users as d', 'd.id', 's.decided_by')
     .selectAll('s').select(['p.sku', 'pj.name as project_name', 'c.full_name as contact_name', 'u.full_name as created_by_name', 'd.full_name as decided_by_name'])
     .where(sheetScope(access));
-  if (f.status !== 'all') q = q.where('s.status', '=', f.status);
+  // K1 (sau thử BĐS 3): phiếu dùng được mà quá hạn hiển thị và lọc là "Hết hạn"
+  const today = vnToday();
+  if (f.status === 'expired') q = q.where('s.status', 'in', ['ready', 'approved']).where('s.valid_until', '<', today);
+  else if (f.status === 'ready' || f.status === 'approved') q = q.where('s.status', '=', f.status).where((eb) => eb.or([eb('s.valid_until', 'is', null), eb('s.valid_until', '>=', today)]));
+  else if (f.status !== 'all') q = q.where('s.status', '=', f.status);
   if (f.projectId) q = q.where('s.project_id', '=', f.projectId);
   if (f.contactId) q = q.where('s.contact_id', '=', f.contactId);
   if (f.productId) q = q.where('s.product_id', '=', f.productId);

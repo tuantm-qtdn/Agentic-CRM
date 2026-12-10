@@ -28,7 +28,7 @@ export default function PriceSheets() {
       </>} />
     <Segmented style={{ marginBottom: 12 }} value={status} onChange={(v) => setParams(v === 'all' ? {} : { status: String(v) })} className="sheet-status-filter"
       options={[{ value: 'all', label: 'Tất cả' }, { value: 'pending', label: `Chờ duyệt${pending.data?.length ? ` (${pending.data.length})` : ''}` }, { value: 'ready', label: 'Dùng được' },
-        { value: 'approved', label: 'Đã duyệt' }, { value: 'rejected', label: 'Bị từ chối' }, { value: 'cancelled', label: 'Đã huỷ' }]} />
+        { value: 'approved', label: 'Đã duyệt' }, { value: 'rejected', label: 'Bị từ chối' }, { value: 'expired', label: 'Hết hạn' }, { value: 'cancelled', label: 'Đã huỷ' }]} />
     <Table<Sheet> rowKey="id" loading={list.loading} dataSource={list.data ?? []} className="price-sheets-table" scroll={{ x: 1100 }}
       onRow={(r) => ({ onClick: () => setOpen(r.id), style: { cursor: 'pointer' } })}
       locale={{ emptyText: 'Chưa có phiếu. Mở bảng hàng của dự án, bấm một căn rồi "Tính giá".' }}

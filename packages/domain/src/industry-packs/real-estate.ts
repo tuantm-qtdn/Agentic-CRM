@@ -14,7 +14,7 @@ export const realEstate: IndustryPackFile = {
   ] },
   "businessHours": { "mon": ["08:00", "18:00"], "tue": ["08:00", "18:00"], "wed": ["08:00", "18:00"], "thu": ["08:00", "18:00"], "fri": ["08:00", "18:00"], "sat": ["08:00", "18:00"], "sun": ["08:00", "18:00"] },
   "name": "Bất động sản",
-  "version": 3,
+  "version": 4,
   "description": "Sàn, đại lý phân phối căn hộ, đất nền: lead từ quảng cáo, dẫn khách xem nhà, giữ chỗ, đặt cọc.",
   "labels": {
     "products": "Căn, lô",
@@ -354,6 +354,52 @@ export const realEstate: IndustryPackFile = {
     "type": "textarea",
     "group": "Tổng quan",
     "maxLength": 1000
+  },
+  {
+    "entity": "transaction",
+    "key": "so_hd_dat_coc",
+    "label": "Số hợp đồng đặt cọc",
+    "type": "text",
+    "group": "Hợp đồng",
+    "maxLength": 60
+  },
+  {
+    "entity": "transaction",
+    "key": "so_hdmb",
+    "label": "Số HĐMB",
+    "type": "text",
+    "group": "Hợp đồng",
+    "maxLength": 60
+  },
+  {
+    "entity": "transaction",
+    "key": "ngay_ky_hdmb",
+    "label": "Ngày ký HĐMB",
+    "type": "date",
+    "group": "Hợp đồng"
+  },
+  {
+    "entity": "transaction",
+    "key": "ngan_hang_vay",
+    "label": "Ngân hàng cho vay",
+    "type": "select",
+    "group": "Tài chính",
+    "options": ["Không vay", "Vietcombank", "BIDV", "VietinBank", "Techcombank", "MB", "VPBank", "ACB", "Sacombank", "Khác"]
+  },
+  {
+    "entity": "transaction",
+    "key": "so_tien_vay",
+    "label": "Số tiền vay",
+    "type": "money",
+    "group": "Tài chính"
+  },
+  {
+    "entity": "transaction",
+    "key": "nguon_khach",
+    "label": "Nguồn khách",
+    "type": "select",
+    "group": "Khác",
+    "options": ["Tự tìm", "Marketing công ty", "Cộng tác viên", "Khách cũ giới thiệu", "Sự kiện mở bán"]
   },
     {
       "entity": "lead",

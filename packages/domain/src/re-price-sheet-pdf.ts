@@ -103,7 +103,7 @@ export function renderPriceSheetPdf(p: PriceSheetPdfInput): Promise<Buffer> {
   if (unit.vat !== null) line('   Thuế VAT', vnd(unit.vat), { color: muted, size: 8.5 });
   if (calc.maintenanceVnd) line('   Kinh phí bảo trì (không chiết khấu)', vnd(calc.maintenanceVnd), { color: muted, size: 8.5 });
   for (const d of calc.discounts) line(`Chiết khấu: ${d.name}${d.kind === 'percent' ? ` (${num(d.value)}%)` : ''}`, `-${vnd(d.amountVnd)}`, { color: '#a8071a' });
-  if (calc.extraDiscountVnd) line('Chiết khấu thêm (đã duyệt)', `-${vnd(calc.extraDiscountVnd)}`, { color: '#a8071a' });
+  if (calc.extraDiscountVnd) line(p.status === 'approved' ? 'Chiết khấu thêm (đã duyệt)' : 'Chiết khấu thêm', `-${vnd(calc.extraDiscountVnd)}`, { color: '#a8071a' });
   if (calc.discountVnd) line(`Tổng chiết khấu (${num(calc.discountPct)}%)`, `-${vnd(calc.discountVnd)}`, { color: '#a8071a' });
   line('GIÁ SAU CHIẾT KHẤU (chưa gồm KPBT)', vnd(calc.netVnd), { bold: true, size: 11 });
   if (calc.maintenanceVnd) line('Tổng khách thanh toán (gồm KPBT)', vnd(calc.totalPayableVnd), { bold: true });

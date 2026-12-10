@@ -28,6 +28,8 @@ const ENTITY_PERM: Record<string, [Permission, Permission]> = {
   conversation: ['conversation:read', 'conversation:reply'],
   product: ['order:read', 'product:manage'], ticket: ['ticket:read', 'ticket:write'], appointment: ['task:read', 'task:write'],
   project: ['order:read', 'product:manage'],
+  // BĐS 4: giấy tờ giao dịch căn, mẫu hợp đồng
+  transaction: ['order:read', 'unit:hold'], contract_template: ['order:read', 'product:manage'],
 };
 
 /** Tên tệp trong Content-Disposition: bản ASCII + bản UTF-8 (RFC 5987) cho tên tiếng Việt. */

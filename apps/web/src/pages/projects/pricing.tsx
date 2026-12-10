@@ -23,7 +23,7 @@ export type Calc = {
   extraDiscountVnd: number; discountVnd: number; netVnd: number; discountPct: number; extraPct: number; totalPayableVnd: number; schedule: ScheduleRow[]
   loan: { bank: string | null; loanVnd: number; loanPct: number; ratePct: number; months: number; graceMonths: number; firstPaymentVnd: number; lastPaymentVnd: number; totalInterestVnd: number } | null
 }
-export type SheetStatus = 'ready' | 'pending' | 'approved' | 'rejected' | 'cancelled'
+export type SheetStatus = 'ready' | 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired'
 export type Sheet = {
   id: string; code: string; project_id: string; product_id: string; contact_id: string | null; status: SheetStatus; approval_level: 'manager' | 'owner' | null; approval_reason: string | null
   extra_reason: string | null; net_vnd: number; price_vnd: number; discount_vnd: number; discount_pct: number; valid_until: string | null; sent_at: string | null; created_at: string
@@ -33,7 +33,7 @@ export type Sheet = {
 
 export const PLAN_KIND: Record<Plan['kind'], string> = { standard: 'Chuẩn theo tiến độ', fast: 'Thanh toán nhanh', loan: 'Vay ngân hàng', other: 'Khác' }
 export const SHEET_STATUS: Record<SheetStatus, [string, string]> = {
-  ready: ['Dùng được', 'green'], pending: ['Chờ duyệt', 'gold'], approved: ['Đã duyệt', 'blue'], rejected: ['Bị từ chối', 'red'], cancelled: ['Đã huỷ', 'default'],
+  ready: ['Dùng được', 'green'], pending: ['Chờ duyệt', 'gold'], approved: ['Đã duyệt', 'blue'], rejected: ['Bị từ chối', 'red'], cancelled: ['Đã huỷ', 'default'], expired: ['Hết hạn', 'orange'],
 }
 const LEVEL: Record<string, string> = { manager: 'Quản lý duyệt', owner: 'Chủ duyệt' }
 

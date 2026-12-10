@@ -32,6 +32,7 @@ const ContactDetail = lazy(() => import('./pages/ContactDetail'))
 const Projects = lazy(() => import('./pages/projects/Projects'))
 const ProjectDetail = lazy(() => import('./pages/projects/ProjectDetail'))
 const PriceSheets = lazy(() => import('./pages/projects/PriceSheets'))
+const Transactions = lazy(() => import('./pages/projects/Transactions'))
 const Companies = lazy(() => import('./pages/Companies'))
 const CompanyDetail = lazy(() => import('./pages/Companies').then((m) => ({ default: m.CompanyDetail })))
 const Duplicates = lazy(() => import('./pages/Duplicates'))
@@ -217,17 +218,19 @@ function buildMenu(me: any, labels: Labels = {}, industry?: string): MenuNode[] 
       ...group('sec-presales', 'Trước bán', [
         ...(canReadLeads ? [{ key: '/sales/leads', label: 'Lead' }] : []),
         ...(canReadDeals ? [{ key: '/sales/pipeline', label: `${labels.deals ?? 'Cơ hội'} (pipeline)` }] : []),
-        ...(canReadOrders ? [{ key: '/sales/quotes', label: 'Báo giá' }] : []),
+        // BĐS 4: bất động sản dùng phiếu tính giá thay báo giá
+        ...(canReadOrders ? [industry === 'real_estate' ? { key: '/projects/price-sheets', label: 'Phiếu tính giá' } : { key: '/sales/quotes', label: 'Báo giá' }] : []),
       ]),
       ...group('sec-transactions', 'Giao dịch', canReadOrders ? [
-        { key: '/orders', label: labels.orders ?? 'Đơn hàng' },
+        // BĐS 4: giao dịch căn thay đơn hàng; đơn hàng còn cho bán thứ khác
+        ...(industry === 'real_estate' ? [{ key: '/projects/transactions', label: 'Giao dịch căn' }] : []),
+        { key: '/orders', label: industry === 'real_estate' ? 'Đơn hàng khác' : labels.orders ?? 'Đơn hàng' },
         ...(has('payment:read') ? [{ key: '/payments', label: 'Thanh toán & công nợ' }] : []),
         ...(has('invoice:view') ? [{ key: '/invoices', label: 'Hoá đơn điện tử' }] : []),
       ] : []),
       ...group('sec-catalog', 'Danh mục & kênh bán', canReadOrders ? [
         { key: '/products', label: labels.products ? `${labels.products} & tồn kho` : 'Sản phẩm & tồn kho' },
-        { key: '/marketplaces', label: 'Sàn TMĐT' },
-        ...(industry === 'real_estate' ? [{ key: '/projects', label: 'Dự án & bảng hàng' }] : []),
+        ...(industry === 'real_estate' ? [{ key: '/projects', label: 'Dự án & bảng hàng' }] : [{ key: '/marketplaces', label: 'Sàn TMĐT' }]),
       ] : []),
       ...(canReport && (canReadLeads || canReadDeals) ? [{ key: '/sales/reports', label: 'Báo cáo bán hàng' }] : []),
     ], <FundOutlined />),
@@ -468,6 +471,7 @@ export default function App() {
               <Route path="/payments" element={<RequirePerm any={['payment:read']}><Payments /></RequirePerm>} />
               <Route path="/invoices" element={<RequirePerm any={['invoice:view']}><Invoices /></RequirePerm>} />
               <Route path="/projects" element={<RequirePerm any={['order:read']}><Projects /></RequirePerm>} />
+              <Route path="/projects/transactions" element={<RequirePerm any={['order:read']}><Transactions /></RequirePerm>} />
               <Route path="/projects/price-sheets" element={<RequirePerm any={['order:read']}><PriceSheets /></RequirePerm>} />
               <Route path="/projects/:id" element={<RequirePerm any={['order:read']}><ProjectDetail /></RequirePerm>} />
               <Route path="/products" element={<RequirePerm any={['order:read']}><Products /></RequirePerm>} />

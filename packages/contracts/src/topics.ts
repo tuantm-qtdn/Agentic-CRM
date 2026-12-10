@@ -62,6 +62,8 @@ export const Topics = {
   SampleDataLoaded: 'iam.tenant.sample_loaded.v1',
   SampleDataCleared: 'iam.tenant.sample_cleared.v1',
   UnitHoldChanged: 'commerce.unit_hold.changed.v1',
+  /** BĐS 4: giao dịch căn đổi mốc, đổi căn, chuyển nhượng, huỷ (data.change) */
+  ReTxnChanged: 'commerce.re_txn.changed.v1',
   TaskCreated: 'work.task.created.v1',
   TaskAssigned: 'work.task.assigned.v1',
   TaskCompleted: 'work.task.completed.v1',

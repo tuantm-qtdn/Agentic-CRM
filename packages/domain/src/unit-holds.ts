@@ -9,6 +9,7 @@ import { getCommerceSettings } from './products';
 import { contactScope, type DataAccess } from './scope';
 import { notifyUsers } from './workflow-engine';
 import { effectiveUnitStatus, phaseOf, type UnitPhase } from './unit-status';
+import { cancelTxnForLostHold, claimQueueTurn, unitFreed } from './re-queue';
 
 /**
  * Giữ chỗ căn, lô (gói bất động sản, Q2): sản phẩm tồn 1 được giữ cho một khách trong thời hạn.
@@ -47,6 +48,10 @@ async function clearHeldStatus(tx: Tx, productIds: string[]) {
 /** Căn đang ở trạng thái không bán được (Chưa mở bán, CĐT khoá): báo tên trạng thái. Chỉ xét khi căn còn trong giỏ. */
 export async function assertSellable(tx: Tx, productIds: string[]) {
   if (!productIds.length) return;
+  // BĐS 4: căn đang có giao dịch chạy thì không giữ chỗ, không lên đơn cho khách khác
+  const busy = await tx.selectFrom('re_transactions as t').innerJoin('products as p', 'p.id', 't.product_id').select(['p.name', 't.code'])
+    .where('t.product_id', 'in', productIds).where('t.status', '=', 'active').executeTakeFirst();
+  if (busy) throw invalid(`${busy.name} đang có giao dịch ${busy.code}; vào hàng chờ ráp căn nếu khách muốn căn này`);
   const list = (await getCommerceSettings(tx)).unitStatuses;
   const blocked = list.filter((x) => x.phases.includes('open') && !x.sellable).map((x) => x.key);
   if (!blocked.length) return;
@@ -84,10 +89,14 @@ export async function expireStaleHolds(tx: Tx, tenantId: string, now = new Date(
   for (const h of stale) {
     const name = await productName(tx, h.product_id);
     await closeReminder(tx, h.id);
+    // BĐS 4: giữ chỗ của giao dịch (chưa cọc) hết hạn thì giao dịch tự huỷ
+    await cancelTxnForLostHold(tx, tenantId, h, h.txn_id ? 'Hết hạn giữ chỗ hoặc booking mà chưa đặt cọc' : '');
     await addTimeline(tx, tenantId, h.contact_id, 'unit.hold_expired', `Hết hạn giữ chỗ ${name}, căn đã trả về giỏ hàng`, SWEEPER, h.id);
     if (h.held_by) await notifyUsers(tx, tenantId, [h.held_by], { title: `Hết hạn giữ chỗ ${name}`, body: 'Căn đã trả về giỏ hàng', link: `/products?open=${h.product_id}` });
     await holdEvent(tx, tenantId, SWEEPER, { holdId: h.id, productId: h.product_id, contactId: h.contact_id, change: 'expired' });
   }
+  // Ráp căn: căn trống thì mời người đầu hàng chờ
+  await unitFreed(tx, tenantId, stale.map((h) => h.product_id));
   return stale;
 }
 
@@ -103,7 +112,7 @@ export const HoldUnitInput = z.object({
  * Giữ chỗ một căn cho khách. Căn phải là hàng theo dõi tồn, còn có thể bán và chưa ai giữ.
  * Nhân viên giữ tối đa `maxHoldsPerSales` căn cùng lúc; `unlimited` (chủ, quản lý) không giới hạn.
  */
-export async function holdUnit(tx: Tx, tenantId: string, raw: z.input<typeof HoldUnitInput>, actor: Actor, opts: { access?: DataAccess; unlimited?: boolean } = {}) {
+export async function holdUnit(tx: Tx, tenantId: string, raw: z.input<typeof HoldUnitInput>, actor: Actor, opts: { access?: DataAccess; unlimited?: boolean; txnId?: string; skipLimit?: boolean } = {}) {
   const input = HoldUnitInput.parse(raw);
   const s = await holdSettings(tx);
   await expireStaleHolds(tx, tenantId);
@@ -121,10 +130,12 @@ export async function holdUnit(tx: Tx, tenantId: string, raw: z.input<typeof Hol
   if (cur) {
     throw invalid(cur.contact_id === contact.id
       ? `${p.name} đang được giữ cho khách này đến ${vnTime(cur.expires_at)}; muốn thêm thời gian hãy gia hạn`
-      : `${p.name} đang được giữ chỗ cho khách khác đến ${vnTime(cur.expires_at)}`);
+      : `${p.name} đang được giữ chỗ cho khách khác đến ${vnTime(cur.expires_at)}; vào hàng chờ ráp căn để được báo khi căn trống`);
   }
+  // Ráp căn: căn đang tới lượt người trong hàng chờ thì chỉ khách của người đó giữ được
+  await claimQueueTurn(tx, tenantId, p.id, contact.id);
   const holder = actor.type === 'user' ? actor.id : null;
-  if (holder && !opts.unlimited) {
+  if (holder && !opts.unlimited && !opts.skipLimit) {
     const n = await tx.selectFrom('unit_holds').select((eb) => eb.fn.countAll<string>().as('n')).where('held_by', '=', holder).where('status', '=', 'active').executeTakeFirst();
     if (Number(n?.n ?? 0) >= s.maxHoldsPerSales) throw invalid(`Mỗi nhân viên giữ tối đa ${s.maxHoldsPerSales} căn cùng lúc. Trả bớt căn đang giữ hoặc nhờ quản lý.`);
   }
@@ -135,6 +146,7 @@ export async function holdUnit(tx: Tx, tenantId: string, raw: z.input<typeof Hol
   const expires = new Date(Date.now() + (input.hours ?? s.defaultHoldHours) * 3_600_000);
   const hold = await tx.insertInto('unit_holds').values({
     tenant_id: tenantId, id: newId(), product_id: p.id, contact_id: contact.id, deal_id: input.dealId ?? null, held_by: holder, expires_at: expires, note: input.note ?? null,
+    txn_id: opts.txnId ?? null,
   }).returningAll().executeTakeFirstOrThrow();
   await upsertReminder(tx, tenantId, hold, p.name);
   await addTimeline(tx, tenantId, contact.id, 'unit.held', `Giữ chỗ ${p.name} đến ${vnTime(expires)}`, actor, hold.id);
@@ -174,6 +186,10 @@ export const ReleaseHoldInput = z.object({ reason: z.string().trim().max(500).op
 export async function releaseHold(tx: Tx, tenantId: string, id: string, raw: z.input<typeof ReleaseHoldInput>, actor: Actor, opts: { access?: DataAccess; unlimited?: boolean } = {}) {
   const { reason } = ReleaseHoldInput.parse(raw ?? {});
   const h = await activeHold(tx, id, actor, opts);
+  if (h.txn_id) {
+    const t = await tx.selectFrom('re_transactions').select(['code', 'status']).where('id', '=', h.txn_id).executeTakeFirst();
+    if (t?.status === 'active') throw invalid(`Giữ chỗ này thuộc giao dịch ${t.code}; huỷ ở trang giao dịch để xử lý tiền booking theo chính sách`);
+  }
   const row = await tx.updateTable('unit_holds').set({ status: 'released', ended_at: new Date(), ended_by: actor.type === 'user' ? actor.id : null, end_reason: reason || 'Trả căn' })
     .where('id', '=', id).returningAll().executeTakeFirstOrThrow();
   const name = await productName(tx, h.product_id);
@@ -182,7 +198,28 @@ export async function releaseHold(tx: Tx, tenantId: string, id: string, raw: z.i
   await addTimeline(tx, tenantId, h.contact_id, 'unit.hold_released', `Trả căn ${name}${reason ? `: ${reason}` : ''}`, actor, id);
   await audit(tx, tenantId, actor, 'unit.hold_release', 'unit_holds', id, { status: 'active' }, { status: 'released', reason: reason ?? null });
   await holdEvent(tx, tenantId, actor, { holdId: id, productId: h.product_id, contactId: h.contact_id, change: 'released' });
+  await unitFreed(tx, tenantId, [h.product_id]);
   return row;
+}
+
+/**
+ * BĐS 4: giữ chỗ kết thúc theo giao dịch. 'converted': giao dịch vào pha đã cọc (giữ tồn thay cho giữ chỗ);
+ * 'released': giao dịch huỷ hoặc đổi căn khi còn ở pha giữ chỗ. Không mời hàng chờ ở đây (giao dịch tự gọi khi căn thật sự trống).
+ */
+export async function endHoldForTxn(tx: Tx, tenantId: string, holdId: string, txn: { id: string; code: string }, how: 'converted' | 'released', actor: Actor, reason?: string) {
+  const h = await tx.selectFrom('unit_holds').selectAll().where('id', '=', holdId).forUpdate().executeTakeFirst();
+  if (!h || h.status !== 'active') return;
+  await tx.updateTable('unit_holds').set({ status: how, txn_id: txn.id, ended_at: new Date(), ended_by: actor.type === 'user' ? actor.id : null, end_reason: reason ?? (how === 'converted' ? `Đặt cọc theo giao dịch ${txn.code}` : `Huỷ theo giao dịch ${txn.code}`) })
+    .where('id', '=', holdId).execute();
+  await closeReminder(tx, holdId);
+  await clearHeldStatus(tx, [h.product_id]);
+  await holdEvent(tx, tenantId, actor, { holdId, productId: h.product_id, contactId: h.contact_id, change: how });
+}
+
+/** BĐS 4: booking kéo dài giữ chỗ tới hết hạn hoàn booking (không tính vào số lần gia hạn của sale). */
+export async function setHoldExpiry(tx: Tx, tenantId: string, holdId: string, expires: Date) {
+  const row = await tx.updateTable('unit_holds').set({ expires_at: expires }).where('id', '=', holdId).where('status', '=', 'active').returningAll().executeTakeFirst();
+  if (row) await upsertReminder(tx, tenantId, row, await productName(tx, row.product_id));
 }
 
 /**

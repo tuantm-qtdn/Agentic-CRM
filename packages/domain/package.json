@@ -15,8 +15,10 @@
     "@crm/db": "workspace:*",
     "@crm/kafka": "workspace:*",
     "dejavu-fonts-ttf": "2.37.3",
+    "docxtemplater": "3.71.1",
     "exceljs": "^4.4.0",
     "pdfkit": "0.17.2",
+    "pizzip": "3.3.0",
     "zod": "^4.3.5"
   },
   "devDependencies": {
